@@ -115,8 +115,9 @@ bool mainui_catalog_page_damaged(const MainUICatalog *catalog);
  * nor a folder scan can reproduce. */
 bool mainui_catalog_search_results(const MainUICatalog *catalog);
 /* The games in a console's ROM list cache (<console>_cache6.db), counted from
- * the cache as it is, folders not counted, or -1 when it has none or it
- * cannot be read now. The cache is only read. */
+ * the cache as it is, folders and Onion's ~ entries (~Filter and the like)
+ * not counted, or -1 when it has none or it cannot be read now. The cache is
+ * only read. */
 long long mainui_catalog_game_count(const MainUICatalog *catalog, int system);
 /* The one test for Onion's Search: a console whose ROM root is the SD card's
  * App/Search/data, where Search writes its results database. Its label and

@@ -1322,7 +1322,11 @@ long long mainui_catalog_game_count(const MainUICatalog *catalog, int system)
     /* This count runs on the UI thread: reject WAL and cap untrusted views
      * with the same read-only SQLite VM budget as normal cache browsing. */
     int budget = 20000;
-    char *sql = sqlite3_mprintf("SELECT count(*) FROM \"%w_roms\" WHERE type = 0", name);
+    /* Onion's own entries in a list, ~Filter, ~Refresh roms and ~Import
+     * games, are files there too, and no games: every name starting with ~
+     * is left out. disp is in the browse index, so the rows are not read. */
+    char *sql = sqlite3_mprintf(
+        "SELECT count(*) FROM \"%w_roms\" WHERE type = 0 AND disp NOT GLOB '~*'", name);
     if (sql && mainui_cache_readonly_open(&db, file, &budget) &&
         sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK &&
         sqlite3_step(statement) == SQLITE_ROW) {

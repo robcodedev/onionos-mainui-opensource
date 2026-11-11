@@ -32,6 +32,19 @@ int main(int argc, char **argv)
     assert(!strcmp(path, "../c"));
     MainUICatalog *c = calloc(1, sizeof *c);
     assert(c && mainui_catalog_open(c, sd, false));
+    if (argc == 3 && !strcmp(argv[2], "count")) {
+        /* Onion's ~ entries are listed and open as before, and are no games
+         * in the console's count. */
+        assert(c->pages[0].count == 1 && mainui_catalog_game_count(c, 0) == -1);
+        assert(mainui_catalog_enter(c, 0));
+        MainUICatalogPage *listed = &c->pages[c->depth];
+        assert(listed->count == 5 && find(listed, "~Filter") >= 0 &&
+               find(listed, "~Refresh roms") >= 0 && find(listed, "~Import games") >= 0);
+        assert(mainui_catalog_game_count(c, 0) == 2);
+        mainui_catalog_close(c);
+        free(c);
+        return 0;
+    }
     if (argc == 3) {
         assert(c->pages[0].count == 1 && mainui_catalog_enter(c, 0));
         cJSON *xml_record = mainui_catalog_record(c, 0);

@@ -126,6 +126,7 @@ The list shows the consoles as a game list does its games, with the theme's rows
 A selected name too long for its row scrolls as titles do in game lists (`.romListTitleScroll`). With `thumbs`, the selected console's thumbnail shows where a game's cover does, read and kept as covers are, unless `list.thumbs` is `false`.
 Up and Down move to the next and previous console, wrapping round at the ends; Left and Right, R and L and R2 and L2 move a page.
 The counter at the bottom right gives the selected console's number of games, such as `(762)`, as for a folder, once the console has a ROM list cache, and nothing without one.
+Onion's own entries in a list, whose names start with `~` (`~Filter`, `~Refresh roms`, `~Import games`), are not counted as games, here or in the carousel and the list.
 
 In both, A opens the console, B goes back, and every other button acts as in the grid.
 A file that is not a JSON object shows the grid, which the log notes once. The file is read when MainUI starts and never written.

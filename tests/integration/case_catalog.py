@@ -36,6 +36,19 @@ with sqlite3.connect(db) as c:
  assert c.execute("select disp,type from FC_roms where ppath='Sets'").fetchall()==[('Inner',1)]
 print('Created cache schema, index, nested keys and integrity verified')
 
+# Onion's ~ entries are listed with the games and not counted as games.
+count_sd = Path(tempfile.mkdtemp(prefix='catalog-count-', dir=BUILD))
+(count_sd / 'Emu/FC').mkdir(parents=True)
+(count_sd / 'Roms/FC').mkdir(parents=True)
+(count_sd / 'Emu/FC/config.json').write_text(json.dumps(dict(
+    label='NES', rompath='../../Roms/FC', imgpath='../../Roms/FC/Imgs', extlist='nes|miyoocmd')))
+for name in ('First.nes', 'Second.nes', '~Filter.miyoocmd', '~Refresh roms.miyoocmd',
+             '~Import games.miyoocmd'):
+    (count_sd / 'Roms/FC' / name).write_bytes(b'')
+subprocess.run([str(BUILD / 'fixture-catalog'), str(count_sd), 'count'],
+               cwd=ROOT, check=True, timeout=30)
+print('Console game counts leave out the ~ entries')
+
 xml_sd = Path(tempfile.mkdtemp(prefix='catalog-xml-record-', dir=BUILD))
 (xml_sd / 'Emu/FC').mkdir(parents=True)
 (xml_sd / 'Roms/FC').mkdir(parents=True)
