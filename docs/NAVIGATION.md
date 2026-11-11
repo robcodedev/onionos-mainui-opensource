@@ -293,8 +293,8 @@ R2 shows the map at its own size, up to 2000 pixels a side, where the D-pad move
 
 The walkthrough is `media/manuals/Game.txt`, UTF-8 (other bytes show as `?`), of which the first 2 MiB are read. It shows in the theme's Game Info font, wrapped at words, with the number of its top line at the bottom left: Up and Down move a line, L and R 15 lines, L2 and R2 75.
 A searches it: the keyboard opens with the last search, and its OK looks for that text from the page shown, A to Z in any case, going round from the start. The line found goes to the top, every match on the page marked; Start finds the next one. When there is none, `Not found` shows for 2 seconds in place of the line number.
-The manual is `media/manuals/Game.pdf`, opened in Onion's PDF reader, Green (`.tmp_update/bin/green/green`, with its libraries in `.tmp_update/lib/parasyte`), which MainUI does not install. While Green shows it MainUI hands over the screen and sound, and takes them back after; B in Green closes it. Without Green the menu says so.
-Back from Green, the menu is over the map, save picture or gallery picture it was opened from, as before. A gallery video is not kept while Green runs: the menu is then over black, and the video starts again from its beginning when the menu closes.
+The manual is `media/manuals/Game.pdf`, opened in Onion's PDF reader, Green (`.tmp_update/bin/green/green`, with its libraries in `.tmp_update/lib/parasyte`), which MainUI does not install. While Green shows it MainUI hands over the screen and sound, and takes them back after; Menu in RedOnion Green closes it (B there rotates the page). Without Green the menu says so.
+A gallery video is not kept while Green runs, so it starts again from its beginning.
 As for the gallery, the folder and file names match in any case on the SD card's FAT, and must be as above elsewhere.
 
 ### Saved Games
