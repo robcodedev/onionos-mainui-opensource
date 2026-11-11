@@ -668,6 +668,15 @@ static bool close_to(Import *import, char stack[][64], int *depth, int to, const
  * stray one is ignored; anything outside the <gameList> root is ignored.
  * Returns false only for a list that has no usable <gameList> (one that was
  * neither closed nor held a game), the nesting bound, or an import error. */
+/* The field's value, or NULL when its text is read past and not kept: the
+ * metadata index needs each game's path only, and a list of thousands of
+ * descriptions is mostly description. The text is still read as a field's,
+ * so the games begin and end where they do for a lookup. */
+static char *field_value(Import *import, int field)
+{
+    return import->index && field > 0 ? NULL : import->values[field];
+}
+
 static bool parse(Import *import, const char *cursor)
 {
     const char *base = cursor;
@@ -688,7 +697,7 @@ static bool parse(Import *import, const char *cursor)
                 end = cursor + strlen(cursor);
             }
             if (field >= 0) {
-                append_text(cursor, (size_t)(end - cursor), true, import->values[field],
+                append_text(cursor, (size_t)(end - cursor), true, field_value(import, field),
                             &import->lengths[field], &import->overflow[field]);
             }
             cursor = end;
@@ -708,8 +717,9 @@ static bool parse(Import *import, const char *cursor)
                 end = cursor + strlen(cursor);
             }
             if (field >= 0) {
-                append_text(cursor + 9, (size_t)(end - cursor - 9), false, import->values[field],
-                            &import->lengths[field], &import->overflow[field]);
+                append_text(cursor + 9, (size_t)(end - cursor - 9), false,
+                            field_value(import, field), &import->lengths[field],
+                            &import->overflow[field]);
             }
             cursor = *end ? end + 3 : end;
             continue;
@@ -717,7 +727,7 @@ static bool parse(Import *import, const char *cursor)
         const char *after = NULL;
         int closes = cursor[1] == '/' ? end_tag(cursor, stack, depth, &after) : -1;
         if (field >= 0 && closes < 0) {
-            append_text("<", 1, false, import->values[field], &import->lengths[field],
+            append_text("<", 1, false, field_value(import, field), &import->lengths[field],
                         &import->overflow[field]);
             cursor++;
             continue;
@@ -773,7 +783,12 @@ static bool parse(Import *import, const char *cursor)
         int opened = -1;
         if (depth == 1 && !strcmp(tag, "game")) {
             import->record_start = (uint32_t)(tag_start - base);
-            memset(import->values, 0, sizeof import->values);
+            /* Only what the last game wrote: all six values are 24 KiB,
+             * and clearing them whole for each game took longer than
+             * reading a large list. */
+            for (int i = 0; i < 6; i++) {
+                memset(import->values[i], 0, import->lengths[i] + 1);
+            }
             memset(import->lengths, 0, sizeof import->lengths);
             memset(import->seen, 0, sizeof import->seen);
             memset(import->overflow, 0, sizeof import->overflow);

@@ -258,6 +258,31 @@ int main(int argc, char **argv)
                                            "<genre>Repaired</genre></game></gameList>"));
     assert(mainui_gamelist_metadata(path, root, &metadata) && metadata.found);
     assert(!strcmp(metadata.genre, "Repaired"));
+    /* The index reads past descriptions without keeping them: one of 6000
+     * bytes, with loose markup and an image longer than the next game's,
+     * leaves the games after it where they are, and nothing of its own. */
+    char *long_xml = malloc(16384);
+    assert(long_xml);
+    int used = snprintf(long_xml, 16384,
+                        "<gameList><game><path>./long.nes</path><image>./a/long/image.png</image>"
+                        "<genre>Long genre</genre><desc>A < B, <b>bold</b><br>and ");
+    /* More open tags than elements may nest: text here, never elements. */
+    for (int i = 0; i < 40; i++) {
+        used += snprintf(long_xml + used, 16384 - (size_t)used, "<br>");
+    }
+    memset(long_xml + used, 'x', 6000);
+    snprintf(long_xml + used + 6000, 16384 - (size_t)used - 6000,
+             " <![CDATA[<game><path>./nested01.nes</path>]]></desc></game>"
+             "<game><path>./nested01.nes</path><genre>After</genre><desc>Short</desc></game>"
+             "<game><genre>No path</genre></game></gameList>");
+    assert(mainui_write_text_atomic(local, long_xml));
+    free(long_xml);
+    assert(mainui_gamelist_metadata(path, root, &metadata) && metadata.found);
+    assert(!strcmp(metadata.genre, "After") && !strcmp(metadata.description, "Short"));
+    TEST_PATH(path, "%s/Folder/long.nes", root);
+    assert(mainui_gamelist_metadata(path, root, &metadata) && metadata.found);
+    assert(!strcmp(metadata.genre, "Long genre") && strlen(metadata.description) > 4000 &&
+           !strncmp(metadata.description, "A < B, <b>bold</b><br>and <br><br>", 34));
     assert(remove(local) == 0);
     assert(mainui_write_text_atomic(xml, original_xml));
     free(original_xml);
