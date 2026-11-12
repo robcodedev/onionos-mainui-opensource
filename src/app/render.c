@@ -216,23 +216,64 @@ static void update_list_video(MainUIApp *ui)
 }
 
 /* Saves the console selected in Games or Expert as soon as it changes, so a
- * MainUI started again opens there (console_position.h). */
+ * MainUI started again opens there (console_position.h). In a ROM list, the
+ * console the list is of: also one reached by a launch's return. */
 static void remember_console(MainUIApp *ui)
 {
     int position = ui->catalog == ui->games    ? MAINUI_POSITION_GAMES
                    : ui->catalog == ui->expert ? MAINUI_POSITION_EXPERT
                                                : -1;
     const MainUICatalogPage *page = &ui->catalog->pages[0];
-    if (position < 0 || ui->catalog->depth || !ui->handoff_dir || !page->entries ||
-        ui->view.selected < 0 || ui->view.selected >= page->count) {
+    int selected = ui->catalog->depth ? page->view.selected : ui->view.selected;
+    if (position < 0 || !ui->handoff_dir || !page->entries || selected < 0 ||
+        selected >= page->count) {
         return;
     }
-    const char *identity = mainui_console_position_identity(&page->entries[ui->view.selected]);
+    const char *identity = mainui_console_position_identity(&page->entries[selected]);
     char *remembered = ui->console_position.console[position];
     ui->console_position_pending[position] = false;
     if (identity && strcmp(identity, remembered) && strlen(identity) < 4096) {
         strcpy(remembered, identity);
         mainui_console_position_save(&ui->console_position, ui->handoff_dir);
+    }
+}
+
+/* Saves the screen shown as soon as it changes, so a MainUI stopped without
+ * a return of its own (for the Game Switcher) opens there again
+ * (console_position.h). Only a screen that is shown counts: a section still
+ * being read, or a list still being opened, is not shown yet. */
+static void remember_screen(MainUIApp *ui)
+{
+    if (!ui->handoff_dir) {
+        return;
+    }
+    int active;
+    bool rom_list = false;
+    if (ui->settings_open) {
+        active = MAINUI_MENU_SETTINGS;
+    }
+    else if (ui->apps) {
+        active = MAINUI_MENU_APPS;
+    }
+    else if (ui->home) {
+        active = MAINUI_ACTIVE_HOME;
+    }
+    else if (ui->library && ui->library != ui->search.results) {
+        active = ui->library->recent ? MAINUI_MENU_RECENTS : MAINUI_MENU_FAVORITES;
+    }
+    else if (ui->catalog && (ui->catalog == ui->games || ui->catalog == ui->expert)) {
+        /* Search's results are in a console's ROM list too. */
+        active = ui->catalog == ui->expert ? MAINUI_MENU_EXPERT : MAINUI_MENU_GAMES;
+        rom_list = ui->catalog->depth > 0;
+    }
+    else {
+        return;
+    }
+    MainUIConsolePosition *position = &ui->console_position;
+    if (position->active != active || position->rom_list != rom_list) {
+        position->active = active;
+        position->rom_list = rom_list;
+        mainui_console_position_save(position, ui->handoff_dir);
     }
 }
 
@@ -258,6 +299,7 @@ void mainui_prepare_frame(MainUIApp *ui)
         }
         remember_console(ui);
     }
+    remember_screen(ui);
     ui->list_labels = (MainUIListLabels){ui->catalog, ui->library, ui->list};
     int destination;
     if (mainui_letter_jump_step(&ui->letter_jump, mainui_list_label_at, &ui->list_labels,

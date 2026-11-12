@@ -1442,6 +1442,24 @@ static void prepare_launch(MainUIApp *ui)
         .home_only = ui->home && !ui->settings_open && !ui->apps};
 }
 
+bool mainui_screen_enter_console(MainUIApp *ui)
+{
+    if (ui->home || ui->library || !ui->catalog || ui->catalog->depth || ui->view.selected < 0 ||
+        ui->view.selected >= mainui_browser_count(ui->catalog) ||
+        !mainui_browser_folder(ui->catalog, ui->view.selected) ||
+        mainui_browser_index(ui->catalog, ui->view.selected) < 0) {
+        return false;
+    }
+    prepare_launch(ui);
+    if (!mainui_catalog_job_start(&ui->catalog_job, JOB_ENTER, &ui->launch_source, ui->sd,
+                                  ui->config.case_sensitive, ui->config.rows, NULL,
+                                  ++ui->catalog_generation)) {
+        fprintf(stderr, "[return] cannot start opening the console's ROM list\n");
+        return false;
+    }
+    return true;
+}
+
 /* X or Y on a game, as its shortcut in keymap.json says (Y here from
  * dispatch_key, X from mainui_dispatch_event, both when released):
  *  - none: Y launches the game as A does, as in stock (X is B and never

@@ -150,6 +150,9 @@ typedef struct {
      * picks its console, opening it selects the remembered one (pending). */
     MainUIConsolePosition console_position;
     bool console_position_pending[MAINUI_POSITION_SECTIONS];
+    /* Started again where it was (startup.c): the remembered console's ROM
+     * list opens once Games or Expert has found it, then at its first entry. */
+    bool restore_rom_list, restore_first_entry;
     MainUIViewport saved_library_views[2];
     char message_title[256];
     char message_body[256];

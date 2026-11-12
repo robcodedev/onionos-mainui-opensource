@@ -38,6 +38,7 @@ def run(actions):
     unlink_if_exists(COMMAND)
     unlink_if_exists(HANDOFF / "mainui-return.json")
     unlink_if_exists(HANDOFF / "state.json")
+    unlink_if_exists(HANDOFF / "console-position.json")  # each run starts on Home
     shot = OUT / "shot.bmp"
     subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
                     "--input", actions, "--snapshot", str(shot), "--handoff-dir", str(HANDOFF)],
@@ -179,6 +180,7 @@ def handoff(actions, text=None, keep=False):
     if not keep:
         for name in names:
             unlink_if_exists(HANDOFF / name)
+    unlink_if_exists(HANDOFF / "console-position.json")  # only a return is followed
     command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
                "--input", actions, "--snapshot", str(OUT / "shot.bmp"),
                "--handoff-dir", str(HANDOFF)]

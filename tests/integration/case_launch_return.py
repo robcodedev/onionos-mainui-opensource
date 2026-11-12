@@ -37,8 +37,12 @@ def config(directory, label, rom=None):
     script.chmod(0o755)
 
 
-def capture(name, actions="", *options, handoff=False):
+def capture(name, actions="", *options, handoff=False, screen=False):
+    """screen: the screen last shown opens again; otherwise only a launch's
+    return is followed."""
     unlink_if_exists((SD / "appconfigs/romwinidx.json"))
+    if not screen:
+        unlink_if_exists(HANDOFF / "console-position.json")
     target = SD / (name + ".bmp")
     args = [EXE, "--sd-root", str(SD), "--theme", str(THEME), "--input", actions,
             "--snapshot", str(target), *options]
@@ -90,7 +94,10 @@ assert all((HANDOFF / name).read_bytes() == data for name, data in before.items(
 consume("/mnt/SDCARD/Emu/FC/../../Roms/FC/Collection/Two.nes")
 assert normal == capture("returned", handoff=True)
 assert not (HANDOFF / "mainui-return.json").exists()
-assert home == capture("one-shot", handoff=True)
+# The return is taken once. Started again without one (after the Game
+# Switcher), the console's ROM list it showed opens, at its first entry.
+assert capture("one-shot", handoff=True, screen=True) == capture("root", "", "--system", "Host")
+assert home == capture("home-again", "BB", handoff=True, screen=True)
 # Stable identity survives insertion ahead of the game between launch and return.
 capture("launch-reorder", "EDDE", "--system", "Host", handoff=True)
 consume("/mnt/SDCARD/Emu/FC/../../Roms/FC/Collection/Two.nes")

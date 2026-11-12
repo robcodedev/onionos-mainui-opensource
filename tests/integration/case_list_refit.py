@@ -40,6 +40,8 @@ def favorites(count):
 def shot(actions, handoff=False):
     target = OUT / "shot.bmp"
     options = ["--handoff-dir", str(HANDOFF)] if handoff else []
+    # Only a launch's return is followed here, not the screen last shown.
+    unlink_if_exists(HANDOFF / "console-position.json")
     subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
                     "--input", actions, "--snapshot", str(target), *options],
                    cwd=ROOT, check=True, timeout=30, capture_output=True)

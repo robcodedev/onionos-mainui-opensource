@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from PIL import Image
-from env import BUILD, ONION_THEME, require_onion_theme  # noqa: E402
+from env import BUILD, ONION_THEME, require_onion_theme, unlink_if_exists  # noqa: E402
 
 require_onion_theme()
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,6 +82,8 @@ handoff.mkdir()
 
 
 def run(inputs, name, theme_dir=theme):
+    # Only a return is followed here, not the screen last shown.
+    unlink_if_exists(handoff / "console-position.json")
     args = [str(BUILD / "MainUI-dev"), "--sd-root", str(restart_sd), "--theme", str(theme_dir),
             "--fallback", str(ONION_THEME), "--handoff-dir", str(handoff),
             "--snapshot", str(OUT / (name + ".bmp"))]
@@ -128,6 +130,7 @@ for name in ["en", "sv", "ar", "bn"]:
 def change(previous):
     """Choose the language after previous (Down once): True when it restarted."""
     (restart_sd / "system.json").write_text(json.dumps({"language": previous}))
+    unlink_if_exists(handoff / "console-position.json")  # each run starts on Home
     result = subprocess.run(
         [str(BUILD / "MainUI-dev"), "--sd-root", str(restart_sd), "--theme", str(ONION_THEME),
          "--fallback", str(shaped), "--handoff-dir", str(handoff), "--input", "RRREDDDDEDE",

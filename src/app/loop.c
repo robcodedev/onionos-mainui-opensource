@@ -307,6 +307,9 @@ bool mainui_reap_jobs(MainUIApp *ui)
         MainUISearch found = {0};
         MainUIJobResult result = mainui_catalog_job_take(&ui->catalog_job, ui->catalog_generation,
                                                          &completed, &found, ui->message_body);
+        /* Started again where it was: the remembered console, found, has
+         * its ROM list opened next (startup.c). */
+        bool enter_console = false;
         if (result == JOB_READY && kind == JOB_SEARCH) {
             if (completed.catalog) {
                 MainUICatalog **target =
@@ -379,10 +382,18 @@ bool mainui_reap_jobs(MainUIApp *ui)
                             remembered ? mainui_console_position_identity(entry) : entry->config;
                         if (config && !strcmp(config, previous)) {
                             row = i;
+                            /* A console gone leaves its section's grid. */
+                            enter_console = remembered && ui->restore_rom_list;
                             break;
                         }
                     }
                     mainui_browser_grid_restore(ui->catalog, &ui->view, row < 0 ? 0 : row);
+                }
+                /* Opened again where it was: at the first entry, not at the
+                 * place romwinidx.json keeps for the list. */
+                if (kind == JOB_ENTER && ui->restore_first_entry && ui->catalog->depth) {
+                    mainui_viewport_restore(&ui->view, mainui_browser_count(ui->catalog),
+                                            ui->config.rows, 0, 0, ui->config.rows - 1);
                 }
                 if (expert) {
                     ui->expert_view = ui->view;
@@ -454,6 +465,13 @@ bool mainui_reap_jobs(MainUIApp *ui)
         }
         mainui_session_close(&completed);
         mainui_search_close(&found);
+        if (result != JOB_WAITING) {
+            /* Once: any other result (Back while it loads, say) ends it. */
+            ui->restore_rom_list = ui->restore_first_entry = false;
+        }
+        if (enter_console) {
+            ui->restore_first_entry = mainui_screen_enter_console(ui);
+        }
     }
     return true;
 }

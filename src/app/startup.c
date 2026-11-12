@@ -522,6 +522,36 @@ static bool follow_search_setstate(MainUIApp *ui, const cJSON *record, int type,
     return true;
 }
 
+/* Started again with neither a return of its own nor a state from Onion:
+ * MainUI was stopped where it was, for the Game Switcher, say. The screen
+ * last shown opens again: a section, or the remembered console's ROM list at
+ * its first entry; anything deeper in a section opens at its top. A section
+ * no longer on the main menu, or none remembered, leaves Home. */
+static void restore_screen(MainUIApp *ui)
+{
+    int active = ui->console_position.active;
+    int row = -1;
+    for (int i = 0; active >= 0 && active < MAINUI_MENU_SECTIONS && i < ui->menu.count; ++i) {
+        if ((int)ui->menu.sections[i] == active) {
+            row = i;
+        }
+    }
+    if (row < 0) {
+        return;
+    }
+    ui->restore_rom_list = ui->console_position.rom_list;
+    /* Remembered again once shown: a start that fails on its way there
+     * opens on Home the next time, not on the same screen again. */
+    ui->console_position.active = MAINUI_ACTIVE_NONE;
+    ui->console_position.rom_list = false;
+    mainui_console_position_save(&ui->console_position, ui->handoff_dir);
+    fprintf(stderr, "[return] opening the screen last shown: %s%s\n",
+            mainui_menu_label((MainUIMenuSection)active),
+            ui->restore_rom_list ? ", its ROM list" : "");
+    mainui_viewport_move(&ui->home_view, 4, row - ui->home_view.selected, false);
+    mainui_screen_home_key(ui, SDLK_RETURN, active);
+}
+
 void mainui_restore_session(MainUIApp *ui)
 {
     ui->preview_sync_once = true;
@@ -769,8 +799,16 @@ void mainui_restore_session(MainUIApp *ui)
             }
             mainui_screen_home_key(ui, SDLK_RETURN, stock_tab);
         }
+        /* The screen last shown, after both: a launch's own return and any
+         * state.json from Onion (a startup tab, Search, a shortcut), a tab
+         * or not, win. It is removed only below. */
+        if (!returned && idle && !from_search && !stock_search && ui->home && !ui->settings_open &&
+            lstat(state_path, &pending) != 0) {
+            restore_screen(ui);
+        }
         /* Read once, as stock unlinks it after restoring: a later start
-         * without a new state (after keymon's GameSwitcher, say) is on Home. */
+         * without a new state (after keymon's GameSwitcher, say) opens the
+         * screen last shown instead. */
         if (idle) {
             mainui_remove_file(state_path);
         }

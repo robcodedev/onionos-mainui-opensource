@@ -18,11 +18,15 @@ B, and X where it acts as B, act once per press: held down, they do nothing more
 X acts as B (back, close, cancel) on every screen, as stock does; in the on-screen keyboard it types a space. Search in a ROM list is in the context menu (Select or Menu). A shortcut set for X in Tweaks (Button shortcuts > MainUI: X button) is run by Onion's keymon instead.
 
 A main-menu tab Onion leaves in `/tmp/state.json` opens when MainUI starts, as with stock: at boot the startup tab set in Tweaks (Recents, Favorites, Games, Expert or Apps), and Expert for Onion's Expert app (Expert in Apps, or Expert set as the X or Y shortcut in Tweaks), also after a return from Apps, where MainUI would otherwise reopen Apps.
-A tab opens also when it is hidden on the main menu, and B goes back to the main menu with that tab selected. As stock does, MainUI removes `state.json` once it has read it, so a later start without a new one, such as after keymon's GameSwitcher, is on the main menu; stock opens the main menu there too.
+A tab opens also when it is hidden on the main menu, and B goes back to the main menu with that tab selected. As stock does, MainUI removes `state.json` once it has read it, so a later start without a new one, such as after keymon's GameSwitcher, opens the screen last shown (below); stock opens the main menu there.
 
 Games and Expert each open on the console last selected in them, also after MainUI was started again, such as after keymon's GameSwitcher.
 MainUI keeps both in `/tmp/console-position.json`, by the console's config file (its folder without one), written as soon as the selection changes, so it is lost only when the device is turned off.
-A return after a launch or from Search opens what it names instead, and a console that is gone gives the first one. The console's ROM list is not opened again.
+A return after a launch or from Search opens what it names instead, and a console that is gone gives the first one.
+
+Started again with neither its own return nor a `state.json` from Onion, such as after keymon's GameSwitcher or a game started from it, MainUI opens the screen last shown, which it keeps in the same file: the main menu, Settings, Apps, Recents or Favorites at their top, or Games or Expert on the remembered console.
+When that was a console's ROM list, or a folder or Search's results in it, the console's ROM list opens again at its first entry. A console that is gone leaves its section's console grid, and a section no longer on the main menu leaves the main menu.
+A launch's return and a startup tab or shortcut from Onion come first.
 
 On a launch, MainUI writes `state.json` with the main menu and the open tab only, which is what Onion's scripts read from it (Game List Options and Random Game take the tab). Stock writes every open screen, down to the ROM folder. MainUI comes back to that folder, with each parent folder's selection, from its own return file (`mainui-return.json`), written at the same moment.
 

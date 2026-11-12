@@ -8,7 +8,8 @@ starts that app by killing MainUI, so no return envelope exists. Started from
 the Apps list, MainUI returns with an envelope for Apps, but the app has
 replaced the Apps state with Expert's. As stock does, MainUI removes the
 state once read, so a later start without a new one (after keymon's
-GameSwitcher, say) is on Home; a pending launch keeps its state.
+GameSwitcher, say) opens the screen last shown, here the tab, not because of
+the state; a pending launch keeps its state.
 """
 import json
 import os
@@ -89,7 +90,7 @@ for name, (keys, value) in screens.items():
     state(sd, value)
     assert restart(sd, f"tab-{name}") == shots[name], name
     assert not (sd.parent / "handoff/state.json").exists(), name
-    assert restart(sd, f"tab-{name}-again") == home, name
+    assert restart(sd, f"tab-{name}-again") == shots[name], name   # last shown
     state(sd, value)
     assert restart(sd, f"tab-{name}-back", "--input", "B") == \
         run(sd, f"home-on-{name}", "--input", keys + "B"), name
@@ -115,7 +116,8 @@ for name, replaced, expected in (("from-apps", True, "expert"), ("other-app", Fa
     assert restart(sd, "after") == shots[expected], name
 
 # 4. After a return the launch's state is gone too: a start without an
-# envelope, as after GameSwitcher, is on Home. A pending launch keeps it.
+# envelope, as after GameSwitcher, opens the screen last shown, the NES list
+# at its first entry, not a tab. A pending launch keeps it.
 sd = sd_card("launched", True)
 handoff = sd.parent / "handoff"
 restart(sd, "launch", "--input", "RREEE")  # Home, Games, NES, Game.nes
@@ -123,7 +125,7 @@ assert (handoff / "state.json").exists() and (handoff / "mainui-return.json").ex
 (handoff / "cmd_to_run.sh").unlink()
 restart(sd, "returned")
 assert not (handoff / "state.json").exists()
-assert restart(sd, "killed") == home
+assert restart(sd, "killed") == run(sd, "nes-list", "--input", "RREE")
 state(sd, GAMES)
 (handoff / "cmd_to_run.sh").write_text("pending\n")
 restart(sd, "pending")

@@ -56,7 +56,8 @@ def run(actions, text=None, game_menu=None):
     FAVORITES.write_text(SAVED)
     RECENT.write_text(SAVED)
     (SD / "Roms/favourite-folders.json").write_text(FOLDERS)
-    for name in ("cmd_to_run.sh", "mainui-return.json", "state.json"):
+    # console-position.json: each run starts on Home.
+    for name in ("cmd_to_run.sh", "mainui-return.json", "state.json", "console-position.json"):
         unlink_if_exists(HANDOFF / name)
     shot = OUT / "shot.bmp"
     command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
