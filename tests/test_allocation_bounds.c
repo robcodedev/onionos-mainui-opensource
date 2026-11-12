@@ -310,12 +310,104 @@ int main(int argc, char **argv)
     grid->pages[0].count = grid->pages[0].loaded = 1;
     page = (MainUIViewport){.total = 1, .selected = 0, .start = 0, .end = 0};
     mainui_menu_view_open(&view, &theme);
+    /* Opening decodes no home icon: each is decoded when the home page first
+     * draws it, in the state it is drawn in, and looked for only once. */
     for (int i = 0; i < MAINUI_MENU_SECTIONS; ++i) {
         for (int state = 0; state < 2; ++state) {
-            SDL_FreeSurface(view.home_icons[i][state]);
-            view.home_icons[i][state] = NULL;
+            assert(!view.home_icons[i][state] && !view.home_icons_tried[i][state]);
         }
     }
+    MainUIMenu home = {.sections = {MAINUI_MENU_FAVORITES, MAINUI_MENU_GAMES, MAINUI_MENU_SETTINGS},
+                       .count = 3};
+    MainUIViewport home_page = {.total = 3, .selected = 0, .start = 0, .end = 2};
+    SDL_Surface *home_canvas =
+        SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, 0xff0000, 0xff00, 0xff, 0);
+    assert(home_canvas);
+    mainui_menu_draw_home(&view, home_canvas, &home, &home_page);
+    SDL_Surface *favorite = view.home_icons[MAINUI_MENU_FAVORITES][1];
+    assert(favorite && favorite->w == 3 && !view.home_icons[MAINUI_MENU_FAVORITES][0]);
+    assert(view.home_icons[MAINUI_MENU_GAMES][0] && !view.home_icons[MAINUI_MENU_GAMES][1]);
+    assert(view.home_icons[MAINUI_MENU_GAMES][0]->w == 2);
+    /* Settings has no icon file here: tried, and none. */
+    assert(!view.home_icons[MAINUI_MENU_SETTINGS][0] &&
+           view.home_icons_tried[MAINUI_MENU_SETTINGS][0] &&
+           !view.home_icons_tried[MAINUI_MENU_SETTINGS][1]);
+    /* The sections the menu does not show are never decoded. */
+    assert(!view.home_icons_tried[MAINUI_MENU_RECENTS][0] &&
+           !view.home_icons_tried[MAINUI_MENU_EXPERT][0] &&
+           !view.home_icons_tried[MAINUI_MENU_APPS][0]);
+    home_page.selected = 1;
+    mainui_menu_draw_home(&view, home_canvas, &home, &home_page);
+    assert(view.home_icons[MAINUI_MENU_FAVORITES][1] == favorite);
+    assert(view.home_icons[MAINUI_MENU_FAVORITES][0] && view.home_icons[MAINUI_MENU_GAMES][1]);
+    SDL_Surface *games = view.home_icons[MAINUI_MENU_GAMES][1];
+    mainui_menu_draw_home(&view, home_canvas, &home, &home_page);
+    assert(view.home_icons[MAINUI_MENU_GAMES][1] == games);
+    mainui_menu_view_close(&view);
+    /* Home icons keep their place in the budget before console icons: with
+     * five 1200x1200 console icons held (about 20.6 MiB), a 1200x1200 home
+     * icon does not fit, so the console page's icons make way for it and
+     * are decoded again within what is left. */
+    for (int i = 0; i < 9; ++i) {
+        consoles[i] = (MainUIEntry){.label = "Console", .icon = i < 5 ? mid : NULL};
+    }
+    snprintf(grid->pages[0].title, sizeof grid->pages[0].title, "Games");
+    grid->pages[0].count = grid->pages[0].loaded = 5;
+    page = (MainUIViewport){.total = 5, .selected = 0, .start = 0, .end = 4};
+    mainui_menu_view_open(&view, &theme);
+    mainui_menu_view_page(&view, grid, &page);
+    assert(view.console_icons[4][0] && view.cached_start == 0);
+    home = (MainUIMenu){.sections = {MAINUI_MENU_APPS}, .count = 1};
+    home_page = (MainUIViewport){.total = 1, .selected = 0, .start = 0, .end = 0};
+    mainui_menu_draw_home(&view, home_canvas, &home, &home_page);
+    assert(view.home_icons[MAINUI_MENU_APPS][1] && view.home_icons[MAINUI_MENU_APPS][1]->w == 1200);
+    assert(!view.console_icons[0][0] && !view.console_icons[4][0] && view.cached_start == -1);
+    mainui_menu_view_page(&view, grid, &page);
+    assert(view.console_icons[0][0] && view.console_icons[3][0] && !view.console_icons[4][0]);
+    assert(mainui_menu_view_bytes(&view) <= 24u * 1024u * 1024u);
+    mainui_menu_view_close(&view);
+    /* The carousel's artwork, kept while the main menu is shown, makes way
+     * too: with about 22 MiB of it and no console page held, the selected
+     * Apps icon, not yet shown, fits only once the carousel is cleared, the
+     * shown slot's borrowed surface with it. */
+    mainui_menu_view_open(&view, &theme);
+    for (int i = 0; i < 4; ++i) {
+        view.carousel_cache[i] = (MainUICarouselSlot){
+            .index = i,
+            .icon = SDL_CreateRGBSurface(SDL_SWSURFACE, 1200, 1200, 32, 0xff0000, 0xff00, 0xff, 0)};
+        assert(view.carousel_cache[i].icon);
+        view.carousel_cache[i].selected_icon = view.carousel_cache[i].icon;
+        view.carousel_age[i] = (Uint32)i + 1;
+    }
+    view.carousel[1] = view.carousel_cache[0];
+    view.carousel_catalog = grid;
+    assert(mainui_menu_view_bytes(&view) > 21u * 1024u * 1024u && view.cached_start == -1);
+    mainui_menu_draw_home(&view, home_canvas, &home, &home_page);
+    assert(view.home_icons[MAINUI_MENU_APPS][1] && view.home_icons[MAINUI_MENU_APPS][1]->w == 1200);
+    for (int i = 0; i < MAINUI_CAROUSEL_CACHE_SIZE; ++i) {
+        assert(!view.carousel_cache[i].icon && !view.carousel_cache[i].selected_icon);
+    }
+    assert(view.carousel[1].index == -1 && !view.carousel[1].icon && !view.carousel_catalog);
+    assert(!view.carousel_worker.thread && mainui_menu_view_bytes(&view) <= 24u * 1024u * 1024u);
+    /* The carousel is decoded again when shown, within what is left. */
+    for (int i = 0; i < 9; ++i) {
+        consoles[i].icon = tiny;
+    }
+    MainUIConsoleView carousel_again;
+    mainui_console_view_defaults(&carousel_again);
+    carousel_again.hide_count = carousel_again.hide_labels = true;
+    view.carousel_worker.refuse = true;
+    mainui_menu_draw_carousel(&view, home_canvas, grid, &page, &carousel_again, 0, -1);
+    assert(view.carousel_catalog == grid && view.carousel[1].icon);
+    assert(view.home_icons[MAINUI_MENU_APPS][1]);
+    SDL_FreeSurface(home_canvas);
+    mainui_menu_view_close(&view);
+    for (int i = 0; i < 9; ++i) {
+        consoles[i] = (MainUIEntry){.label = "Console", .icon = i ? NULL : drop};
+    }
+    grid->pages[0].count = grid->pages[0].loaded = 1;
+    page = (MainUIViewport){.total = 1, .selected = 0, .start = 0, .end = 0};
+    mainui_menu_view_open(&view, &theme);
     /* About 13 MiB held leaves less than the 2000x2000 icon's 11.4 MiB. */
     view.home_icons[0][0] =
         SDL_CreateRGBSurface(SDL_SWSURFACE, 2000, 1700, 32, 0xff0000, 0xff00, 0xff, 0xff000000);

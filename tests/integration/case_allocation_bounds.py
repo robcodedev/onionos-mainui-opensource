@@ -60,6 +60,12 @@ def main():
             output.seek(16 * 1024 * 1024)
             output.write(b"x")
         (root / "skin").mkdir()
+        # Home icons, told apart by their width.
+        png(root / "skin/ic-favorite-n.png", 3, 1)
+        png(root / "skin/ic-favorite-f.png", 3, 1)
+        png(root / "skin/ic-game-n.png", 2, 1)
+        png(root / "skin/ic-game-f.png", 2, 1)
+        png(root / "skin/ic-app-f.png", 1200, 1200)
         shutil.copyfile(root / "bomb.png", root / "skin/thumb-default.png")
         for name, text in (
             ("MapBytes", 'alpha "oversized"\n' + "x" * (8 * 1024 * 1024)),

@@ -25,7 +25,11 @@ typedef struct {
  */
 typedef struct {
     MainUITheme *theme;
+    /* Decoded when the home page first draws each one, never at start: a
+     * MainUI back from a game opens on a list and shows none, and a hidden
+     * section's are never shown. tried: looked for, found or not. */
     SDL_Surface *home_icons[MAINUI_MENU_SECTIONS][2];
+    bool home_icons_tried[MAINUI_MENU_SECTIONS][2];
     SDL_Surface *console_icons[9][2];
     SDL_Surface *console_labels[9][2];
     /* The selected icon of a console not yet decoded: its path, while the

@@ -278,15 +278,38 @@ void mainui_menu_view_open(MainUIMenuView *view, MainUITheme *theme)
 {
     *view = (MainUIMenuView){.theme = theme, .cached_start = -1, .slid_to = -1};
     clear_carousel(view);
-    for (int i = 0; i < MAINUI_MENU_SECTIONS; i++) {
-        for (int selected = 0; selected < 2; selected++) {
-            char name[80];
-            snprintf(name, sizeof name, "skin/ic-%s-%c.png", mainui_menu_icon(i),
-                     selected ? 'f' : 'n');
-            view->home_icons[i][selected] = keep_icon(mainui_menu_view_bytes(view),
-                                                      mainui_theme_image(theme, name), 0, 0, name);
-        }
+}
+
+/* A section's home icon, normal or selected, decoded the first time the home
+ * page draws it. All twelve were decoded before the first frame, about half
+ * of the pictures MainUI reads at start, and a start back from a game shows
+ * a list and none of them. */
+static SDL_Surface *home_icon(MainUIMenuView *view, int section, int selected)
+{
+    if (view->home_icons_tried[section][selected]) {
+        return view->home_icons[section][selected];
     }
+    view->home_icons_tried[section][selected] = true;
+    char name[80];
+    snprintf(name, sizeof name, "skin/ic-%s-%c.png", mainui_menu_icon(section),
+             selected ? 'f' : 'n');
+    SDL_Surface *icon = mainui_theme_image(view->theme, name);
+    /* Decoded first, the home icons had their room in the budget before any
+     * console icon, and keep it: a console page's icons, then the carousel's
+     * artwork kept for the next visit, make way, and are decoded again within
+     * what is left when they are next shown. Neither is on the home screen.
+     * Clearing the carousel waits for its worker and drops the shown slots'
+     * borrowed surfaces with it. What does not fit then would not beside the
+     * other home icons, which stay, so it is not looked for again. */
+    if (icon && over_budget(mainui_menu_view_bytes(view), surface_bytes(icon))) {
+        clear_consoles(view);
+        view->cached_start = -1;
+    }
+    if (icon && over_budget(mainui_menu_view_bytes(view), surface_bytes(icon))) {
+        clear_carousel(view);
+    }
+    view->home_icons[section][selected] = keep_icon(mainui_menu_view_bytes(view), icon, 0, 0, name);
+    return view->home_icons[section][selected];
 }
 
 void mainui_menu_view_close(MainUIMenuView *view)
@@ -364,7 +387,7 @@ void mainui_menu_draw_home(MainUIMenuView *view, SDL_Surface *screen, const Main
     for (int i = position->start; i <= position->end; i++) {
         int selected = i == position->selected;
         int x = 10 + (i - position->start) * width;
-        SDL_Surface *icon = view->home_icons[menu->sections[i]][selected];
+        SDL_Surface *icon = home_icon(view, menu->sections[i], selected);
         if (icon) {
             blit(screen, icon, x + (width - icon->w) / 2, 60 + (360 - icon->h) / 2 - 10);
         }
