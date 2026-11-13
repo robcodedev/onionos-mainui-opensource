@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+/* open NULL: B's hint alone, where A's would start, or ending at x 620. */
 static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total, const char *open,
                    const char *back)
 {
@@ -21,7 +22,7 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
      * at x 620, so each button keeps its own action. */
     SDL_Surface *label[2] = {NULL, NULL};
     int width[2] = {0, 0};
-    for (int i = 0; i < 2; i++) {
+    for (int i = open ? 0 : 1; i < 2; i++) {
         if (theme->buttons[i]) {
             width[i] = theme->buttons[i]->w + 5;
         }
@@ -30,9 +31,12 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
             width[i] += label[i] ? label[i]->w : 0;
         }
     }
-    int x = theme->footer_alt ? 620 - width[1] - 30 - width[0] : 20;
+    int x = theme->footer_alt ? 620 - width[1] - (open ? 30 + width[0] : 0) : 20;
     for (int n = 0; n < 2; n++) {
         int i = theme->footer_alt ? 1 - n : n;
+        if (!open && i == 0) {
+            continue;
+        }
         SDL_Surface *button = theme->buttons[i];
         int left = x;
         if (button) {
@@ -276,10 +280,9 @@ void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme)
     footer(screen, theme, 0, -1, mainui_translate(46, "OK"), mainui_translate(45, "CANCEL"));
 }
 
-void mainui_draw_action_footer(SDL_Surface *screen, MainUITheme *theme, const char *action,
-                               const char *back)
+void mainui_draw_back_footer(SDL_Surface *screen, MainUITheme *theme)
 {
-    footer(screen, theme, 0, -1, action, back);
+    footer(screen, theme, 0, -1, NULL, mainui_translate(89, "BACK"));
 }
 
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal)

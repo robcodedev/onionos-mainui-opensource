@@ -541,9 +541,10 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     mainui_blit(screen, theme->background, 0, 0);
     mainui_draw_header(screen, theme, mainui_stock_setting_label(page->kind));
+    /* Colors saves and applies each change as it is made: A would do
+     * nothing more, so only B's hint is shown. A still saves. */
     if (page->kind == SET_DISPLAY) {
-        mainui_draw_action_footer(screen, theme, mainui_translate(124, "Apply changes"),
-                                  mainui_translate(89, "BACK"));
+        mainui_draw_back_footer(screen, theme);
     }
     else {
         mainui_draw_footer(screen, theme, 0, -1);

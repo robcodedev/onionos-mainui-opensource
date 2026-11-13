@@ -138,12 +138,25 @@ static void check_popup(void)
     assert(same());
 }
 
-static void check_action(void)
+/* B's hint alone, as Colors shows it: at x 20, or ending at x 620. */
+static void check_back(void)
 {
     clear(screen);
     clear(expected);
-    mainui_draw_action_footer(screen, &theme, "Apply changes", "BACK");
-    (theme.footer_alt ? footer_alternative : footer_v109)(expected, 0, -1, "Apply changes", "BACK");
+    mainui_draw_back_footer(screen, &theme);
+    background(expected);
+    const char *hint_text = theme.hide_hints ? " " : mainui_translate(89, "BACK");
+    SDL_Surface *hint = theme.hide_hint_text ? NULL : text(hint_text, theme.hint_color);
+    int width = (theme.buttons[1] ? theme.buttons[1]->w + 5 : 0) + (hint ? hint->w : 0);
+    int left = theme.footer_alt ? 620 - width : 20;
+    if (theme.buttons[1]) {
+        mainui_blit(expected, theme.buttons[1], left, 450 - theme.buttons[1]->h / 2);
+        left += theme.buttons[1]->w + 5;
+    }
+    if (hint) {
+        mainui_blit(expected, hint, left, 449 - hint->h / 2);
+    }
+    SDL_SetClipRect(expected, NULL);
     assert(same());
 }
 
@@ -173,7 +186,7 @@ static void check_all(void)
     check_list(0, 0);
     check_list(0, -1);
     check_popup();
-    check_action();
+    check_back();
     check_folder(5);
     check_folder(120);
 }

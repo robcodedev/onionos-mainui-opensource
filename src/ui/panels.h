@@ -42,7 +42,6 @@ void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int coun
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme);
 /* Draw the stock four-digit game ordinal using theme digit-strip artwork. */
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal);
-/* Footer with explicit screen action labels. */
-void mainui_draw_action_footer(SDL_Surface *screen, MainUITheme *theme, const char *action,
-                               const char *back);
+/* B's BACK hint alone, for a screen where A does nothing more. */
+void mainui_draw_back_footer(SDL_Surface *screen, MainUITheme *theme);
 #endif
