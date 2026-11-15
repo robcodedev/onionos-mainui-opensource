@@ -220,6 +220,8 @@ static bool restore_display(MainUIApp *ui)
     memset(ui->held, 0, sizeof ui->held);
     ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
     ui->select_brightness = ui->return_latched = false;
+    ui->menu_down = ui->menu_combo = false;
+    memset(ui->menu_combo_keys, 0, sizeof ui->menu_combo_keys);
     return true;
 }
 

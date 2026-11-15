@@ -2,6 +2,7 @@
 #include "app/loop.h"
 #include "app/render.h"
 #include "app/screen_events.h"
+#include "platform/input.h"
 #include "platform/menu_button.h"
 #ifdef NDEBUG
 #undef NDEBUG
@@ -646,6 +647,283 @@ static void keymon_quiet_l1(MainUIApp *ui)
     key_event(ui, SDL_KEYUP, SDLK_PAGEUP, 0);
 }
 
+/* A button pressed with Menu is a keymon combo (Menu with B turns on the
+ * blue light filter); here Right, which moves the home selection. It is
+ * ignored with its repeats and release, even after Menu is up, and Menu's
+ * release then opens no context menu, on the device or off it. A lone Menu
+ * release still does. */
+static void menu_combo(MainUIApp *ui)
+{
+    for (int device = 0; device < 2; ++device) {
+        reset(ui);
+        ui->real_device = device;
+        const MainUIContextAction actions[] = {CONTEXT_SHUTDOWN};
+        mainui_context_rows(&ui->home_context, actions, 1);
+        SDL_Event release;
+        assert(!mainui_menu_button_input(true, 1, &release));
+        key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+        assert(!mainui_menu_button_input(false, 1, &release));
+        key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+        key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);  /* a repeat */
+        key_event(ui, SDL_KEYDOWN, SDLK_PAGEUP, 0); /* keymon's L1 */
+        key_event(ui, SDL_KEYUP, SDLK_PAGEUP, 0);
+        assert(mainui_menu_button_input(true, 0, &release) && release.user.data1);
+        if (device) {
+            assert(mainui_dispatch_event(ui, &release));
+        }
+        key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+        key_event(ui, SDL_KEYDOWN, SDLK_PAGEUP, 0); /* keymon's L1 after it */
+        key_event(ui, SDL_KEYUP, SDLK_PAGEUP, 0);
+        key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0); /* Right still held */
+        assert(ui->home_view.selected == 1 && !ui->context_open);
+        key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+        assert(!ui->held[SDLK_RIGHT] && !ui->held[SDLK_PAGEUP]);
+        /* After it, a Right is the user's. */
+        key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+        key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+        assert(ui->home_view.selected == 2 && !ui->context_open);
+        /* A lone press and release of Menu opens the context menu. */
+        assert(!mainui_menu_button_input(true, 1, &release));
+        key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+        assert(mainui_menu_button_input(true, 0, &release) && !release.user.data1);
+        if (device) {
+            assert(mainui_dispatch_event(ui, &release));
+        }
+        key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+        assert(ui->context_open);
+    }
+    reset(ui);
+}
+
+/* Menu with A, the combo released before Menu, and B already down before
+ * Menu, which is no combo. A long press of Menu, for which keymon sends a
+ * release alone, still opens the context menu, and a focus loss clears a
+ * Menu whose release SDL lost. */
+static void menu_combo_orders(MainUIApp *ui)
+{
+    reset(ui);
+    ui->real_device = true;
+    const MainUIContextAction actions[] = {CONTEXT_SHUTDOWN};
+    mainui_context_rows(&ui->home_context, actions, 1);
+    SDL_Event release;
+    assert(!mainui_menu_button_input(true, 1, &release));
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    assert(!mainui_menu_button_input(false, 1, &release));
+    key_event(ui, SDL_KEYDOWN, SDLK_RETURN, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RETURN, 0); /* a repeat */
+    key_event(ui, SDL_KEYUP, SDLK_RETURN, 0);   /* before Menu's */
+    assert(mainui_menu_button_input(true, 0, &release) && release.user.data1);
+    assert(mainui_dispatch_event(ui, &release));
+    key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+    assert(ui->home && !ui->context_open && !ui->held[SDLK_RETURN]);
+    /* Right down before Menu is no combo: its repeat still moves. */
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 3);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+    /* Long press: keymon's release alone while Menu is still held. */
+    assert(!mainui_menu_button_input(true, 1, &release));
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    assert(mainui_menu_button_input(true, 0, &release) && !release.user.data1);
+    assert(mainui_dispatch_event(ui, &release));
+    assert(ui->context_open);
+    assert(mainui_menu_button_input(true, 0, &release)); /* the physical one */
+    assert(mainui_dispatch_event(ui, &release));
+    key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+    assert(ui->context_open);
+    ui->context_open = false;
+    /* SDL loses Menu's release: a focus loss clears it. */
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    SDL_Event focus = {0};
+    focus.type = SDL_ACTIVEEVENT;
+    focus.active.state = SDL_APPINPUTFOCUS;
+    assert(mainui_dispatch_event(ui, &focus));
+    assert(!ui->menu_down);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 4);
+    reset(ui);
+}
+
+/* SDL's event queue, for cases that look into it. */
+static bool event_queue(void)
+{
+    setenv("SDL_VIDEODRIVER", "dummy", 1);
+    return SDL_InitSubSystem(SDL_INIT_VIDEO) == 0;
+}
+
+/* With a single-press Menu action keymon grabs the device on Menu's
+ * press, so after Menu with Power (a screenshot) SDL never gets Menu's
+ * release. Buttons act again at once: the kernel has Menu up. While the
+ * kernel has Menu down, a press is still a combo, also on the next press
+ * of Menu, whose keydown SDL drops. */
+static void menu_release_grabbed(MainUIApp *ui)
+{
+    assert(event_queue());
+    reset(ui);
+    ui->real_device = true;
+    mainui_menu_button_fake_held(1);
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 1 && ui->menu_combo);
+    mainui_menu_button_fake_held(0);            /* released, unseen by SDL */
+    key_event(ui, SDL_KEYDOWN, SDLK_PAGEUP, 0); /* keymon's quiet L1 */
+    key_event(ui, SDL_KEYUP, SDLK_PAGEUP, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 2);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 3);
+    /* The next press of Menu: SDL drops its keydown and sends its keyup. */
+    mainui_menu_button_fake_held(1);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 3);
+    mainui_menu_button_fake_held(0);
+    key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 4 && !ui->menu_down);
+    mainui_menu_button_fake_held(-1);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    reset(ui);
+}
+
+/* After the screenshot's lost release, the next Menu with B is handled only
+ * after both are let go: SDL dropped that press's Menu keydown, the kernel
+ * has Menu up, and its keyup waits in SDL's queue. B is still part of the
+ * combo, and the press after it acts. */
+static void menu_chord_queued_after_lost(MainUIApp *ui)
+{
+    assert(event_queue());
+    reset(ui);
+    ui->real_device = true;
+    mainui_menu_button_fake_held(1);
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    mainui_menu_button_fake_held(0); /* released, unseen by SDL */
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 3 && ui->menu_down);
+    /* The next Menu with Right, all of it let go before it is handled. */
+    SDL_Event later[2] = {{0}, {0}};
+    later[0].type = later[1].type = SDL_KEYUP;
+    later[0].key.keysym.sym = SDLK_ESCAPE; /* the device's raw Menu */
+    later[1].key.keysym.sym = SDLK_RIGHT;
+    assert(SDL_PushEvent(&later[0]) == 0 && SDL_PushEvent(&later[1]) == 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 3);
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        mainui_input_device_event(&event);
+        mainui_dispatch_event(ui, &event);
+    }
+    assert(ui->home_view.selected == 3 && !ui->menu_down && !ui->held[SDLK_RIGHT]);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 4);
+    mainui_menu_button_fake_held(-1);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    reset(ui);
+}
+
+/* MainUI may handle a whole Menu with B after both are let go, so the
+ * kernel has Menu up while Menu's keyup still waits in SDL's queue: that
+ * is no lost release, and B is still part of the combo. */
+static void menu_chord_queued(MainUIApp *ui)
+{
+    assert(event_queue());
+    reset(ui);
+    ui->real_device = true;
+    mainui_menu_button_fake_held(0);
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    SDL_Event later[2] = {{0}, {0}};
+    later[0].type = later[1].type = SDL_KEYUP;
+    later[0].key.keysym.sym = SDLK_ESCAPE; /* the device's raw Menu */
+    later[1].key.keysym.sym = SDLK_RIGHT;
+    assert(SDL_PushEvent(&later[0]) == 0 && SDL_PushEvent(&later[1]) == 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 1 && ui->menu_combo);
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        mainui_input_device_event(&event);
+        mainui_dispatch_event(ui, &event);
+    }
+    assert(ui->home_view.selected == 1 && !ui->menu_down && !ui->held[SDLK_RIGHT]);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(ui->home_view.selected == 2);
+    mainui_menu_button_fake_held(-1);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    reset(ui);
+}
+
+/* SDL and the reader read the device apart, so either may be behind. A
+ * reader that reads Menu's press after SDL hands over Menu and the next
+ * button, or catches up between them, does not let that button act; nor
+ * does a reader that has read a later press and release before SDL hands
+ * over the earlier ones. */
+static void menu_reader_order(MainUIApp *ui)
+{
+    for (int late = 0; late < 2; ++late) {
+        reset(ui);
+        ui->real_device = true;
+        SDL_Event release;
+        /* An earlier press, read by both: between presses now. */
+        assert(!mainui_menu_button_input(true, 1, &release));
+        key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+        key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+        assert(mainui_menu_button_input(true, 0, &release));
+        ui->context_open = false;
+        key_event(ui, SDL_KEYDOWN, SDLK_F1, 0); /* before the reader */
+        if (late) {
+            assert(!mainui_menu_button_input(true, 1, &release));
+            assert(!mainui_menu_button_input(false, 1, &release));
+        }
+        key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+        key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+        assert(ui->home_view.selected == 1 && ui->menu_combo);
+        if (!late) {
+            assert(!mainui_menu_button_input(true, 1, &release));
+            assert(!mainui_menu_button_input(false, 1, &release));
+        }
+        assert(mainui_menu_button_input(true, 0, &release) && release.user.data1);
+        key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+        assert(mainui_dispatch_event(ui, &release));
+        assert(!ui->context_open);
+    }
+    /* The reader ahead by two presses. */
+    reset(ui);
+    ui->real_device = true;
+    const MainUIContextAction actions[] = {CONTEXT_SHUTDOWN};
+    mainui_context_rows(&ui->home_context, actions, 1);
+    SDL_Event first, second;
+    assert(!mainui_menu_button_input(true, 1, &first));
+    assert(mainui_menu_button_input(true, 0, &first) && !first.user.data1);
+    assert(!mainui_menu_button_input(true, 1, &second));
+    assert(!mainui_menu_button_input(false, 1, &second));
+    assert(mainui_menu_button_input(true, 0, &second) && second.user.data1);
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+    assert(mainui_dispatch_event(ui, &first));
+    assert(ui->context_open);
+    ui->context_open = false;
+    key_event(ui, SDL_KEYDOWN, SDLK_F1, 0);
+    key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0);
+    key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0);
+    assert(mainui_dispatch_event(ui, &second));
+    key_event(ui, SDL_KEYUP, SDLK_F1, 0);
+    assert(ui->home_view.selected == 1 && !ui->context_open);
+    reset(ui);
+}
+
 /* Before the carousel's first pictures are ready the frame before stays,
  * but never over a menu, confirmation, keyboard or message, which take the
  * buttons and so show at once. */
@@ -874,6 +1152,12 @@ int mainui_suite_screen_events(void)
     releases_and_focus(ui);
     releases_after_sleep(ui);
     keymon_quiet_l1(ui);
+    menu_combo(ui);
+    menu_combo_orders(ui);
+    menu_release_grabbed(ui);
+    menu_chord_queued(ui);
+    menu_chord_queued_after_lost(ui);
+    menu_reader_order(ui);
     free(ui);
     return 0;
 }

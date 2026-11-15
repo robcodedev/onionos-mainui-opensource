@@ -73,6 +73,14 @@ typedef struct {
      * or passed over, and whether that L1 is down now. */
     int menu_events_seen;
     bool quiet_l1_armed, quiet_l1_held;
+    /* A button pressed while Menu is down is a keymon combo, such as Menu
+     * with B for the blue light filter: it is ignored with its repeats and
+     * its release, and Menu's release then opens no context menu. Whether
+     * Menu is down as SDL saw it (or last saw it, if keymon hid its
+     * release), whether a combo came with this press, and the buttons still
+     * to ignore. */
+    bool menu_down, menu_combo;
+    bool menu_combo_keys[SDLK_LAST];
     bool battery_override, battery_charging;
     bool start_systems;
     bool refresh_caches;

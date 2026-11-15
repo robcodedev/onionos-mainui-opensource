@@ -194,6 +194,8 @@ bool mainui_poll_jobs(MainUIApp *ui)
                 /* As on focus loss: a release after sleep is no press. */
                 ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
                 ui->select_brightness = false;
+                ui->menu_down = ui->menu_combo = false;
+                memset(ui->menu_combo_keys, 0, sizeof ui->menu_combo_keys);
                 SDL_EnableKeyRepeat(0, 0);
                 SDL_Event stale[16];
                 for (int drained = 0; drained < 256; drained += 16) {

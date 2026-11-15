@@ -1973,10 +1973,97 @@ static bool quiet_l1(MainUIApp *ui, const SDL_Event *event)
     return false;
 }
 
+/* Whether SDL holds Menu's keyup still to dispatch, reading what the device
+ * has sent first; -1 when SDL's queue cannot be read. The kernel hands a
+ * release to every reader as it changes its state, so with Menu up there and
+ * no keyup here, SDL has lost it. */
+static int menu_keyup_queued(const MainUIApp *ui)
+{
+    SDL_PumpEvents();
+    SDL_Event queued[128];
+    int count = SDL_PeepEvents(queued, 128, SDL_PEEKEVENT, SDL_KEYUPMASK);
+    for (int i = 0; i < count; ++i) {
+        if (ui->handheld_input || ui->real_device) {
+            mainui_input_device_event(&queued[i]);
+        }
+        if (mainui_input_key(queued[i].key.keysym.sym) == SDLK_F1) {
+            return 1;
+        }
+    }
+    return count < 0 ? -1 : 0;
+}
+
+/* Keymon acts on a button pressed while Menu is down (Menu with B, A, Up or
+ * Down, say), so MainUI must not: such a press is ignored with its repeats
+ * and its release, even after Menu is up. A key already down when Menu went
+ * down is not part of a combo. Menu is down from SDL's Menu keydown to its
+ * keyup, in the order SDL hands over keys, also when MainUI handles them
+ * after Menu is up.
+ *
+ * With a single-press Menu action keymon grabs the device on Menu's press,
+ * so after a combo such as Menu with Power SDL never gets Menu's release.
+ * So on the device each press is decided afresh, with nothing remembered
+ * from an earlier one: with the kernel's Menu up and no Menu keyup still to
+ * dispatch in SDL's queue, SDL's Menu is lost and the press acts. SDL's Menu
+ * stays down, as SDL drops the next Menu keydown and sends only its keyup;
+ * that next press's combos are still caught, while Menu is down or its keyup
+ * waits in the queue. When SDL's queue cannot be read the press acts, rather
+ * than input stopping. Ignored keys come before quiet_l1, so they are no
+ * "other key" there.
+ *
+ * Known limit: as SDL drops that next Menu keydown, a button tapped after
+ * the lost release but before the next Menu press, when MainUI handles it
+ * only after that next press's keyup is queued too, is taken for part of
+ * that combo and ignored. Nothing in SDL's queue tells the two apart, and
+ * the other way a late combo would act. It should not happen on a device:
+ * keymon grabs on that next press too, so its button and Menu's release
+ * never reach SDL. At worst one press does nothing. */
+static bool menu_combo_key(MainUIApp *ui, const SDL_Event *event)
+{
+    if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP) {
+        return false;
+    }
+    SDLKey key = mainui_input_key(event->key.keysym.sym);
+    if (key <= SDLK_UNKNOWN || key >= SDLK_LAST) {
+        return false;
+    }
+    bool down = event->type == SDL_KEYDOWN;
+    if (key == SDLK_F1) {
+        if (down && !ui->menu_down) {
+            ui->menu_combo = false;
+        }
+        ui->menu_down = down;
+        return false;
+    }
+    if (ui->menu_combo_keys[key]) {
+        ui->menu_combo_keys[key] = down;
+        return true;
+    }
+    if (!down || ui->held[key] || !ui->menu_down) {
+        return false;
+    }
+    if (mainui_menu_button_held() == 0 && menu_keyup_queued(ui) != 1) {
+        return false;
+    }
+    ui->menu_combo_keys[key] = ui->menu_combo = true;
+    static int logged;
+    if (logged < 20) {
+        logged++;
+        fprintf(stderr, "[menu] ignored a button pressed with Menu\n");
+    }
+    return true;
+}
+
 bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
 {
     if (event->type == SDL_USEREVENT && event->user.code == MAINUI_MENU_RELEASE_CODE) {
-        menu_release(ui);
+        /* After a combo Menu's release is no Menu press. */
+        if (!event->user.data1) {
+            menu_release(ui);
+        }
+        return true;
+    }
+    if (menu_combo_key(ui, event)) {
         return true;
     }
     if (quiet_l1(ui, event)) {
@@ -1999,6 +2086,8 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
         /* Their releases would be taken for presses. */
         ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
         ui->select_brightness = false;
+        ui->menu_down = ui->menu_combo = false;
+        memset(ui->menu_combo_keys, 0, sizeof ui->menu_combo_keys);
         ui->list_video.swallow = false;
         ui->list_video.swallow_key = SDLK_UNKNOWN;
         ui->letter_jump.active = false;
@@ -2041,7 +2130,7 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
         }
         /* On the device Menu releases come from platform/menu_button.c,
          * which also sees the lone release SDL drops. */
-        if (released == SDLK_F1 && !ui->real_device) {
+        if (released == SDLK_F1 && !ui->real_device && !ui->menu_combo) {
             menu_release(ui);
         }
         if (released == SDLK_RETURN) {
