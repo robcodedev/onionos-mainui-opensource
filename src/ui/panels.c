@@ -198,20 +198,25 @@ void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *ap
             }
         }
         /* The Favorite mark, unscaled, 20 px from the right and centred in
-         * the row; the text lane ends 6 px before it on every row, so a
-         * toggle moves nothing. */
+         * the row. The text lane ends 6 px before it on a Favorite's row and
+         * 30 px from the right on others: a toggle moves nothing, but shows
+         * or hides the end of a long label. */
         SDL_Surface *mark = theme->favorite;
         int mark_x = mark ? 640 - 20 - mark->w : 640;
-        if (mark && favorite && favorite[i - view->start]) {
+        bool marked = mark && favorite && favorite[i - view->start];
+        if (marked) {
             mainui_blit(screen, mark, mark_x, y + (90 - mark->h) / 2);
         }
         if (mark) {
-            SDL_Rect lane = {0, (Sint16)y, (Uint16)(mark_x - 6 > 0 ? mark_x - 6 : 0), 90};
+            int end = marked ? mark_x - 6 : 610;
+            SDL_Rect lane = {0, (Sint16)y, (Uint16)(end > 0 ? end : 0), 90};
             SDL_SetClipRect(screen, &lane);
         }
+        /* With a description the title sits 30 px above it, not stock's 25,
+         * so larger theme fonts keep the two apart. */
         bool description = app->description && *app->description;
         mainui_label(screen, theme->menu_font, theme->color, app->label, x,
-                     description ? y + 20 : y + (90 - TTF_FontHeight(theme->menu_font)) / 2);
+                     description ? y + 15 : y + (90 - TTF_FontHeight(theme->menu_font)) / 2);
         if (description) {
             mainui_label(screen, theme->menu_font, theme->grid_color[0], app->description, x,
                          y + 45);

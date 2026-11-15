@@ -2,13 +2,14 @@
 """In Apps, X or Y with "fav" as its shortcut (keymap.json) adds the selected
 app to Favorites or removes it, as the context menu does, and an app that is
 a Favorite shows the theme's Favorite mark at its row's right, where no
-row's text reaches. Game List Options, no shortcut, or keymon's do nothing
-there, as before: X stays B."""
+row's text reaches. Other rows' text ends 30 px from the right. With a
+description, the title sits 30 px above it. Game List Options, no shortcut,
+or keymon's do nothing there, as before: X stays B."""
 import json
 from pathlib import Path
 import subprocess
 import tempfile
-from PIL import Image
+from PIL import Image, ImageChops
 from env import BUILD, ONION_THEME, require_onion_theme, unlink_if_exists  # noqa: E402
 
 require_onion_theme()
@@ -30,12 +31,12 @@ MARK = Image.open(ONION_THEME / "skin/ic-favorite-mark.png")
 STAR = (640 - 20 - MARK.width, 62, 620, 152)  # the first row's mark
 
 
-def run(actions):
+def run(actions, sd=SD):
     shot = OUT / "shot.bmp"
-    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(sd), "--theme", str(ONION_THEME),
                     "--input", actions, "--snapshot", str(shot)],
                    cwd=ROOT, check=True, timeout=30, capture_output=True)
-    unlink_if_exists(SD / "appconfigs/romwinidx.json")
+    unlink_if_exists(sd / "appconfigs/romwinidx.json")
     return Image.open(shot).convert("RGB")
 
 
@@ -57,17 +58,19 @@ def shortcuts(x=None, y=None):
 
 apps = run("E")
 plain = apps.crop(STAR).tobytes()
-# No row's text, the long label's either, reaches the mark's place: it is
-# the same on every unselected row.
 
 
-def row(image, n):
-    return image.crop((STAR[0], 62 + 90 * n, STAR[2], 152 + 90 * n)).tobytes()
+def lane(image, n, left, right):
+    return image.crop((left, 62 + 90 * n, right, 152 + 90 * n)).tobytes()
 
 
-assert row(apps, 1) == row(apps, 2)
+# The rows not selected, in two runs: the long label is on one of them
+# whatever order the SD card gives. No row's text, the long label's either,
+# reaches past 610; before it, the long label shows on its row alone.
 down = run("ED")
-assert row(down, 0) == row(down, 2)
+unselected = [(apps, 1), (apps, 2), (down, 0), (down, 2)]
+assert len({lane(image, n, 610, 640) for image, n in unselected}) == 1
+assert len({lane(image, n, STAR[0], 610) for image, n in unselected}) == 2
 
 # Game List Options, no shortcut and keymon's: nothing on Y, X is B.
 for value in ("glo", None, "app:Search"):
@@ -90,4 +93,39 @@ shortcuts(x="fav")
 run("EDX")
 assert len(favorites()) == 1 and favorites()[0] != first, favorites()
 assert run("E").crop(STAR).tobytes() == plain
+# With every app a Favorite, no row's text, the long label's either, reaches
+# 6 px before the mark.
+FAVORITES.unlink()
+for actions in ("EX", "EDX", "EDDX"):
+    run(actions)
+assert len(favorites()) == 3, favorites()
+marked_all = [(run("E"), 1), (run("E"), 2), (run("ED"), 0), (run("ED"), 2)]
+assert len({lane(image, n, STAR[0] - 6, STAR[0]) for image, n in marked_all}) == 1
+FAVORITES.unlink()
+
+# The title 30 px above its description: the same text in both, so the two
+# differences start 30 px apart.
+SPACED = OUT / "spaced"
+(SPACED / "Roms").mkdir(parents=True)
+(SPACED / ".tmp_update/config").mkdir(parents=True)
+(SPACED / ".tmp_update/config/main-menu.json").write_text(json.dumps({"menu": dict(apps=True)}))
+(SPACED / "App/Delta").mkdir(parents=True)
+
+
+def spaced(label, description):
+    (SPACED / "App/Delta/config.json").write_text(json.dumps(dict(
+        label=label, description=description, launch="launch.sh")))
+    return run("E", SPACED)
+
+
+def top(a, b):
+    box = ImageChops.difference(a, b).getbbox()
+    assert box, "no difference"
+    return box[1]
+
+
+both = spaced("Delta Tool", "Delta Tool")
+title = top(both, spaced(".", "Delta Tool"))
+description = top(both, spaced("Delta Tool", " "))
+assert description - title == 30, (title, description)
 print("X and Y with fav add and remove apps in Apps, and Favorites are marked there")
