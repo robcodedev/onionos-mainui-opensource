@@ -21,6 +21,7 @@ typedef struct {
 static const Suite suites[] = {
     {"context", mainui_suite_context},
     {"core", mainui_suite_core},
+    {"display_repair", mainui_suite_display_repair},
     {"input", mainui_suite_input},
     {"launch", mainui_suite_launch},
     {"letter_jump", mainui_suite_letter_jump},

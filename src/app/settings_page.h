@@ -24,6 +24,8 @@ typedef struct {
     char retry_ssid[33];
     /* A Wi-Fi failure in message stays until the next button press. */
     bool message_held;
+    /* One failed hardware adjustment with CSC absent may offer refresh. */
+    bool display_sdk_failed, display_repair_offer;
 } MainUISettingsPage;
 
 typedef struct {

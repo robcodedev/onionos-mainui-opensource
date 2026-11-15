@@ -162,7 +162,8 @@ void mainui_draw_media_context(SDL_Surface *screen, MainUITheme *theme,
 
 /* Stock's DialogWindow draws its title in the theme's total colour and its
  * question in grid.color (found by changing them in a theme). */
-void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id)
+void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title_text,
+                                   const char *body)
 {
     /* The theme's popup art, loaded once (as for the loading panel). */
     if (!theme->loading_background_loaded) {
@@ -173,18 +174,11 @@ void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title
     int width = background ? background->w : 480, height = background ? background->h : 300;
     int x = (640 - width) / 2, y = (480 - height) / 2;
     mainui_blit(screen, background, x, y);
-    const char *title_text = mainui_translate(title_id, title_id == 77    ? "Clear recent list?"
-                                                        : title_id == 404 ? "Delete folder"
-                                                                          : "Shutdown");
     SDL_Surface *title = TTF_RenderUTF8_Blended(theme->title_font, title_text, theme->total_color);
     if (title) {
         mainui_blit(screen, title, x + (width - title->w) / 2, y + (50 - title->h) / 2);
         SDL_FreeSurface(title);
     }
-    const char *body = mainui_translate(
-        body_id, body_id == 78   ? "Note: SD card content\nwill not be deleted."
-                 : body_id == 81 ? "Remove from favorites list?"
-                                 : "Are you sure you want to\nturn off your device?");
     int lines = 1;
     for (const char *p = body; *p; p++) {
         if (*p == '\n') {
@@ -225,6 +219,18 @@ void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title
                      button_y + 5 + (button_height - TTF_FontHeight(theme->hint_font)) / 2);
         button_y += button_height + 10;
     }
+}
+
+void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id)
+{
+    const char *title = mainui_translate(title_id, title_id == 77    ? "Clear recent list?"
+                                                   : title_id == 404 ? "Delete folder"
+                                                                     : "Shutdown");
+    const char *body = mainui_translate(
+        body_id, body_id == 78   ? "Note: SD card content\nwill not be deleted."
+                 : body_id == 81 ? "Remove from favorites list?"
+                                 : "Are you sure you want to\nturn off your device?");
+    mainui_draw_confirmation_text(screen, theme, title, body);
 }
 
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling)

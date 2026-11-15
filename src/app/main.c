@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Shared entry point for the Onion device launcher and host development preview.
  */
+#include "app/display_repair.h"
 #include "app/loop.h"
 #include "app/render.h"
 #include "app/screen_events.h"
@@ -19,7 +20,11 @@ static int run(int argc, char **argv, MainUIApp *ui)
     if (result >= 0) {
         return result;
     }
+    ui->display_repair_result = -1;
     if (ui->real_device && !ui->snapshot) {
+        /* Run the one-shot recovery BEFORE SDL opens the framebuffer. */
+        ui->display_repair_result =
+            mainui_display_repair_startup(ui->sd, &ui->display_repair_selection);
         mainui_timing_handoff("/tmp/mainui-exit");
     }
     result = mainui_setup_video(ui);

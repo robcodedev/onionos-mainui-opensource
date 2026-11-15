@@ -104,6 +104,8 @@ typedef struct {
     MainUIViewport view;
     bool home;
     bool settings_open;
+    bool display_repair_offered;
+    int display_repair_result, display_repair_selection;
     bool language_open;
     MainUIContext context;
     MainUIContext home_context;

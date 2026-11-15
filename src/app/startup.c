@@ -815,6 +815,31 @@ void mainui_restore_session(MainUIApp *ui)
         mainui_session_close(&restored);
         cJSON_Delete(returned);
     }
+#ifdef MAINUI_ONION
+    if (ui->real_device && !ui->snapshot && ui->display_repair_result >= 0) {
+        /* The repair request was consumed before SDL. Reopen Colors even if
+         * there was no handoff envelope; it is a local MainUI-only restart. */
+        mainui_stock_settings_load(&ui->settings, ui->config_dir, ui->sd,
+                                   ui->device_status.model.id);
+        for (int i = 0; i < ui->settings.count; i++) {
+            if (ui->settings.rows[i] == SET_DISPLAY) {
+                ui->settings.selected = i;
+                ui->settings.start = i >= 6 ? i - 5 : 0;
+                break;
+            }
+        }
+        ui->home = true;
+        ui->settings_open = true;
+        mainui_settings_page_open(&ui->settings_page, SET_DISPLAY, ui->sd,
+                                  ui->device_adapter.runtime);
+        ui->settings_page.managed_device = ui->device_enabled;
+        ui->settings_page.selected = ui->display_repair_selection;
+        ui->display_repair_offered = true; /* no repeat dialog in this session */
+        snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
+                 ui->display_repair_result == 1 ? "Display refreshed. Try adjusting the colors."
+                                                : "Display refresh was unsuccessful.");
+    }
+#endif
 }
 
 void mainui_setup_render(MainUIApp *ui)

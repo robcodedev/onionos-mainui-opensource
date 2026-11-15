@@ -1148,7 +1148,11 @@ static bool compose_full_frame(MainUIApp *ui)
     if (ui->context_open) {
         mainui_draw_context(ui->screen, &ui->theme, &ui->context, ui->config.context_ellipsis);
     }
-    if (ui->confirmation >= 0) {
+    if (ui->confirmation == CONTEXT_DISPLAY_REPAIR) {
+        mainui_draw_confirmation_text(ui->screen, &ui->theme, "Refresh display?",
+                                      "Colors couldn't be applied.\nRefresh and return here?");
+    }
+    else if (ui->confirmation >= 0) {
         mainui_draw_confirmation(ui->screen, &ui->theme,
                                  ui->confirmation == CONTEXT_CLEAR_RECENT      ? 77
                                  : ui->confirmation == CONTEXT_DELETE_ROM      ? 116

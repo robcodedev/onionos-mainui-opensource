@@ -11,6 +11,8 @@ void mainui_draw_list_header_image(SDL_Surface *screen, MainUITheme *theme, SDL_
 void mainui_draw_header(SDL_Surface *screen, MainUITheme *theme, const char *title);
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling);
 void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id);
+void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title,
+                                   const char *body);
 /* Darken everything but the footer (0,0)-(640,420) with black at 0xAA alpha,
  * as stock does before it draws a popup. */
 void mainui_dim_popup_background(SDL_Surface *screen, MainUITheme *theme);

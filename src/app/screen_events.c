@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/screen_events.h"
+#include "app/display_repair.h"
 #include "app/loop.h"
 #include "app/pdf.h"
 #include "app/positions.h"
@@ -442,6 +443,22 @@ static bool screen_confirmation_key(MainUIApp *ui, SDLKey key)
         /* One press acts once: its repeat must not dismiss what follows. */
         ui->return_latched = ui->held[SDLK_RETURN];
         bool ok = false;
+        if (ui->confirmation == CONTEXT_DISPLAY_REPAIR) {
+            ui->confirmation = -1;
+            if (!mainui_display_repair_script_available(ui->sd)) {
+                snprintf(ui->settings_page.message, sizeof ui->settings_page.message,
+                         "Display refresh unavailable: repair script not found.");
+            }
+            else if (mainui_display_repair_request(ui->settings_page.selected)) {
+                fprintf(stderr, "[display-repair] request saved, exiting MainUI cleanly\n");
+                ui->running = false; /* runtime.sh's existing loop relaunches MainUI */
+            }
+            else {
+                snprintf(ui->settings_page.message, sizeof ui->settings_page.message,
+                         "Could not prepare the display refresh.");
+            }
+            return true;
+        }
         if (ui->confirmation == CONTEXT_FAVORITE_DELETE) {
             ui->confirmation = -1;
             bool deleted = ui->library &&
@@ -518,6 +535,13 @@ bool mainui_screen_settings_page_key(MainUIApp *ui, SDLKey key)
     ui->settings_keyboard =
         mainui_settings_page_key(&ui->settings_page, key, ui->sd,
                                  ui->device_enabled ? ui->device_adapter.runtime : ui->handoff_dir);
+    if (ui->settings_page.display_repair_offer) {
+        ui->settings_page.display_repair_offer = false;
+        if (!ui->display_repair_offered && ui->real_device && !ui->snapshot) {
+            ui->display_repair_offered = true;
+            open_confirmation(ui, CONTEXT_DISPLAY_REPAIR);
+        }
+    }
     if (ui->device_enabled && previous_wifi != ui->settings_page.wifi) {
         mainui_device_settings_changed(&ui->device_adapter);
     }

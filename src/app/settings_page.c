@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "app/settings_page.h"
+#include "app/display_repair.h"
 #include "platform/device_request.h"
 #include "platform/files.h"
 #include "platform/system_config.h"
@@ -284,12 +285,13 @@ void mainui_settings_page_device_info(MainUISettingsPage *page, const MainUIDevi
     strcpy(page->storage, info.storage);
 }
 
-static bool apply_display(const MainUISettingsPage *page)
+static bool apply_display(MainUISettingsPage *page)
 {
 #ifdef MAINUI_ONION
     if (!page->managed_device) {
         return false;
     }
+    page->display_sdk_failed = false;
     /* Stock 0x1bea4: preserve the 24-byte LCD structure, replace only its four
      * color fields. Load optionally so unsupported devices still start normally. */
     static void *module;
@@ -311,14 +313,22 @@ static bool apply_display(const MainUISettingsPage *page)
         return false;
     }
     uint32_t parameters[6] = {0};
-    if (get_lcd(0, parameters)) {
+    int rc = get_lcd(0, parameters);
+    if (rc) {
+        page->display_sdk_failed = true;
+        fprintf(stderr, "[display] GetLcdParam failed: 0x%08x\n", (unsigned)rc);
         return false;
     }
     parameters[1] = (uint32_t)(page->values[0] + 35);
     parameters[3] = (uint32_t)(page->values[1] * 5);
     parameters[4] = (uint32_t)(page->values[2] * 5);
     parameters[2] = (uint32_t)((page->values[3] + 15) * 2);
-    return set_lcd(0, parameters) == 0;
+    rc = set_lcd(0, parameters);
+    if (rc) {
+        page->display_sdk_failed = true;
+        fprintf(stderr, "[display] SetLcdParam failed: 0x%08x\n", (unsigned)rc);
+    }
+    return rc == 0;
 #else
     (void)page;
     return false;
@@ -391,15 +401,19 @@ int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *s
                 }
             }
             bool applied = ok && apply_display(page);
-            snprintf(page->message, sizeof page->message, "%s",
-                     !ok && mainui_system_damaged(sd)
-                         ? "system.json is damaged, so settings are not saved."
-                     : result == MAINUI_SETTINGS_PARTLY
-                         ? "Could not save system.json, and the change could not be fully undone."
-                     : !ok     ? "Could not save system.json."
-                     : applied ? ""
-                               : mainui_translate(
-                                     123, "Display settings saved. Reboot the device to apply."));
+            page->display_repair_offer =
+                ok && !applied && page->display_sdk_failed && mainui_display_repair_needed();
+            snprintf(
+                page->message, sizeof page->message, "%s",
+                !ok && mainui_system_damaged(sd)
+                    ? "system.json is damaged, so settings are not saved."
+                : result == MAINUI_SETTINGS_PARTLY
+                    ? "Could not save system.json, and the change could not be fully undone."
+                : !ok     ? "Could not save system.json."
+                : applied ? ""
+                : page->display_repair_offer
+                    ? "Display colors couldn't be updated."
+                    : mainui_translate(123, "Display settings saved. Reboot the device to apply."));
         }
     }
     if (page->kind == SET_WIFI) {
