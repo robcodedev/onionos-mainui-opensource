@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 /* ROMs over 2 GiB exist (multi-disc PBP). With a 32-bit off_t, stat() fails
@@ -297,6 +298,11 @@ static uint64_t lock_hash(const char *text)
 
 MainUIFileLock *mainui_file_lock(const char *target)
 {
+    return mainui_file_lock_wait(target, 0);
+}
+
+MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms)
+{
     if (!target || (mkdir("/tmp/mainui-locks", 0700) != 0 && errno != EEXIST)) {
         return NULL;
     }
@@ -311,7 +317,16 @@ MainUIFileLock *mainui_file_lock(const char *target)
         return NULL;
     }
     lock->file = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (lock->file < 0 || flock(lock->file, LOCK_EX | LOCK_NB) < 0) {
+    /* Try every 20 ms while the holder works, as RedOnion's file_lock() does. */
+    int locked = lock->file < 0 ? -1 : flock(lock->file, LOCK_EX | LOCK_NB);
+    for (int waited = 0;
+         locked < 0 && lock->file >= 0 && errno == EWOULDBLOCK && waited < timeout_ms;
+         waited += 20) {
+        const struct timespec pause = {0, 20000000L};
+        nanosleep(&pause, NULL);
+        locked = flock(lock->file, LOCK_EX | LOCK_NB);
+    }
+    if (locked < 0) {
         if (lock->file >= 0) {
             close(lock->file);
         }

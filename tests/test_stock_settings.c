@@ -8,10 +8,40 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
+#include "platform/files.h"
 #include <assert.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+/* A process, such as keymon, holding system.json's lock for ms. */
+static pid_t hold_system_lock(const char *sd, int ms)
+{
+    int ready[2];
+    assert(pipe(ready) == 0);
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/system.json", sd);
+        char held = mainui_file_lock(path) != NULL;
+        if (write(ready[1], &held, 1) != 1) {
+            _exit(1);
+        }
+        const struct timespec pause = {ms / 1000, (ms % 1000) * 1000000L};
+        nanosleep(&pause, NULL);
+        _exit(0); /* the lock goes with the process */
+    }
+    close(ready[1]);
+    char held = 0;
+    assert(read(ready[0], &held, 1) == 1 && held);
+    close(ready[0]);
+    return child;
+}
 
 static int saved(const char *sd, const char *key)
 {
@@ -322,6 +352,25 @@ static int monitor(const char *config, const char *sd)
     assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_SAVED);
     assert(fake.values[1] == 6 && fake.values[2] == 11 && fake.values[3] == 12 &&
            saved(sd, "hue") == 11);
+    cJSON_Delete(display);
+    /* keymon holds system.json's lock while it reads the file: a save waits
+     * up to 300 ms for it, so a quick run of Display changes is not refused,
+     * and gives up after that. */
+    display = cJSON_Parse("{\"lumination\":7}");
+    pid_t holder = hold_system_lock(sd, 100);
+    assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_SAVED);
+    assert(waitpid(holder, NULL, 0) == holder && saved(sd, "lumination") == 7);
+    cJSON_Delete(display);
+    display = cJSON_Parse("{\"lumination\":8}");
+    holder = hold_system_lock(sd, 5000);
+    struct timespec start, end;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_NOT_SAVED);
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    long waited = (end.tv_sec - start.tv_sec) * 1000 + (end.tv_nsec - start.tv_nsec) / 1000000;
+    assert(waited >= 280 && waited < 1500 && saved(sd, "lumination") == 7);
+    kill(holder, SIGKILL);
+    assert(waitpid(holder, NULL, 0) == holder);
     cJSON_Delete(display);
     mainui_system_set_monitor(NULL);
     puts("A failed settings save puts keymon's live values back, or says it could not");

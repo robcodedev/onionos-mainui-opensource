@@ -406,7 +406,9 @@ MainUISettingsResult mainui_system_patch_result(const char *sd, const cJSON *val
     if (!path_for(path, sd, "")) {
         return MAINUI_SETTINGS_NOT_SAVED;
     }
-    MainUIFileLock *lock = mainui_file_lock(path);
+    /* Keymon takes this lock to read system.json, briefly: wait for it, so
+     * a quick run of changes on the Display page is not refused. */
+    MainUIFileLock *lock = mainui_file_lock_wait(path, 300);
     MainUISettingsResult result = lock ? patch_unlocked(sd, values) : MAINUI_SETTINGS_NOT_SAVED;
     mainui_file_unlock(lock);
     return result;

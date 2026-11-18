@@ -26,6 +26,10 @@ typedef struct MainUIFileLock MainUIFileLock;
  * The lock inode remains; process termination releases the OS lock.
  * Never infer ownership from file existence alone. */
 MainUIFileLock *mainui_file_lock(const char *target);
+/* The same lock, but while another holds it, tried again every 20 ms for up
+ * to timeout_ms before giving up, for a short holder such as keymon reading
+ * system.json. Blocks the caller meanwhile. */
+MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms);
 void mainui_file_unlock(MainUIFileLock *lock);
 /* Read bounded text into an owned NUL-terminated buffer; free with free().
  * Return NULL on I/O, size or allocation failure. No file writes.
