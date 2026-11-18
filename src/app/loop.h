@@ -12,6 +12,9 @@ int mainui_wait_interval(const MainUIApp *ui, Uint32 now);
 /* A scrolling title is past (or within one frame of) its scroll delay. */
 bool mainui_marquee_moving(const MainUIApp *ui, Uint32 now);
 bool mainui_wait_event(MainUIApp *ui, SDL_Event *event);
+/* The Wi-Fi page's message while a connection is under way. Stock has no
+ * text for it, so it is not translated. */
+#define MAINUI_WIFI_CONNECTING "Connecting..."
 /* SDL_USEREVENT code of the periodic tick; workers post code 0. */
 #define MAINUI_TICK_CODE 1
 #endif

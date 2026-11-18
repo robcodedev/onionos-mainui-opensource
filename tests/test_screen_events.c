@@ -168,7 +168,8 @@ static void keyboard_priority(MainUIApp *ui)
     ui->device_job.operation = 3;
     assert(key_event(ui, SDL_KEYDOWN, SDLK_F2, 0));
     assert(ui->name_input.open && ui->settings_keyboard == 2);
-    assert(ui->settings_page.connect_after_password && strstr(ui->name_input.error, "busy"));
+    assert(ui->settings_page.connect_after_password &&
+           strstr(ui->name_input.error, "Connection in progress"));
     assert(!strcmp(ui->name_input.text, "password123") && !ui->device_job.queued_operation);
     ui->device_job.thread = NULL;
     ui->device_job.operation = 0;
@@ -305,6 +306,139 @@ static void releases_and_focus(MainUIApp *ui)
     event.type = SDL_QUIT;
     assert(mainui_dispatch_event(ui, &event));
     assert(!ui->running);
+}
+
+static void put_runtime(const char *runtime, const char *name, const char *text)
+{
+    char path[128];
+    snprintf(path, sizeof path, "%s/%s", runtime, name);
+    FILE *file = fopen(path, "w");
+    assert(file && fputs(text, file) >= 0 && !fclose(file));
+}
+
+/* Polls until no device job runs, or 2 s pass. */
+static void settle(MainUIApp *ui)
+{
+    for (int i = 0; i < 200 && ui->device_job.thread; ++i) {
+        assert(mainui_poll_jobs(ui));
+        SDL_Delay(10);
+    }
+    assert(!ui->device_job.thread);
+}
+
+/* No scan runs or is queued. */
+static bool no_scan(const MainUIApp *ui)
+{
+    return !ui->device_job.thread ||
+           (ui->device_job.operation != 4 && ui->device_job.queued_operation != 4);
+}
+
+/* The Wi-Fi page says "Connecting..." from the password's A until the
+ * network is joined ("Connected") or not joined in time (stock's notice),
+ * whatever clears the message meanwhile. No scan starts while the keyboard
+ * is open or the connection is under way; choosing the network again while
+ * it is awaited asks for its password. */
+static void wifi_connecting(MainUIApp *ui)
+{
+    char runtime[] = "/tmp/mainui-wifi-XXXXXX";
+    assert(mkdtemp(runtime));
+    put_runtime(runtime, "deviceModel", "354\n");
+    reset(ui);
+    assert(mainui_device_adapter_open(&ui->device_adapter, DEVICE_SIMULATED, runtime));
+    /* A device: status refreshes run, which tell the network was joined. */
+    ui->device_enabled = ui->real_device = ui->home = ui->settings_open = true;
+    ui->sd = runtime;
+    mainui_settings_page_open(&ui->settings_page, SET_WIFI, NULL, runtime);
+    ui->settings_page.wifi = 1;
+    ui->settings_page.managed_device = true;
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    /* The keyboard open: no scan, though one is due. */
+    ui->settings_keyboard = 2;
+    ui->name_input.open = true;
+    ui->settings_page.connect_after_password = true;
+    strcpy(ui->settings_page.ssid, "Home");
+    strcpy(ui->name_input.text, "password123");
+    ui->next_wifi_scan = SDL_GetTicks();
+    assert(mainui_poll_jobs(ui) && no_scan(ui));
+    settle(ui);
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_F2, 0));
+    assert(!ui->name_input.open && ui->device_job.thread && ui->device_job.operation == 3);
+    assert(ui->wifi_connecting && !strcmp(ui->settings_page.message, "Connecting..."));
+    settle(ui);
+    /* Connected to the network, now awaiting it: still connecting, and no
+     * scan though one is due. A cleared message comes back. */
+    assert(ui->wifi_join_watch && ui->wifi_connecting);
+    assert(!strcmp(ui->settings_page.message, "Connecting..."));
+    ui->settings_page.message[0] = 0;
+    ui->next_wifi_scan = SDL_GetTicks();
+    assert(mainui_poll_jobs(ui) && no_scan(ui));
+    assert(!strcmp(ui->settings_page.message, "Connecting..."));
+    settle(ui);
+    /* Choosing it again now asks for its password; B goes back. */
+    assert(!strcmp(ui->settings_page.retry_ssid, "Home"));
+    MainUISettingsPage *page = &ui->settings_page;
+    strcpy(page->networks[0], "Home");
+    strcpy(page->networks[1], "Work");
+    page->network_secure[0] = page->network_secure[1] = true;
+    page->network_saved[0] = page->network_saved[1] = true;
+    page->network_count = 2;
+    page->selected = 1;
+    assert(mainui_screen_settings_page_key(ui, SDLK_RETURN));
+    assert(ui->name_input.open && ui->settings_keyboard == 2 && no_scan(ui));
+    assert(tap(ui, SDLK_ESCAPE) && !ui->name_input.open);
+    /* Joined: stock's Connected, and scans go on. */
+    put_runtime(runtime, "wifi-status.txt", "wpa_state=COMPLETED\nssid=Home\n");
+    ui->next_device_check = SDL_GetTicks();
+    assert(mainui_poll_jobs(ui) && ui->device_job.thread && !ui->device_job.operation);
+    settle(ui);
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    assert(mainui_poll_jobs(ui));
+    assert(!ui->wifi_connecting && !ui->wifi_join_watch && !*ui->settings_page.retry_ssid);
+    assert(!strcmp(ui->settings_page.message, "Connected") && ui->settings_page.message_held);
+    ui->next_wifi_scan = SDL_GetTicks();
+    assert(mainui_poll_jobs(ui) && !no_scan(ui));
+    settle(ui);
+    /* A saved network that cannot be selected: stock's notice at once. */
+    put_runtime(runtime, "wifi-status.txt", "wpa_state=SCANNING\n");
+    page->selected = 2;
+    settle(ui);
+    assert(mainui_screen_settings_page_key(ui, SDLK_RETURN));
+    assert(ui->device_job.thread && ui->device_job.operation == 7 && ui->wifi_connecting);
+    assert(!strcmp(page->message, "Connecting..."));
+    settle(ui);
+    assert(!ui->wifi_connecting && !ui->wifi_join_watch);
+    assert(strstr(page->message, "Check your password") && page->message_held);
+    /* A network not joined in time: stock's notice, and scans go on. The
+     * simulated device takes one request at a time. */
+    char request[128];
+    snprintf(request, sizeof request, "%s/mainui-wifi-request.sh", runtime);
+    unlink(request);
+    ui->settings_keyboard = 2;
+    ui->name_input.open = true;
+    page->connect_after_password = true;
+    strcpy(page->ssid, "Work");
+    strcpy(ui->name_input.text, "password456");
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_F2, 0) && ui->wifi_connecting);
+    assert(!strcmp(page->message, "Connecting..."));
+    settle(ui);
+    assert(ui->wifi_join_watch && ui->wifi_connecting);
+    ui->wifi_join_until = SDL_GetTicks() - 1;
+    assert(mainui_poll_jobs(ui));
+    assert(!ui->wifi_connecting && ui->wifi_join_failed);
+    assert(strstr(page->message, "Check your password") && !strcmp(page->retry_ssid, "Work"));
+    settle(ui);
+    ui->next_wifi_scan = SDL_GetTicks();
+    assert(mainui_poll_jobs(ui) && !no_scan(ui));
+    settle(ui);
+    mainui_device_job_close(&ui->device_job);
+    char path[128];
+    const char *files[] = {"deviceModel", "wifi-status.txt", "mainui-wifi-request.sh"};
+    for (unsigned i = 0; i < sizeof files / sizeof *files; ++i) {
+        snprintf(path, sizeof path, "%s/%s", runtime, files[i]);
+        unlink(path);
+    }
+    rmdir(runtime);
+    reset(ui);
 }
 
 /* Sleep forgets Y, Select and Start held before it: a release after waking
@@ -1151,6 +1285,7 @@ int mainui_suite_screen_events(void)
     message_over_details(ui);
     releases_and_focus(ui);
     releases_after_sleep(ui);
+    wifi_connecting(ui);
     keymon_quiet_l1(ui);
     menu_combo(ui);
     menu_combo_orders(ui);

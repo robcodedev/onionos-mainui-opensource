@@ -271,6 +271,20 @@ bool mainui_screen_apps(MainUIApp *ui, SDLKey key)
     return true;
 }
 
+/* Why a Wi-Fi connection cannot start now, or NULL when nothing runs: a
+ * connection or a Wi-Fi switch already under way (one at a time), or
+ * something waiting to start after the job running. */
+static const char *wifi_busy(const MainUIApp *ui)
+{
+    const MainUIDeviceJob *job = &ui->device_job;
+    if (!job->thread) {
+        return NULL;
+    }
+    int operation = job->queued_operation ? job->queued_operation : job->operation;
+    return operation == 3 || operation == 7 ? "Connection in progress. Please wait..."
+                                            : "Wi-Fi is busy. Try again in a moment.";
+}
+
 bool mainui_screen_name_input_key(MainUIApp *ui, const SDL_keysym *key)
 {
     if (!ui->name_input.open) {
@@ -303,17 +317,19 @@ bool mainui_screen_name_input_key(MainUIApp *ui, const SDL_keysym *key)
                 /* The keyboard closes only once the connection is under way
                  * or queued; a refused request keeps the password typed. */
                 if (connect && ui->settings_page.wifi && ui->device_enabled) {
-                    bool busy = ui->device_job.thread != NULL;
+                    const char *busy = wifi_busy(ui);
                     if (!mainui_device_job_start(&ui->device_job, &ui->device_adapter, 3,
                                                  ui->settings_page.ssid,
                                                  ui->settings_page.password)) {
                         memset(ui->settings_page.password, 0, sizeof ui->settings_page.password);
                         snprintf(ui->name_input.error, sizeof ui->name_input.error, "%s",
-                                 busy ? "Wi-Fi is busy. Try again when it finishes."
-                                      : "Cannot start connecting.");
+                                 busy ? busy : "Cannot start connecting.");
                         return true;
                     }
-                    ui->settings_page.message[0] = 0;
+                    snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
+                             MAINUI_WIFI_CONNECTING);
+                    ui->settings_page.message_held = false;
+                    ui->wifi_connecting = true;
                     /* A new attempt ends the watch on an earlier one. */
                     ui->wifi_join_watch = false;
                     memset(ui->settings_page.password, 0, sizeof ui->settings_page.password);
@@ -546,24 +562,28 @@ bool mainui_screen_settings_page_key(MainUIApp *ui, SDLKey key)
         mainui_device_settings_changed(&ui->device_adapter);
     }
     if (ui->settings_keyboard >= 3) {
-        bool busy = ui->device_job.thread != NULL;
+        const char *busy = wifi_busy(ui);
         bool started =
             (ui->settings_page.wifi || ui->settings_keyboard == 6) &&
             mainui_device_job_start(&ui->device_job, &ui->device_adapter, ui->settings_keyboard,
                                     ui->settings_page.ssid, ui->settings_page.password);
         /* A connection that was not accepted says so (an open network). */
-        snprintf(
-            ui->settings_page.message, sizeof ui->settings_page.message, "%s",
-            started && (ui->settings_keyboard == 4 || ui->settings_keyboard == 5) ? "Scanning..."
-            : !started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7) &&
-                    ui->settings_page.wifi
-                ? (busy ? "Wi-Fi is busy. Try again when it finishes." : "Cannot start connecting.")
-                : "");
+        snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
+                 started && (ui->settings_keyboard == 4 || ui->settings_keyboard == 5)
+                     ? "Scanning..."
+                 : started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7)
+                     ? MAINUI_WIFI_CONNECTING
+                 : !started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7) &&
+                         ui->settings_page.wifi
+                     ? (busy ? busy : "Cannot start connecting.")
+                     : "");
         if (started) {
             memset(ui->settings_page.password, 0, sizeof ui->settings_page.password);
         }
         if (started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7)) {
             ui->wifi_join_watch = false;
+            ui->settings_page.message_held = false;
+            ui->wifi_connecting = true;
         }
         ui->settings_keyboard = 0;
     }

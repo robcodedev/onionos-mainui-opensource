@@ -149,6 +149,9 @@ typedef struct {
     bool wifi_join_watch, wifi_join_failed, wifi_join_fresh;
     char wifi_join_ssid[33];
     Uint32 wifi_join_until;
+    /* A connection is under way, from its start until it is joined, fails
+     * or the Wi-Fi page is left: the page says so, and scans wait. */
+    bool wifi_connecting;
     MainUICatalog *apps;
     MainUICatalog *games;
     MainUICatalog *expert;

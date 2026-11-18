@@ -47,15 +47,18 @@ static void wifi_join_check(MainUIApp *ui)
         return;
     }
     if (!page->open || page->kind != SET_WIFI || !page->wifi) {
+        /* Not known to have failed: choosing it again connects as before. */
+        if (!ui->wifi_join_failed && !strcmp(page->retry_ssid, ui->wifi_join_ssid)) {
+            page->retry_ssid[0] = 0;
+        }
         ui->wifi_join_watch = false;
         return;
     }
     if (ui->wifi_join_fresh && ui->device_status.wifi == 1 &&
         !strcmp(ui->device_status.ssid, ui->wifi_join_ssid)) {
-        if (ui->wifi_join_failed && page->message_held) {
-            page->message[0] = 0;
-            page->message_held = false;
-        }
+        /* Stock's "Connected", until the next button press. */
+        snprintf(page->message, sizeof page->message, "%s", mainui_translate(147, "Connected"));
+        page->message_held = true;
         if (!strcmp(page->retry_ssid, ui->wifi_join_ssid)) {
             page->retry_ssid[0] = 0;
         }
@@ -70,6 +73,32 @@ static void wifi_join_check(MainUIApp *ui)
         /* Its saved password may be wrong: choosing it again asks for one. */
         snprintf(page->retry_ssid, sizeof page->retry_ssid, "%s", ui->wifi_join_ssid);
     }
+}
+
+/* The Wi-Fi page says "Connecting..." for as long as a connection is under
+ * way: its job, queued or running, then the wait for the network to be
+ * joined. The connection's state decides, so a job that ends or a button
+ * that clears the message does not take it away. Joined, failed or left,
+ * the message is the one set there. */
+static void wifi_connecting_message(MainUIApp *ui)
+{
+    MainUISettingsPage *page = &ui->settings_page;
+    if (!ui->wifi_connecting) {
+        return;
+    }
+    const MainUIDeviceJob *job = &ui->device_job;
+    bool running = job->thread && (job->operation == 3 || job->operation == 7 ||
+                                   job->queued_operation == 3 || job->queued_operation == 7);
+    bool waiting = ui->wifi_join_watch && !ui->wifi_join_failed;
+    if (!(running || waiting) || !page->open || page->kind != SET_WIFI || !page->wifi) {
+        ui->wifi_connecting = false;
+        if (!strcmp(page->message, MAINUI_WIFI_CONNECTING)) {
+            page->message[0] = 0;
+        }
+        return;
+    }
+    snprintf(page->message, sizeof page->message, "%s", MAINUI_WIFI_CONNECTING);
+    page->message_held = false;
 }
 
 bool mainui_poll_jobs(MainUIApp *ui)
@@ -137,13 +166,17 @@ bool mainui_poll_jobs(MainUIApp *ui)
                                  : mainui_translate(154, WIFI_FAILED));
                     ui->settings_page.message_held = true;
                 }
-                /* The password is only checked as the network is joined. */
+                /* The password is only checked as the network is joined.
+                 * Meanwhile choosing that network again asks for its
+                 * password: a new attempt replaces this one. */
                 if (completed && (operation == 3 || operation == 7)) {
                     snprintf(ui->wifi_join_ssid, sizeof ui->wifi_join_ssid, "%s",
                              ui->device_job.ssid);
                     ui->wifi_join_until = SDL_GetTicks() + WIFI_JOIN_MS;
                     ui->wifi_join_watch = true;
                     ui->wifi_join_failed = ui->wifi_join_fresh = false;
+                    snprintf(ui->settings_page.retry_ssid, sizeof ui->settings_page.retry_ssid,
+                             "%s", ui->device_job.ssid);
                 }
                 if (completed && operation == 4) {
                     mainui_settings_page_scan_results(&ui->settings_page,
@@ -154,7 +187,11 @@ bool mainui_poll_jobs(MainUIApp *ui)
                 }
             }
         }
+        /* No scan while a keyboard is open or a connection is under way:
+         * one job runs at a time, and the status refreshes that tell the
+         * network was joined need it. */
         if (wifi_visible && ui->settings_page.wifi && !ui->device_job.thread &&
+            !ui->name_input.open && !ui->wifi_connecting &&
             (Sint32)(SDL_GetTicks() - ui->next_wifi_scan) >= 0) {
             if (mainui_device_job_start(&ui->device_job, &ui->device_adapter, 4, NULL, NULL)) {
                 ui->next_wifi_scan = SDL_GetTicks() + 5500;
@@ -277,6 +314,7 @@ bool mainui_poll_jobs(MainUIApp *ui)
         }
         wifi_join_check(ui);
     }
+    wifi_connecting_message(ui);
     return true;
 }
 
