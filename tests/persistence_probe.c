@@ -158,7 +158,8 @@ int main(int argc, char **argv)
         }
         if (ok && strcmp(mode, "recover")) {
             mainui_viewport_restore(&view, mainui_browser_count(catalog), 6, 0, 0, 5);
-            ok = mainui_browser_delete(catalog, &view, 6);
+            bool unchanged;
+            ok = mainui_browser_delete(catalog, &view, 6, &unchanged);
             if (!ok) {
                 puts(catalog->error);
             }

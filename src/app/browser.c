@@ -124,21 +124,22 @@ bool mainui_browser_refresh_control(const char *sd, bool sensitive, char error[2
     return true;
 }
 
-static bool delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows)
+/* 1 deleted, 0 failed, -1 failed with nothing changed (see browser.h). */
+static int delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows)
 {
     if (!catalog || !catalog->depth) {
-        return false;
+        return 0;
     }
     /* A pending journal blocks this whole console, even with no selected row. */
     char journal[4096];
     MainUICatalogPage *page = &catalog->pages[catalog->depth];
     int n = snprintf(journal, sizeof journal, "%s.delete.json", page->cache_file);
     if (n < 0 || n >= (int)sizeof journal) {
-        return false;
+        return 0;
     }
     if (mainui_delete_journal_present(page->cache_file)) {
         mainui_delete_pending_error(page->cache_file, catalog->sd, catalog->error);
-        return false;
+        return 0;
     }
     MainUIEntry *entry =
         mainui_catalog_entry(catalog, mainui_browser_index(catalog, view->selected));
@@ -146,7 +147,7 @@ static bool delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows
         !mainui_regular_file_within(entry->path, catalog->pages[1].path)) {
         snprintf(catalog->error, sizeof catalog->error,
                  "Only a regular ROM within this console can be deleted.");
-        return false;
+        return -1;
     }
     char original[4096], temporary[4096] = "";
     snprintf(original, sizeof original, "%s", entry->path);
@@ -156,7 +157,7 @@ static bool delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows
     if (cached && !mainui_regular_file_within(page->cache_file, catalog->sd)) {
         snprintf(catalog->error, sizeof catalog->error,
                  "ROM cache must be a regular file within the SD card.");
-        return false;
+        return 0;
     }
     bool ok =
         !cached || (entry->cache_key && sqlite3_open_v2(page->cache_file, &database,
@@ -199,7 +200,7 @@ static bool delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows
     if (!cached && unlinked && !moved) {
         snprintf(catalog->error, sizeof catalog->error,
                  "ROM removed, but saving the deletion to the SD card failed. Reopen the console.");
-        return false;
+        return 0;
     }
 #ifdef MAINUI_TEST_FAULTS
     if (moved) {
@@ -229,7 +230,7 @@ static bool delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows
                  stale       ? "ROM list is out of date; nothing was deleted. Reopen the console."
                  : recovered ? "Deletion failed; ROM and cache were preserved."
                              : "Deletion failed. ROM retained in its recovery file.");
-        return false;
+        return !stale && recovered ? -1 : 0;
     }
     bool removed = !cached || (prepared ? mainui_delete_recover(page->cache_file, page->cache_table,
                                                                 catalog->pages[1].path, catalog->sd)
@@ -254,17 +255,20 @@ bool mainui_browser_refresh_all(const char *sd, bool sensitive, char error[256])
     return mainui_browser_refresh_control(sd, sensitive, error, (MainUICancel){0});
 }
 
-bool mainui_browser_delete(MainUICatalog *catalog, MainUIViewport *view, int rows)
+bool mainui_browser_delete(MainUICatalog *catalog, MainUIViewport *view, int rows, bool *unchanged)
 {
+    *unchanged = false;
     if (!catalog || !catalog->depth) {
         return false;
     }
     MainUIFileLock *lock = mainui_file_lock(catalog->pages[catalog->depth].cache_file);
     if (!lock) {
         snprintf(catalog->error, sizeof catalog->error, "Another catalog writer is active");
+        *unchanged = true;
         return false;
     }
-    bool ok = delete_locked(catalog, view, rows);
+    int result = delete_locked(catalog, view, rows);
     mainui_file_unlock(lock);
-    return ok;
+    *unchanged = result < 0;
+    return result > 0;
 }

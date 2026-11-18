@@ -19,5 +19,9 @@ bool mainui_browser_refresh_all(const char *sd, bool case_sensitive, char error[
 bool mainui_browser_refresh_control(const char *sd, bool case_sensitive, char error[256],
                                     MainUICancel cancel);
 /* Confirmed deletion only; rejects parent/folder/out-of-root and linked paths. */
-bool mainui_browser_delete(MainUICatalog *catalog, MainUIViewport *view, int rows);
+/* On failure, catalog->error says why. *unchanged is true
+ * when nothing changed and the list is as valid as before (a refusal, or a
+ * failure fully undone): the reason then concerns this action alone, not
+ * the list, and the caller need not keep it as the list's error. */
+bool mainui_browser_delete(MainUICatalog *catalog, MainUIViewport *view, int rows, bool *unchanged);
 #endif

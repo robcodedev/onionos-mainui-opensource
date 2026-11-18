@@ -499,8 +499,10 @@ static bool screen_confirmation_key(MainUIApp *ui, SDLKey key)
             ui->cached_start = -1;
             return true;
         }
+        bool delete_unchanged = false;
         if (ui->confirmation == CONTEXT_DELETE_ROM) {
-            ok = !ui->library && mainui_browser_delete(ui->catalog, &ui->view, ui->config.rows);
+            ok = !ui->library &&
+                 mainui_browser_delete(ui->catalog, &ui->view, ui->config.rows, &delete_unchanged);
             /* A list that cannot be reopened after the deletion leaves the
              * console grid on screen. */
             ui->cached_start = ui->menu_view.cached_start = -1;
@@ -536,6 +538,12 @@ static bool screen_confirmation_key(MainUIApp *ui, SDLKey key)
                      ui->confirmation == CONTEXT_SHUTDOWN ? "Shutdown requires the Onion runtime."
                      : ui->confirmation == CONTEXT_DELETE_ROM ? ui->catalog->error
                                                               : "Could not clear the saved list.");
+            /* A refused delete, or one fully undone, leaves the list as it
+             * was: shown, its reason is not the list's error, which would
+             * keep A and the shortcuts from its other games. */
+            if (ui->confirmation == CONTEXT_DELETE_ROM && delete_unchanged) {
+                ui->catalog->error[0] = 0;
+            }
         }
         ui->confirmation = -1;
     }
