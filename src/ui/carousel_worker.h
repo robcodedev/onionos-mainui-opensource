@@ -17,7 +17,9 @@ typedef struct {
     char icon[MAINUI_PATH_MAX];
     char selected[MAINUI_PATH_MAX];
     char fallback[MAINUI_PATH_MAX];
-    int height, scale, opacity, crop_width, crop_height;
+    /* size: the selected picture's percent of its usual size; scale: the
+     * neighbours' percent of the selected's. */
+    int height, size, scale, opacity, crop_width, crop_height;
     uint64_t key;
 } MainUICarouselJob;
 

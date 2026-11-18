@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
-from PIL import Image
+from PIL import Image, ImageChops
 from env import BUILD, ONION_THEME, require_onion_theme  # noqa: E402
 
 require_onion_theme()
@@ -277,8 +277,8 @@ assert abs((column[0] + column[-1]) / 2 - 223) <= 1, column[0]
 # large one and left of the middle; at its end, as without the slide.
 
 
-def slid(elapsed):
-    SETTING.write_text(CAROUSEL_WITH % '"animation": "slide"')
+def slid(elapsed, setting=None):
+    SETTING.write_text(setting or CAROUSEL_WITH % '"animation": "slide"')
     target = OUT / "slid.bmp"
     subprocess.run([os.environ.get("MAINUI_TEST_EXE", str(BUILD / "MainUI-dev")), "--sd-root",
                     str(SD), "--theme", str(ONION_THEME), "--config-dir", str(CONFIG), "--systems",
@@ -553,3 +553,106 @@ Image.new("RGB", (120, 90), OWN).save(pictured / "consoles/01b.png")
 assert bytes_of(run(SD, "{}", "R", theme=pictured)) == bytes_of(run(SD, "{}", "R"))
 print("a theme's consoles folder gives the carousel's and the list's pictures, each "
       "falling back on its own")
+
+# "scale": the selected picture at that part of its usual size, a
+# neighbour's at scale_unselected of that; the name and count unscaled. At
+# 1, as without it. Alpha's 120x90 is 90x67 at 0.75, and Bravo's 39x260 a
+# 20x136 neighbour (29x195 at 0.7).
+assert bytes_of(capture(setting=CAROUSEL_WITH % '"scale": 1, "gap": 40')) == bytes_of(
+    capture(setting=CAROUSEL_WITH % '"gap": 40'))
+smaller = capture(setting=CAROUSEL_WITH % '"scale": 0.75')
+alpha_left, alpha_right = spans(smaller, THUMB[0])
+assert alpha_right - alpha_left + 1 == 90 and column_of(smaller, THUMB[0], 320) == 67, (
+    alpha_left, alpha_right, column_of(smaller, THUMB[0], 320))
+bravo_left, bravo_right = spans(smaller, THUMB[1])
+assert bravo_right - bravo_left + 1 == 20, (bravo_left, bravo_right)
+assert column_of(smaller, THUMB[1], bravo_left + 5) == 136
+assert abs(bravo_left - (alpha_right + 1 + 40)) <= 1, (alpha_right, bravo_left)  # gap kept
+assert smaller.getpixel((0, 0)) == thumbed.getpixel((0, 0))
+# Below 0.5 is 0.5: Alpha 60x45.
+least = capture(setting=CAROUSEL_WITH % '"scale": 0.1')
+alpha_left, alpha_right = spans(least, THUMB[0])
+assert alpha_right - alpha_left + 1 == 60 and column_of(least, THUMB[0], 320) == 45
+# Sliding, the selected keeps its size: part way Alpha is still the large
+# one, 90 wide.
+moving = slid(20, CAROUSEL_WITH % '"animation": "slide", "scale": 0.75')
+alpha_left, alpha_right = spans(moving, THUMB[0])
+assert alpha_right - alpha_left + 1 == 90 and alpha_left < 260, (alpha_left, alpha_right)
+# Theme icons: the selected 80x60 icon 60 wide at 0.75 in a 116 px cell,
+# neighbours 42 wide in 80 px cells (52%), side by side as before.
+SCALED = '{"games": "carousel", "carousel": {"scale": 0.75, %s}}' % BASE
+row = middles(capture("R", setting=SCALED), [NORMAL[0], SELECTED[1], NORMAL[2], NORMAL[3]])
+assert [width for _, width in row] == [42, 60, 42, 42], row
+assert abs(row[1][0] - 320) <= 1 and abs(row[1][0] - row[0][0] - (116 + 80) / 2) <= 2, row
+assert abs(row[3][0] - row[2][0] - 80) <= 2, row
+# Their tiles too: the neighbours' 154x170 tile 80 px wide.
+
+
+def tile_runs(setting, y=190):  # in the tiles, above the icons
+    command = [os.environ.get("MAINUI_TEST_EXE", str(BUILD / "MainUI-dev")), "--sd-root",
+               str(SD), "--theme", str(tiled_theme), "--config-dir", str(CONFIG), "--systems",
+               "--input", "R", "--snapshot", str(OUT / "tiled.bmp")]
+    SETTING.write_text(setting)
+    subprocess.run(command, cwd=ROOT, check=True, timeout=30, capture_output=True)
+    (SD / "appconfigs/romwinidx.json").unlink(missing_ok=True)
+    image = Image.open(OUT / "tiled.bmp").convert("RGB")
+    runs, start = [], None
+    for x in range(641):
+        on = x < 640 and image.getpixel((x, y)) == TILE
+        if on and start is None:
+            start = x
+        if not on and start is not None:
+            runs.append(x - start)
+            start = None
+    return runs
+
+
+# Neighbours' 80 px cells are 80 apart, so two tiles side by side touch.
+widths = tile_runs(SCALED)
+assert widths and all(round(w / 80) and abs(w - 80 * round(w / 80)) <= 2 for w in widths), widths
+assert all(abs(width - 107) <= 1 for width in tile_runs(CAROUSEL)), tile_runs(CAROUSEL)
+# The selected's name, unscaled: in its tile at full size, as in the grid;
+# beneath a smaller one, which has no room for it. The difference with no
+# name is the name; without the name, the difference with no tile the tile.
+
+
+def drawn(scale, more):  # without the count, which would move with them
+    return capture("R", setting='{"games": "carousel", "count": false, '
+                   '"carousel": {"scale": %s, %s, %s}}' % (scale, more, BASE))
+
+
+for scale, inside in (("1", True), ("0.75", False), ("0.5", False)):
+    plain, nameless = drawn(scale, '"labels": true'), drawn(scale, '"labels": false')
+    name = ImageChops.difference(plain, nameless).getbbox()
+    bare = drawn(scale, '"labels": false, "selection": false')
+    tile = ImageChops.difference(nameless, bare).getbbox()
+    assert name and tile, (scale, name, tile)
+    assert (name[1] < tile[3]) == inside and name[3] <= 416, (scale, name, tile)
+# Lowered by offset_y, a smaller cell's name and count still fit beneath its
+# tile: the row goes up as far as they need. With a solid selected tile,
+# no line is drawn over it.
+SOLID = (200, 40, 90)
+solid_theme = OUT / "solid-theme"
+(solid_theme / "skin").mkdir(parents=True)
+for item in ONION_THEME.iterdir():
+    if item.name != "skin":
+        (solid_theme / item.name).symlink_to(item)
+for item in (ONION_THEME / "skin").iterdir():
+    if item.name != "bg-game-item-f.png":
+        (solid_theme / "skin" / item.name).symlink_to(item)
+Image.new("RGB", (154, 170), SOLID).save(solid_theme / "skin/bg-game-item-f.png")
+LOW = '{"games": "carousel", "carousel": {"scale": 0.99, "offset_y": 60, "labels": %s, %s}}'
+LOW = '{"games": "carousel", "carousel": {"scale": 0.99, "offset_y": 60, %s}}' % BASE
+low = run(SD, LOW, "R", theme=solid_theme)
+solid = [(x, y) for y in range(60, 420) for x in range(640) if low.getpixel((x, y)) == SOLID]
+left, right = min(x for x, _ in solid), max(x for x, _ in solid)
+top, bottom = min(y for _, y in solid), max(y for _, y in solid)
+# Its lower part, below the icon, wholly the tile: no line over it.
+for y in range(bottom - 20, bottom + 1):
+    assert all(low.getpixel((x, y)) == SOLID for x in range(left + 2, right - 1)), y
+# The name and the count beneath it, above the footer.
+backdrop = low.getpixel((320, bottom + 2))
+text = [y for y in range(bottom + 1, 416) for x in range(left, right + 1)
+        if low.getpixel((x, y)) != backdrop]
+assert text and max(text) - min(text) > 30, (bottom, text[:1], text[-1:])
+print("carousel.scale makes the selected picture smaller and its neighbours with it")

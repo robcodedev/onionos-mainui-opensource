@@ -4,6 +4,7 @@
 #include "platform/timing.h"
 #include "ui/artwork.h"
 #include "ui/image_scale.h"
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -41,18 +42,27 @@ SDL_Surface *mainui_carousel_theme_icon(const char *path, const char *fallback)
     return length > 0 && length < (int)sizeof file ? software_file(file) : NULL;
 }
 
-/* Never enlarge artwork and retain its aspect ratio. Fast filtered
+/* Never enlarge artwork and retain its aspect ratio: the size that fits
+ * max_w x max_h, then size percent of that, in one reduction. Fast filtered
  * bilinear reduction avoids the first-open latency of large area averages. */
-static SDL_Surface *resize(SDL_Surface *source, int max_w, int max_h)
+static SDL_Surface *resize(SDL_Surface *source, int max_w, int max_h, int size)
 {
-    if (!source || (source->w <= max_w && source->h <= max_h)) {
+    size = size > 0 && size < 100 ? size : 100;
+    if (!source || (source->w <= max_w && source->h <= max_h && size >= 100)) {
         return source;
     }
-    int width = max_w;
-    int height = (int)(((int64_t)source->h * max_w + source->w / 2) / source->w);
-    if (height > max_h) {
-        height = max_h;
-        width = (int)(((int64_t)source->w * max_h + source->h / 2) / source->h);
+    int width = source->w, height = source->h;
+    if (width > max_w || height > max_h) {
+        width = max_w;
+        height = (int)(((int64_t)source->h * max_w + source->w / 2) / source->w);
+        if (height > max_h) {
+            height = max_h;
+            width = (int)(((int64_t)source->w * max_h + source->h / 2) / source->h);
+        }
+    }
+    if (size < 100) {
+        width = width * size / 100;
+        height = height * size / 100;
     }
     if (width < 1) {
         width = 1;
@@ -166,7 +176,7 @@ void mainui_carousel_decode(const MainUICarouselJob *job, MainUICarouselDecoded 
     out->thumb = out->icon != NULL;
     if (out->thumb) {
         struct timespec scaling = mainui_timing_start();
-        out->icon = resize(out->icon, 560, job->height);
+        out->icon = resize(out->icon, 560, job->height, job->size);
         out->small = smaller(out->icon, job->scale);
         /* Faded in place when it was scaled, else a faded copy. None at 0:
          * the neighbours are not drawn at all then. */
@@ -181,11 +191,14 @@ void mainui_carousel_decode(const MainUICarouselJob *job, MainUICarouselDecoded 
         mainui_timing_finish("carousel-scale-ms", scaling);
     }
     else {
+        /* Cropped as the grid draws it, then at the selected size. */
         out->icon = crop(mainui_carousel_theme_icon(job->icon, job->fallback), job->crop_width,
                          job->crop_height);
+        out->icon = resize(out->icon, INT_MAX, INT_MAX, job->size);
         if (*job->selected && strcmp(job->selected, job->icon)) {
             out->selected = crop(mainui_carousel_theme_icon(job->selected, job->fallback),
                                  job->crop_width, job->crop_height);
+            out->selected = resize(out->selected, INT_MAX, INT_MAX, job->size);
         }
         /* A theme icon is a neighbour at scale_unselected too, faded alike;
          * its tile is scaled with it when drawn. */

@@ -59,7 +59,8 @@ static int number(const cJSON *object, const char *key, double factor, int low, 
 
 void mainui_console_view_defaults(MainUIConsoleView *view)
 {
-    *view = (MainUIConsoleView){.scale_unselected = 70,
+    *view = (MainUIConsoleView){.scale = 100,
+                                .scale_unselected = 70,
                                 .opacity_unselected = 50,
                                 .gap = 40,
                                 .duration_ms = 180,
@@ -99,6 +100,7 @@ bool mainui_console_view_parse(MainUIConsoleView *view, const char *text)
              colour(selection->valuestring, &view->selection_colour, &view->selection_alpha)) {
         view->selection = MAINUI_CONSOLE_SELECTION_COLOUR;
     }
+    view->scale = number(carousel, "scale", 100, 50, 100, 100);
     view->scale_unselected = number(carousel, "scale_unselected", 100, 60, 100, 70);
     view->opacity_unselected = number(carousel, "opacity_unselected", 100, 0, 100, 50);
     view->gap = number(carousel, "gap", 1, 0, 100, 40);

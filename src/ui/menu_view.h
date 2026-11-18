@@ -68,11 +68,12 @@ typedef struct {
     int drawn_count, drawn_index[MAINUI_CAROUSEL_SLOTS + 2];
     int drawn_x[MAINUI_CAROUSEL_SLOTS + 2], from_x[MAINUI_CAROUSEL_SLOTS + 2];
     int from_count, from_index[MAINUI_CAROUSEL_SLOTS + 2];
-    /* The neighbours' tile at scale_unselected, scaled from carousel_tile_source
-     * (the theme's, borrowed) and kept while it and the scale stay. */
-    SDL_Surface *carousel_tile;
-    const SDL_Surface *carousel_tile_source;
-    int carousel_tile_scale;
+    /* The tiles scaled from carousel_tile_source (the theme's, borrowed) and
+     * kept while it and the scale stay: [0] the neighbours', [1] the
+     * selected's when "scale" is below 100. */
+    SDL_Surface *carousel_tile[2];
+    const SDL_Surface *carousel_tile_source[2];
+    int carousel_tile_scale[2];
     /* The plain selection's background, kept while its size and colour stay. */
     SDL_Surface *selection;
     SDL_Color selection_colour;

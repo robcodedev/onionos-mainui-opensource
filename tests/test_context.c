@@ -121,19 +121,19 @@ static void console_views(void)
     }
     /* The carousel's and grid's numbers and switches: defaults, ranges and
      * anything else as missing. */
-    assert(mainui_console_view_parse(&view, NULL) && view.scale_unselected == 70 &&
-           view.opacity_unselected == 50 && view.gap == 40 && view.duration_ms == 180 &&
-           view.repeat_ms == 0 && !view.smooth_easing && view.selection_padding == 12 &&
-           !view.offset_y && view.slide && view.carousel_wrap && view.vsync && !view.grid_stock &&
-           !view.grid_no_wrap);
+    assert(mainui_console_view_parse(&view, NULL) && view.scale == 100 &&
+           view.scale_unselected == 70 && view.opacity_unselected == 50 && view.gap == 40 &&
+           view.duration_ms == 180 && view.repeat_ms == 0 && !view.smooth_easing &&
+           view.selection_padding == 12 && !view.offset_y && view.slide && view.carousel_wrap &&
+           view.vsync && !view.grid_stock && !view.grid_no_wrap);
     assert(mainui_console_view_parse(
                &view,
                "{\"carousel\": {\"scale_unselected\": 0.85, \"gap\": 32, \"animation\": "
                "\"slide\", \"duration_ms\": 200, \"wrap\": false, \"selection_padding\": 4, "
                "\"offset_y\": -20}, \"grid\": {\"navigation\": \"stock\", \"wrap\": false}}") &&
-           view.scale_unselected == 85 && view.gap == 32 && view.slide && view.duration_ms == 200 &&
-           !view.carousel_wrap && view.selection_padding == 4 && view.offset_y == -20 &&
-           view.grid_stock && view.grid_no_wrap);
+           view.scale == 100 && view.scale_unselected == 85 && view.gap == 32 && view.slide &&
+           view.duration_ms == 200 && !view.carousel_wrap && view.selection_padding == 4 &&
+           view.offset_y == -20 && view.grid_stock && view.grid_no_wrap);
     assert(mainui_console_view_parse(
                &view,
                "{\"carousel\": {\"scale_unselected\": 0.2, \"gap\": 999, \"duration_ms\": 1, "
@@ -143,6 +143,14 @@ static void console_views(void)
     assert(mainui_console_view_parse(&view, "{\"carousel\": {\"opacity_unselected\": 0, "
                                             "\"duration_ms\": 2000}}") &&
            !view.opacity_unselected && view.duration_ms == 500);
+    /* "scale": the selected picture's percent, 0.5..1, kept to that range. */
+    const char *const scales[][2] = {{"0.75", "75"}, {"0.5", "50"}, {"1", "100"},
+                                     {"0.1", "50"},  {"2", "100"},  {"\"big\"", "100"}};
+    for (unsigned i = 0; i < sizeof scales / sizeof *scales; i++) {
+        char text[64];
+        snprintf(text, sizeof text, "{\"carousel\": {\"scale\": %s}}", scales[i][0]);
+        assert(mainui_console_view_parse(&view, text) && view.scale == atoi(scales[i][1]));
+    }
     assert(mainui_console_view_parse(
                &view, "{\"carousel\": {\"scale_unselected\": \"0.9\", \"animation\": \"Slide\", "
                       "\"wrap\": 1}, \"grid\": {\"navigation\": \"Stock\", \"wrap\": 0}}") &&

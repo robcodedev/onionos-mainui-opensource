@@ -46,13 +46,15 @@ typedef struct {
     /* "list": {"thumbs": false}: no console cover in the list, neither a
      * thumbnail, _default.png nor the theme icon; the carousel keeps them. */
     bool hide_list_thumbs;
-    /* "carousel": the neighbours' thumbnails at scale_unselected percent
-     * (60..100, 70) and their pictures at opacity_unselected percent (0..100,
-     * 50), gap pixels apart (0..100, 40), sliding for duration_ms (80..500,
-     * 240) unless "animation": "none", round the ends unless "wrap": false;
-     * the plain selection selection_padding round its thumbnail (0..40, 12),
-     * and everything offset_y lower (-60..60, 0). */
-    int scale_unselected, opacity_unselected, gap, duration_ms, selection_padding, offset_y;
+    /* "carousel": the selected picture at scale percent of its usual size
+     * (50..100, 100), its tile and theme icon too, the neighbours' at
+     * scale_unselected percent of that (60..100, 70) and their pictures at
+     * opacity_unselected percent (0..100, 50), gap pixels apart (0..100, 40),
+     * sliding for duration_ms (80..500, 240) unless "animation": "none",
+     * round the ends unless "wrap": false; the plain selection
+     * selection_padding round its thumbnail (0..40, 12), and everything
+     * offset_y lower (-60..60, 0). Names and counts are never scaled. */
+    int scale, scale_unselected, opacity_unselected, gap, duration_ms, selection_padding, offset_y;
     int repeat_ms; /* Minimum interval for Carousel Left/Right; slides enforce duration too. */
     bool slide, carousel_wrap;
     bool smooth_easing; /* "carousel": {"easing": "smooth"} for an ease-in/out slide. */

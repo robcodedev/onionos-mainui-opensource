@@ -400,6 +400,24 @@ int main(int argc, char **argv)
     mainui_menu_draw_carousel(&view, home_canvas, grid, &page, &carousel_again, 0, -1);
     assert(view.carousel_catalog == grid && view.carousel[1].icon);
     assert(view.home_icons[MAINUI_MENU_APPS][1]);
+    /* The carousel's scaled tiles count too: two 1800x1800 tiles at 0.99,
+     * 12.7 MiB a copy, do not both fit beside the Apps icon. The one that
+     * does not is drawn unscaled, held within the budget, and the consoles'
+     * icons are still let in. */
+    for (int i = 0; i < 2; ++i) {
+        theme.tiles[i] =
+            SDL_CreateRGBSurface(SDL_SWSURFACE, 1800, 1800, 32, 0xff0000, 0xff00, 0xff, 0xff000000);
+        assert(theme.tiles[i]);
+    }
+    carousel_again.scale = 99;
+    carousel_again.scale_unselected = 100;
+    mainui_menu_draw_carousel(&view, home_canvas, grid, &page, &carousel_again, 0, -1);
+    assert(mainui_menu_view_bytes(&view) <= 24u * 1024u * 1024u);
+    assert(!view.carousel_tile[0] != !view.carousel_tile[1]);
+    SDL_Surface *kept = view.carousel_tile[0] ? view.carousel_tile[0] : view.carousel_tile[1];
+    assert(kept->w == 1782 && kept->h == 1782);
+    mainui_menu_draw_carousel(&view, home_canvas, grid, &page, &carousel_again, 0, -1);
+    assert(mainui_menu_view_bytes(&view) <= 24u * 1024u * 1024u && view.carousel[1].icon);
     SDL_FreeSurface(home_canvas);
     mainui_menu_view_close(&view);
     for (int i = 0; i < 9; ++i) {
@@ -432,6 +450,10 @@ int main(int argc, char **argv)
     assert(view.console_icons[0][0] && view.console_icons[0][0]->w == 1);
     mainui_menu_view_close(&view);
     free(grid);
+    for (int i = 0; i < 2; ++i) {
+        SDL_FreeSurface(theme.tiles[i]);
+        theme.tiles[i] = NULL;
+    }
     mainui_theme_close(&theme);
 
     MainUINameLookup names = {0};

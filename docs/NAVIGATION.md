@@ -68,6 +68,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
     "labels": true,
     "selection": "#FFFFFF38",
     "selection_padding": 12,
+    "scale": 1,
     "scale_unselected": 0.7,
     "opacity_unselected": 0.5,
     "gap": 40,
@@ -90,6 +91,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 | `carousel.labels` | carousel | `false` hides the console names | shown |
 | `carousel.selection` | carousel | `false` or `""` for no background, or `"#RRGGBB"` (opaque) or `"#RRGGBBAA"` for a thumbnail's | the theme's, or the plain default, about 12% of the selected names' colour |
 | `carousel.selection_padding` | carousel | pixels of plain background round the selected thumbnail, 0 to 40 | 12 |
+| `carousel.scale` | carousel | the selected picture's size, 0.5 to 1 of its usual one, a theme icon's cell and tile with it; the neighbours keep `scale_unselected` of it | 1 |
 | `carousel.scale_unselected` | carousel | the neighbours' size, thumbnails and theme icons' cells alike, 0.6 to 1 of the selected one's | 0.7 |
 | `carousel.opacity_unselected` | carousel | the neighbours' pictures' opacity, 0 (not drawn) to 1 (as the selected one) | 0.5 |
 | `carousel.gap` | carousel | pixels between a thumbnail and the next console, 0 to 100 | 40 |
@@ -117,6 +119,7 @@ The room for the name and the count comes from the theme's grid font (Expert's i
 A console without one is drawn as a cell of the grid: the theme's tile (`skin/bg-game-item-f.png` for the selected console and `-n.png` for the others in Games, `skin/bg-ra-list-item.png` for the selected one in Expert), its icon and name placed as the grid places them, and the number of games beneath. Its name and the count use the grid's colours.
 `"selection": false` drops the tiles and the plain background alike.
 The neighbours show at `scale_unselected` of their size, thumbnails and theme icons' cells alike, a cell's tile and icon together, and their pictures at `opacity_unselected`, on the same middle line as the selected one.
+With `scale` below 1 the selected picture is that part of the size it would have, so smaller pictures stay smaller; the name and the number of games keep their size, and a theme icon's name goes beneath its smaller cell, as a thumbnail's does.
 Names and numbers of games are never scaled: only the selected console shows them, at full size.
 The pictures are read and scaled in the background, nearest first, and up to 16 consoles' are kept while MainUI runs, also through the main menu and the grid: moving never waits for a picture.
 On the device the carousel first shows once the selected console and its two nearest neighbours are ready, and it is drawn at most 25 times a second. A menu or message opened before then shows at once, over the carousel without its pictures.
