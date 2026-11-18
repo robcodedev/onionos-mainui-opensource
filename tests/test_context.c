@@ -215,6 +215,24 @@ static void console_views(void)
     assert(!mainui_console_thumb(path, "", &entry) && !mainui_console_thumb(path, NULL, &entry));
     entry.config = NULL;
     assert(!mainui_console_thumb(path, "/sd/Thumbs", &entry));
+    /* A theme's pictures, each tried before the thumbs folder's: its own,
+     * the thumbs folder's, its _default.png, the thumbs folder's. */
+    static char thumbs[MAINUI_CONSOLE_THUMBS][MAINUI_PATH_MAX];
+    entry.config = "/sd/Emu/SFC/config.json";
+    assert(mainui_console_thumbs(thumbs, "/sd/Themes/T/consoles", "/sd/Thumbs", &entry) == 4);
+    assert(!strcmp(thumbs[0], "/sd/Themes/T/consoles/sfc.png") &&
+           !strcmp(thumbs[1], "/sd/Thumbs/sfc.png") &&
+           !strcmp(thumbs[2], "/sd/Themes/T/consoles/_default.png") &&
+           !strcmp(thumbs[3], "/sd/Thumbs/_default.png"));
+    /* Either folder alone, as before for the thumbs folder; neither, none. */
+    assert(mainui_console_thumbs(thumbs, "", "/sd/Thumbs", &entry) == 2 &&
+           !strcmp(thumbs[0], "/sd/Thumbs/sfc.png") &&
+           !strcmp(thumbs[1], "/sd/Thumbs/_default.png"));
+    assert(mainui_console_thumbs(thumbs, "/sd/Themes/T/consoles", NULL, &entry) == 2 &&
+           !strcmp(thumbs[1], "/sd/Themes/T/consoles/_default.png"));
+    assert(!mainui_console_thumbs(thumbs, "", NULL, &entry));
+    entry.config = NULL;
+    assert(!mainui_console_thumbs(thumbs, "/sd/Themes/T/consoles", "/sd/Thumbs", &entry));
 }
 
 static void game_menus(void)

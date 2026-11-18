@@ -87,4 +87,13 @@ void mainui_console_view_load(MainUIConsoleView *view, const char *directory);
 bool mainui_console_thumb(char out[MAINUI_PATH_MAX], const char *thumbs, const MainUIEntry *entry);
 /* Derive the fallback filename without filesystem operations on the UI thread. */
 bool mainui_console_thumb_default(char out[MAINUI_PATH_MAX], const char *primary);
+#define MAINUI_CONSOLE_THUMBS 4
+/* The pictures to try for a console in the carousel and the list, best
+ * first, each image on its own: the theme's consoles/<name>.png, then the
+ * thumbs folder's, then the theme's consoles/_default.png, then the thumbs
+ * folder's. A folder that is "" or NULL is left out; the theme's is "" when
+ * the theme has no consoles folder. Returns how many; the files are not
+ * looked at. The first is the theme's folder's whenever there is one. */
+int mainui_console_thumbs(char out[MAINUI_CONSOLE_THUMBS][MAINUI_PATH_MAX], const char *theme,
+                          const char *thumbs, const MainUIEntry *entry);
 #endif

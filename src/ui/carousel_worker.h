@@ -2,6 +2,7 @@
 #ifndef MAINUI_CAROUSEL_WORKER_H
 #define MAINUI_CAROUSEL_WORKER_H
 #include "catalog/catalog.h"
+#include "menus/console_view.h"
 #include <SDL.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -10,7 +11,9 @@
 #define MAINUI_CAROUSEL_READY_CODE 0x4341
 
 typedef struct {
-    char thumb[MAINUI_PATH_MAX];
+    /* The console's pictures to try, best first (mainui_console_thumbs()). */
+    char thumbs[MAINUI_CONSOLE_THUMBS][MAINUI_PATH_MAX];
+    int thumb_count;
     char icon[MAINUI_PATH_MAX];
     char selected[MAINUI_PATH_MAX];
     char fallback[MAINUI_PATH_MAX];

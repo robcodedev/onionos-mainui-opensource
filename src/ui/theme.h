@@ -101,6 +101,9 @@ typedef struct {
      * itself still opens at the default size for dialogs and other screens. */
     bool hide_title_text, hide_hint_text, hide_grid_text, hide_expert_text;
     char directory[4096], fallback[4096], sd[4096], profile[4096];
+    /* The theme's consoles folder, its own pictures for the carousel and
+     * the list's consoles, or "" when it has none. */
+    char consoles[4096];
     SDL_Color color;
     int icon_margin;
     /* A non-English language is saved: prefer wqy-microhei.ttc as fallback font.

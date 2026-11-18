@@ -37,6 +37,8 @@ A theme can set both game-list options in its top-level `config.json`:
 - **Wide game-icon spacers:** a `skin/icon-game.png` at least 120 px wide and at least three times as wide as it is tall is treated as a deliberate spacer.
   Its full width is kept and only extra height is cropped; titles start after it, and Favorite markers move to the far right so they do not overlap it. Normal icons are unaffected. Theme resizing tools should use the same rule (`width >= 120 && width >= 3 * height`) and leave such assets unchanged.
 - **Settings icons:** supply `skin/icon-theme.png` for the **Themes** row and `skin/fixit.png` for the **Tweaks** row in Settings.
+- **Console pictures:** a `consoles` folder at the theme's root gives the console carousel and the console list (`console-view.json`, see [NAVIGATION.md](NAVIGATION.md)) its own pictures, named as in the `thumbs` folder: `sfc.png` for `Emu/SFC`. Each picture is tried on its own, before the `thumbs` folder's, and `consoles/_default.png` before that folder's `_default.png`.
+  A theme can therefore supply only a few. A missing or unreadable picture falls back on the next, and then on the console's theme icon. The grid does not use the folder. Without `thumbs`, the theme's pictures still show; `list.thumbs` set to `false` turns them off in the list too.
 
 ## List colours
 

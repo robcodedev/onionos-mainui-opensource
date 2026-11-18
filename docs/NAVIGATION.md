@@ -107,6 +107,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 
 Any other value is taken as missing; numbers outside their range are kept to it.
 `thumbs` is written as paths in `config.json` are, from `/mnt/SDCARD/` or from the SD card's root, and holds one PNG per console named by its folder in `Emu` in lowercase: `sfc.png` for `Emu/SFC`, `fc.png` for `Emu/FC`. A console without one shows `_default.png` from the same folder, or, without that either, its theme icon, which the list also shows as its cover then.
+A theme can put its own pictures before these, in a `consoles` folder ([THEMES.md](THEMES.md#optional-assets)).
 `menu` orders and hides the console page's context menu as [`game-menu.json`](#game-list-context-menus) does game lists': `refresh_all` is Refresh all roms, `refresh` Refresh roms (never for the Search console), and `[]` means no menu.
 
 The carousel shows the selected console in the middle and two neighbours either side, the next ones cut by the screen's edges, in the grid's order, and by default round the ends, each console once however few there are.

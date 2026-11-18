@@ -93,9 +93,12 @@ static bool image_path(MainUIPreview *preview, char out[MAINUI_PATH_MAX], MainUI
     }
     else {
         if (!catalog->depth) {
-            /* A console listed: its thumbnail, when there is a folder of them. */
-            return mainui_console_thumb(out, preview->thumbs,
-                                        mainui_catalog_entry(catalog, selected));
+            /* A console listed: its first picture to try, as the cache's
+             * key, the theme's when it has a consoles folder (so another
+             * theme's pictures are not reused), else the thumbs folder's. */
+            const MainUIEntry *entry = mainui_catalog_entry(catalog, selected);
+            return mainui_console_thumb(out, preview->theme_consoles, entry) ||
+                   mainui_console_thumb(out, preview->thumbs, entry);
         }
         MainUIEntry *entry = mainui_catalog_entry(catalog, selected);
         if (!entry) {
@@ -187,19 +190,19 @@ static SDL_Surface *scale_image(SDL_Surface *image)
 }
 
 /* The listed console cover follows the carousel's fallback order without
- * probing the SD card on every frame: specific, _default, theme icon. */
-static SDL_Surface *preview_load(const char *path, bool console, const char *theme,
-                                 const char *fallback)
+ * probing the SD card on every frame: its pictures in order, then the
+ * theme icon. */
+static SDL_Surface *preview_load(const MainUIPreview *preview)
 {
-    SDL_Surface *image = mainui_artwork_load(path);
-    if (!image && console) {
-        char default_path[MAINUI_PATH_MAX];
-        if (mainui_console_thumb_default(default_path, path)) {
-            image = mainui_artwork_load(default_path);
-        }
-        if (!image && *theme) {
-            image = mainui_carousel_theme_icon(theme, fallback);
-        }
+    if (!preview->loading_console) {
+        return scale_image(mainui_artwork_load(preview->loading));
+    }
+    SDL_Surface *image = NULL;
+    for (int i = 0; i < preview->loading_thumb_count && !image; i++) {
+        image = mainui_artwork_load(preview->loading_thumbs[i]);
+    }
+    if (!image && *preview->loading_icon) {
+        image = mainui_carousel_theme_icon(preview->loading_icon, preview->loading_fallback);
     }
     return scale_image(image);
 }
@@ -210,12 +213,16 @@ static void preview_sources(MainUIPreview *preview, MainUICatalog *catalog,
                             const MainUILibrary *library, int index)
 {
     preview->loading_icon[0] = preview->loading_fallback[0] = 0;
-    preview->loading_console =
-        catalog && !library && !catalog->depth && preview->thumbs && *preview->thumbs;
+    preview->loading_thumb_count = 0;
+    bool thumbs = (preview->thumbs && *preview->thumbs) ||
+                  (preview->theme_consoles && *preview->theme_consoles);
+    preview->loading_console = catalog && !library && !catalog->depth && thumbs;
     if (!preview->loading_console) {
         return;
     }
     MainUIEntry *entry = mainui_catalog_entry(catalog, index);
+    preview->loading_thumb_count = mainui_console_thumbs(
+        preview->loading_thumbs, preview->theme_consoles, preview->thumbs, entry);
     if (entry && entry->icon) {
         snprintf(preview->loading_icon, sizeof preview->loading_icon, "%s", entry->icon);
         snprintf(preview->loading_fallback, sizeof preview->loading_fallback, "%s",
@@ -229,8 +236,7 @@ static int decode_image(void *context)
     /* The worker owns only this copied path and decoded surface. It never reads
      * catalog entries, which paging can invalidate, or touches the display.
      * Scaling uses software surfaces only, so it stays off the UI thread too. */
-    preview->decoded = preview_load(preview->loading, preview->loading_console,
-                                    preview->loading_icon, preview->loading_fallback);
+    preview->decoded = preview_load(preview);
     atomic_store_explicit(&preview->done, true, memory_order_release);
     SDL_Event event = {.type = SDL_USEREVENT};
     SDL_PushEvent(&event);
@@ -335,10 +341,9 @@ void mainui_preview_request_within(MainUIPreview *preview, MainUICatalog *catalo
     }
     if (!preview->thread && preview->pending) {
         if (synchronous) {
+            snprintf(preview->loading, sizeof preview->loading, "%s", path);
             preview_sources(preview, catalog, library, selected);
-            cache_image(preview, path,
-                        preview_load(path, preview->loading_console, preview->loading_icon,
-                                     preview->loading_fallback));
+            cache_image(preview, path, preview_load(preview));
             cached_image(preview, path, true);
             preview->pending = false;
         }

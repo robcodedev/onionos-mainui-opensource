@@ -159,16 +159,11 @@ void mainui_carousel_decode(const MainUICarouselJob *job, MainUICarouselDecoded 
 {
     *out = (MainUICarouselDecoded){0};
     struct timespec start = mainui_timing_start();
-    if (*job->thumb) {
-        out->icon = software_file(job->thumb);
-        if (!out->icon) {
-            char fallback[MAINUI_PATH_MAX];
-            if (mainui_console_thumb_default(fallback, job->thumb)) {
-                out->icon = software_file(fallback);
-            }
-        }
-        out->thumb = out->icon != NULL;
+    /* The first that opens: a missing or unreadable one is passed over. */
+    for (int i = 0; i < job->thumb_count && !out->icon; i++) {
+        out->icon = software_file(job->thumbs[i]);
     }
+    out->thumb = out->icon != NULL;
     if (out->thumb) {
         struct timespec scaling = mainui_timing_start();
         out->icon = resize(out->icon, 560, job->height);

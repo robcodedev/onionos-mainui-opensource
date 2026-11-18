@@ -3,6 +3,7 @@
 #define MAINUI_PREVIEW_H
 #include "catalog/catalog.h"
 #include "catalog/library.h"
+#include "menus/console_view.h"
 #include "ui/theme.h"
 #include <stdatomic.h>
 
@@ -15,6 +16,9 @@ typedef struct {
     /* The console page's thumbnails folder (console-view.json), or NULL:
      * borrowed, set before each request. */
     const char *thumbs;
+    /* The theme's consoles folder, tried before thumbs, or NULL or "":
+     * borrowed, set before each request like thumbs. */
+    const char *theme_consoles;
     const char *theme_fallback; /* borrowed theme path, used only on UI thread */
 
     struct {
@@ -39,6 +43,9 @@ typedef struct {
     SDL_Surface *decoded;
     char loading[MAINUI_PATH_MAX];
     bool loading_console;
+    /* A console's pictures to try, best first, copied for the worker. */
+    char loading_thumbs[MAINUI_CONSOLE_THUMBS][MAINUI_PATH_MAX];
+    int loading_thumb_count;
     char loading_icon[MAINUI_PATH_MAX];
     char loading_fallback[MAINUI_PATH_MAX];
     Uint32 changed_at;

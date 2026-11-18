@@ -506,3 +506,50 @@ bare_text = run(SD, BARE, "R", theme=big)
 assert tall_text.crop((200, 417, 440, 425)).tobytes() == bare_text.crop((200, 417, 440, 425)).tobytes()
 print("neighbours fade and the row goes round its ends by default, each console once, "
       "sliding the way it moves; the lines fit the theme's font")
+
+# A theme's own console pictures: Themes/<theme>/consoles/<emu folder>.png,
+# each tried before the thumbs folder's, then its _default.png before the
+# thumbs folder's, then the icon, in the carousel and the list alike. A
+# theme without the folder is as before; the grid never uses it.
+assert not (ONION_THEME / "consoles").exists()
+pictured = OUT / "pictured-theme"
+pictured.mkdir()
+for item in ONION_THEME.iterdir():
+    (pictured / item.name).symlink_to(item)
+(pictured / "consoles").mkdir()
+OWN, OWN_DEFAULT = (11, 222, 33), (222, 11, 133)
+Image.new("RGB", (120, 90), OWN).save(pictured / "consoles/01b.png")
+Image.new("RGB", (120, 90), OWN_DEFAULT).save(pictured / "consoles/_default.png")
+(THUMBS / "_default.png").unlink(missing_ok=True)
+LISTED = (EDGE + 125, 240)
+for picture in ("carousel", "list"):
+    setting = WITH if picture == "carousel" else LIST
+    move = "R" if picture == "carousel" else "D"
+
+    def shown(actions, setting=setting):
+        image = run(SD, setting, actions, theme=pictured)
+        return colour_at(image, 320) if picture == "carousel" else image.getpixel(LISTED)
+
+    assert shown("") == THUMB[0], picture  # none of the theme's: the thumbs folder's
+    assert shown(move) == OWN, picture  # the theme's, over the thumbs folder's
+    assert shown(move * 3) == OWN_DEFAULT, picture  # neither: the theme's _default.png
+    Image.new("RGB", (110, 80), DEFAULT).save(THUMBS / "_default.png")
+    assert shown(move * 3) == OWN_DEFAULT, picture  # before the thumbs folder's
+    (THUMBS / "_default.png").unlink()
+    # Without a thumbs folder, the theme's alone.
+    bare = '{"games": "%s"}' % picture
+    assert shown(move, bare) == OWN and shown("", bare) == OWN_DEFAULT, picture
+    # An unreadable picture of the theme's is passed over.
+    (pictured / "consoles/01b.png").write_bytes(b"not a picture")
+    assert shown(move) == THUMB[1], picture
+    Image.new("RGB", (120, 90), OWN).save(pictured / "consoles/01b.png")
+# Without any of the theme's pictures but its folder: as before.
+(pictured / "consoles/01b.png").unlink()
+(pictured / "consoles/_default.png").unlink()
+assert bytes_of(run(SD, WITH, "R", theme=pictured)) == bytes_of(run(SD, WITH, "R"))
+assert bytes_of(run(SD, LIST, "DDD", theme=pictured)) == bytes_of(run(SD, LIST, "DDD"))
+# The grid is never affected.
+Image.new("RGB", (120, 90), OWN).save(pictured / "consoles/01b.png")
+assert bytes_of(run(SD, "{}", "R", theme=pictured)) == bytes_of(run(SD, "{}", "R"))
+print("a theme's consoles folder gives the carousel's and the list's pictures, each "
+      "falling back on its own")

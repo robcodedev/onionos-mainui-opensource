@@ -1108,9 +1108,11 @@ static bool compose_full_frame(MainUIApp *ui)
         else {
             mainui_draw_list_header_image(ui->screen, &ui->theme, ui->heading);
         }
-        /* A console's thumbnail is its cover, from console-view.json's folder,
-         * unless the list's "thumbs" is false: then consoles have none. */
+        /* A console's thumbnail is its cover, from the theme's consoles
+         * folder or console-view.json's, unless the list's "thumbs" is false:
+         * then consoles have none. */
         ui->preview.thumbs = ui->console_view.hide_list_thumbs ? "" : ui->console_view.thumbs;
+        ui->preview.theme_consoles = ui->console_view.hide_list_thumbs ? "" : ui->theme.consoles;
         ui->preview.theme_fallback = ui->theme.fallback;
         /* The first frame of a list waits briefly for its cover so it does not
          * pop in, but one slow image can never stall opening the list. */

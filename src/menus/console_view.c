@@ -185,3 +185,26 @@ bool mainui_console_thumb_default(char out[MAINUI_PATH_MAX], const char *primary
     memcpy(out + prefix, fallback, sizeof fallback);
     return true;
 }
+
+int mainui_console_thumbs(char out[MAINUI_CONSOLE_THUMBS][MAINUI_PATH_MAX], const char *theme,
+                          const char *thumbs, const MainUIEntry *entry)
+{
+    const char *folders[] = {theme, thumbs};
+    int count = 0;
+    for (int fallback = 0; fallback < 2; fallback++) {
+        for (int i = 0; i < 2; i++) {
+            if (!mainui_console_thumb(out[count], folders[i], entry)) {
+                continue;
+            }
+            if (fallback) {
+                char named[MAINUI_PATH_MAX];
+                memcpy(named, out[count], sizeof named);
+                if (!mainui_console_thumb_default(out[count], named)) {
+                    continue;
+                }
+            }
+            count++;
+        }
+    }
+    return count;
+}

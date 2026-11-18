@@ -658,13 +658,18 @@ static bool carousel_job(MainUIMenuView *view, MainUICatalog *catalog,
     job->opacity = console->opacity_unselected;
     job->crop_width = expert ? 192 : 0;
     job->crop_height = expert ? 72 : 0;
-    mainui_console_thumb(job->thumb, console->thumbs, entry);
+    job->thumb_count =
+        mainui_console_thumbs(job->thumbs, view->theme->consoles, console->thumbs, entry);
     snprintf(job->icon, sizeof job->icon, "%s", entry->icon ? entry->icon : "");
     snprintf(job->selected, sizeof job->selected, "%s",
              entry->icon_selected ? entry->icon_selected : "");
     snprintf(job->fallback, sizeof job->fallback, "%s", view->theme->fallback);
     uint64_t hash = UINT64_C(14695981039346656037);
-    hash = hash_string(hash, job->thumb);
+    /* The pictures' paths name the theme's folder: another theme's are
+     * other pictures. */
+    for (int i = 0; i < job->thumb_count; i++) {
+        hash = hash_string(hash, job->thumbs[i]);
+    }
     hash = hash_string(hash, job->icon);
     hash = hash_string(hash, job->selected);
     hash = hash_string(hash, job->fallback);

@@ -6,6 +6,7 @@
 #include "platform/system_config.h"
 #include "ui/artwork.h"
 #include "ui/drawing.h"
+#include <dirent.h>
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -612,6 +613,15 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     }
     strcpy(t->directory, dir);
     strcpy(t->fallback, base);
+    /* Looked at once here, so a theme without one tries none of its files.
+     * opendir, not stat: this function's stack is already near its limit. */
+    DIR *consoles = join(t->consoles, dir, "consoles") ? opendir(t->consoles) : NULL;
+    if (consoles) {
+        closedir(consoles);
+    }
+    else {
+        t->consoles[0] = 0;
+    }
     t->footer_alt = config && config->footer_alt;
     if (sd && *sd) {
         if (strlen(sd) >= sizeof t->sd || !join(t->profile, sd, "Saves/CurrentProfile/theme")) {
