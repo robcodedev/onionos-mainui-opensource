@@ -702,6 +702,10 @@ static char dhcp_ssid[33];
  * to do so was logged (once, until it works). The last connection state
  * logged: "" before the first, else "connected <ssid>" or "disconnected". */
 static bool saved_enabled, enable_failure_logged;
+/* The saved configuration may hold networks SELECT_NETWORK disabled: a new
+ * network was saved before they could be enabled again. Saved once more
+ * when they are, also after Wi-Fi was turned off and on. */
+static bool save_pending;
 static char logged_state[48];
 
 /* The saved networks, as wpa_supplicant lists them: "network id / ssid /
@@ -944,8 +948,13 @@ bool mainui_device_connect(MainUIDeviceAdapter *adapter, const char *ssid, const
     if (ok) {
         saved_enabled = enable_saved(adapter, id, cancel);
     }
+    /* Saved even if they could not be enabled: the new network must not be
+     * lost for that. The configuration is saved again once they are. */
     ok = ok && command_ok(adapter, "SAVE_CONFIG", "SAVE_CONFIG", cancel);
-    if (!ok) {
+    if (ok) {
+        save_pending = !saved_enabled;
+    }
+    else {
         snprintf(command, sizeof command, "REMOVE_NETWORK %ld", id);
         exchange(adapter, command, "OK\n", (MainUICancel){0});
     }
@@ -1246,6 +1255,10 @@ bool mainui_device_refresh(MainUIDeviceAdapter *adapter, MainUICancel cancel)
          * joined wherever the device starts. Tried again with the next
          * refresh until it works. */
         saved_enabled = enable_saved(adapter, -1, cancel);
+    }
+    if (ok && saved_enabled && save_pending && exchange(adapter, "SAVE_CONFIG", "OK\n", cancel)) {
+        save_pending = false;
+        fprintf(stderr, "[wifi] configuration saved again, saved networks enabled\n");
     }
     char state[32] = "", ssid[33] = "";
     if (ok) {
