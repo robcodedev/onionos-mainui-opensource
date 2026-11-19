@@ -112,7 +112,9 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
                                const char *runtime)
 {
     *page = (MainUISettingsPage){.open = true, .kind = kind};
-    cJSON *root = mainui_system_read(sd);
+    /* About needs neither: its worker thread leaves system.json and keymon's
+     * memory to the UI thread. */
+    cJSON *root = kind == SET_ABOUT ? NULL : mainui_system_read(sd);
     for (int i = 0; i < 4; i++) {
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(root, display_keys[i]);
         page->values[i] = cJSON_IsNumber(value) && value->valuedouble == value->valueint &&
@@ -122,7 +124,8 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
                               : 7;
         /* keymon's live value is the one in effect; see stock settings. */
         int live = 0;
-        if (mainui_system_live_value(sd, display_keys[i], &live) && live >= 0 && live <= 20) {
+        if (kind == SET_DISPLAY && mainui_system_live_value(sd, display_keys[i], &live) &&
+            live >= 0 && live <= 20) {
             page->values[i] = live;
         }
     }

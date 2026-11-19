@@ -202,7 +202,7 @@ static struct {
     const char *keys[4];
     int values[4];
     const char *fail, *move_away, *external_key;
-    int fail_after, external_value;
+    int fail_after, external_value, gets;
     bool moved;
     char sd[4096], away[4200];
 } fake = {.keys = {"brightness", "lumination", "hue", "contrast"}};
@@ -220,6 +220,7 @@ static int fake_slot(const char *key)
 static bool fake_get(void *context, const char *key, int *value)
 {
     (void)context;
+    fake.gets++;
     int slot = fake_slot(key);
     if (slot >= 0) {
         *value = fake.values[slot];
@@ -347,6 +348,11 @@ static int monitor(const char *config, const char *sd)
     MainUISettingsPage page;
     mainui_settings_page_open(&page, SET_DISPLAY, sd, NULL);
     assert(page.values[1] == 3 && page.values[0] == 5 && page.values[3] == 10);
+    /* About, opened by its worker thread, needs none of them: keymon's
+     * memory is left to the UI thread. */
+    int gets = fake.gets;
+    mainui_settings_page_open(&page, SET_ABOUT, sd, NULL);
+    assert(fake.gets == gets);
     assert(!mainui_system_live_value(sd, "other", &value));
     /* And a successful patch changes all of them. */
     assert(mainui_system_patch_result(sd, display) == MAINUI_SETTINGS_SAVED);
