@@ -736,43 +736,47 @@ void mainui_restore_session(MainUIApp *ui)
                             "Games -> Search\n");
         }
         if (from_search || stock_search) {
-            bool found = false;
-            while (ui->games->depth) {
-                mainui_catalog_back(ui->games);
-            }
-            for (int i = 0; i < ui->games->pages[0].count; ++i) {
+            /* Found before anything moves: without Search (after Clear
+             * search, say) the screen restored stands. */
+            int search = -1;
+            for (int i = 0; i < ui->games->pages[0].count && search < 0; ++i) {
                 if (mainui_catalog_search_system(ui->games, i)) {
-                    found = true;
-                    MainUIViewport target;
-                    mainui_grid_restore(&target, ui->games->pages[0].count, i, 4, 2);
-                    if (mainui_browser_enter(ui->games, &target, ui->config.rows)) {
-                        if (ui->library == ui->search.results) {
-                            mainui_search_close(&ui->search);
-                            ui->library = NULL;
-                        }
-                        else if (ui->library) {
-                            mainui_library_close(ui->library);
-                            free(ui->library);
-                            ui->library = NULL;
-                        }
-                        if (ui->apps) {
-                            mainui_catalog_close(ui->apps);
-                            free(ui->apps);
-                            ui->apps = NULL;
-                        }
-                        ui->catalog = ui->games;
-                        ui->view = ui->games_view = target;
-                        ui->console_position_pending[MAINUI_POSITION_GAMES] = false;
-                        ui->home = ui->settings_open = false;
-                    }
-                    else {
-                        fprintf(stderr, "Search returned, but Games -> Search did not open: %s\n",
-                                ui->games->error);
-                    }
-                    break;
+                    search = i;
                 }
             }
-            if (!found) {
+            if (search >= 0) {
+                while (ui->games->depth) {
+                    mainui_catalog_back(ui->games);
+                }
+                MainUIViewport target;
+                mainui_grid_restore(&target, ui->games->pages[0].count, search, 4, 2);
+                bool entered = mainui_browser_enter(ui->games, &target, ui->config.rows);
+                if (!entered) {
+                    /* Games is at its root now: show it there, on Search. */
+                    fprintf(stderr, "Search returned, but Games -> Search did not open: %s\n",
+                            ui->games->error);
+                    mainui_grid_restore(&target, ui->games->pages[0].count, search, 4, 2);
+                }
+                if (ui->library == ui->search.results) {
+                    mainui_search_close(&ui->search);
+                    ui->library = NULL;
+                }
+                else if (ui->library) {
+                    mainui_library_close(ui->library);
+                    free(ui->library);
+                    ui->library = NULL;
+                }
+                if (ui->apps) {
+                    mainui_catalog_close(ui->apps);
+                    free(ui->apps);
+                    ui->apps = NULL;
+                }
+                ui->catalog = ui->games;
+                ui->view = ui->games_view = target;
+                ui->console_position_pending[MAINUI_POSITION_GAMES] = false;
+                ui->home = ui->settings_open = false;
+            }
+            else {
                 /* After Clear search, for example: the ordinary list stands. */
                 fprintf(stderr, "Search returned; Games has no Search entry\n");
             }

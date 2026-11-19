@@ -134,4 +134,29 @@ search_ran(sd)
 games = run(sd, "games", "--systems")
 assert run(sd, "message", "--systems", "--input", "E") != games
 assert run(sd, "closed", "--systems", "--input", "EA") == games  # A closes it, still on Games
+# 6. A Search return whose console list was restored, with no Search console
+# to open: the list stands, Games is not moved to its root beneath it.
+sd = sd_card("no-search-entry")
+handoff = sd.parent / "handoff"
+(sd / "Emu/C0/launch.sh").write_text("#!/bin/sh\n")
+run(sd, "game", "--handoff-dir", str(handoff), "--systems", "--input", "EE")  # Console 0: Game
+envelope = json.loads((handoff / "mainui-return.json").read_text())
+envelope["record"] = {"label": "Clear search", "rompath": "clear", "imgpath": "", "type": 5,
+                      "launch": "/mnt/SDCARD/App/Search/launch.sh"}
+(handoff / "mainui-return.json").write_text(json.dumps(envelope))
+(handoff / "cmd_to_run.sh").unlink()
+(handoff / "state.json").unlink(missing_ok=True)
+assert restart(sd, "list-stands") == run(sd, "console-list", "--systems", "--input", "E")
+# 7. Search there but not opening (its results lost): Games at its root, on
+# Search, as one screen; nothing of the screen restored is left beneath it.
+search_ran(sd)
+run(sd, "game-again", "--handoff-dir", str(handoff), "--systems", "--input", "REE")  # Console 0: Game
+(handoff / "cmd_to_run.sh").unlink()
+(handoff / "state.json").unlink(missing_ok=True)
+envelope = json.loads((handoff / "mainui-return.json").read_text())
+envelope["record"] = {"label": "Search: game", "rompath": "search", "imgpath": "", "type": 5,
+                      "launch": "/mnt/SDCARD/App/Search/launch.sh"}
+(handoff / "mainui-return.json").write_text(json.dumps(envelope))
+(sd / "App/Search/data/data_cache6.db").unlink()
+assert restart(sd, "games-on-search") == run(sd, "games-root", "--systems")
 print("Search returns to Games -> Search by every route; Clear search does not")
