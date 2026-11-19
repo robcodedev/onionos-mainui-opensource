@@ -158,6 +158,22 @@ static bool stock_key(const MainUICatalog *catalog, int level, char out[4096])
     return n > 0 && n < 4096;
 }
 
+/* A saved field to keep: there once, with value. A duplicate left behind
+ * would be read instead, so one there twice is always written again. Not
+ * inlined: the save's stack is already over the device's limit. */
+static __attribute__((noinline)) bool kept(const cJSON *item, const char *key, int value)
+{
+    int found = 0;
+    bool same = false;
+    for (const cJSON *field = item->child; field; field = field->next) {
+        if (field->string && !strcmp(field->string, key)) {
+            found++;
+            same = cJSON_IsNumber(field) && field->valuedouble == value;
+        }
+    }
+    return found == 1 && same;
+}
+
 bool mainui_positions_save(const MainUICatalog *catalog, const MainUIViewport *view)
 {
     if (!catalog || !catalog->depth || search_results(catalog)) {
@@ -171,6 +187,9 @@ bool mainui_positions_save(const MainUICatalog *catalog, const MainUIViewport *v
     cJSON *root = lock ? read_positions(file, true) : NULL;
     bool ok = root != NULL;
     cJSON *list = cJSON_GetObjectItemCaseSensitive(root, "list");
+    /* Written only when something differs: a Back that leaves the list as it
+     * was saved costs no write and flush of the whole file. */
+    bool changed = false;
     for (int i = 1; ok && i <= catalog->depth; ++i) {
         const MainUICatalogPage *page = &catalog->pages[i];
         const MainUIViewport *saved = i == catalog->depth ? view : &page->view;
@@ -184,19 +203,23 @@ bool mainui_positions_save(const MainUICatalog *catalog, const MainUIViewport *v
                 ok = false;
                 break;
             }
+            changed = true;
         }
         const char *keys[] = {"pos", "start", "end"};
         int values[] = {saved->selected, saved->start, saved->end};
         for (int k = 0; ok && k < 3; ++k) {
-            /* Every occurrence: a duplicate left behind would be read instead. */
+            if (kept(item, keys[k], values[k])) {
+                continue;
+            }
+            changed = true;
             while (cJSON_GetObjectItemCaseSensitive(item, keys[k])) {
                 cJSON_DeleteItemFromObjectCaseSensitive(item, keys[k]);
             }
             ok = cJSON_AddNumberToObject(item, keys[k], values[k]) != NULL;
         }
     }
-    char *text = ok ? cJSON_PrintUnformatted(root) : NULL;
-    ok = text && mainui_write_text_atomic(file, text);
+    char *text = ok && changed ? cJSON_PrintUnformatted(root) : NULL;
+    ok = ok && (!changed || (text && mainui_write_text_atomic(file, text)));
     free(text);
     cJSON_Delete(root);
     mainui_file_unlock(lock);
