@@ -489,6 +489,10 @@ bool mainui_reap_jobs(MainUIApp *ui)
         }
         if (result != JOB_WAITING) {
             ui->preview_sync_once = true;
+            /* Consoles' game counts, read before a refresh, are read again:
+             * the list's, and the carousel's with its names. */
+            ui->console_games_catalog = NULL;
+            ui->menu_view.carousel_catalog = NULL;
             ui->selected_at = SDL_GetTicks();
             ui->cached_start = -1;
             ui->menu_view.cached_start = -1;

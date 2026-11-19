@@ -655,4 +655,18 @@ backdrop = low.getpixel((320, bottom + 2))
 text = [y for y in range(bottom + 1, 416) for x in range(left, right + 1)
         if low.getpixel((x, y)) != backdrop]
 assert text and max(text) - min(text) > 30, (bottom, text[:1], text[-1:])
+# Refresh all roms (Select, the first row) removes the consoles' caches: the
+# counter is read again after it, so Alpha's shows nothing, as a later start
+# does, not the count from before. Last, as the caches are gone.
+capture("EB")  # Alpha's cache
+assert capture(setting=LIST).crop(COUNTER).tobytes() == counters[0]
+refreshed = capture("SE", setting=LIST).crop(COUNTER).tobytes()
+assert refreshed != counters[0] and refreshed == capture(setting=LIST).crop(COUNTER).tobytes()
+# The carousel's count beneath Alpha, the same way.
+CAROUSEL_COUNT = (200, 300, 440, 416)
+capture("EB")
+counted = capture(setting='{"games": "carousel"}').crop(CAROUSEL_COUNT).tobytes()
+refreshed = capture("SE", setting='{"games": "carousel"}').crop(CAROUSEL_COUNT).tobytes()
+assert refreshed != counted
+assert refreshed == capture(setting='{"games": "carousel"}').crop(CAROUSEL_COUNT).tobytes()
 print("carousel.scale makes the selected picture smaller and its neighbours with it")
