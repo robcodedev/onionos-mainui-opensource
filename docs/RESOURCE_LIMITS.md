@@ -20,6 +20,7 @@ A list's video preview (`.romListVideoPreview`) plays one video at a time, witho
 In `fullscreen` mode its two frames are fitted to the screen, at most 640 by 480 pixels (2.3 MiB), as the gallery's.
 Game Info's maps and walkthrough are read only when chosen. At most 32 maps are listed, and one is kept at a time: fitted to the screen (at most 1.2 MiB), or at its own size within the same pre-decode guard, at most 2000 by 2000 pixels (15.3 MiB).
 The walkthrough reads at most its first 2 MiB and wraps at most 32,768 lines, kept as offsets into that text (256 KiB at most on the device), laid out only as far as they are shown or a search needs; a search goes through the text read, never the file again. A PDF manual is never read by MainUI: Green opens it.
+A search within a console's list shows at most 10,000 games. One that finds more is refused with a message, not cut short: a longer search term narrows it.
 Saved Games list at most a game's ten highest slots, read from its core's states folder only when Left or the media menu asks for them, and keep one picture at a time, scaled to the screen (at most 1.2 MiB). A resume copies a state 64 KiB at a time, holding no whole state in memory.
 Theme fonts are limited to 64 MiB per encoded file before SDL_ttf opens them; larger fonts are logged and fall back to the default font. FreeType reads fonts on demand, so this only rejects implausible files, and large CJK fonts fit.
 

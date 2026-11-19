@@ -73,6 +73,21 @@ Two consoles whose `config.json` point at the same script can be told apart only
 Known limit. Onion's GBA launcher starts with gpSP, but on its first launch of a game with an mGBA Auto Save and no gpSP one, it switches that game to mGBA and saves that choice for it.
 Until the game has been launched once that way, MainUI reads the launcher's first choice and looks for its states in gpSP's folder, so the game's mGBA states, which are untouched, are not offered. Launch the game once normally; afterwards Saved Games finds them.
 
+## A game that did not start stays first in Recents
+
+Known limit. After a Y launch or a `.miyoocmd` shortcut, Onion's Game List Options and runtime.sh remove the first line of Recents, taken to be that launch, so MainUI writes the line before it hands the launch over.
+If the launch then fails, the line stays. Recents shows the game once; remove it with its context menu if it should not be there.
+
+## MainUI is slow to exit or to start a game on unusual firmware
+
+Known limit. At start MainUI gathers About's information on a separate thread, using the `dmesg` and `/etc/fw_printenv` commands, which have no time limit of their own, and waits for that thread when it exits or starts a game.
+On stock firmware this takes a moment. If one of those commands hangs on another firmware, exiting or starting a game waits for it.
+
+## MainUI freezes or loses input after a PDF manual
+
+Not known to happen. Opening a manual in Green leaves SDL's video and its event queue, and MainUI stops its frame timer first. Its Menu button reader and other background work, such as cover and carousel loading, are not stopped and could post an event at that moment.
+If MainUI freezes or stops answering buttons after a manual, report it with the log: that is where to look.
+
 ## Resolving an interrupted ROM deletion
 
 Deleting a ROM first renames it to a staged name, `<rom>.mainui-delete.<16 hex digits>`, and records this in a journal next to the console's cache (`<cache>.delete.json`). If the deletion is interrupted, for example by a power cut, Open MainUI finishes or undoes it automatically the next time you enter that console.
