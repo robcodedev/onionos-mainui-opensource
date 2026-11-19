@@ -363,6 +363,8 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
     if (!cache->search_results && type == 1 && path[0] == '/') {
         size_t root = strlen(cache->rom_root);
         if (strncmp(host_path, cache->rom_root, root) || host_path[root] != '/') {
+            /* A folder outside the console's ROM folder: damaged content. */
+            cache->row_rejected = true;
             return false;
         }
         key = host_path + root + 1;

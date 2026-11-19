@@ -87,6 +87,8 @@ run('fallback', 'wal', wal=True)
 run('repaired','invalid-row',[row(1,'Invalid','./x.nes',9)])
 run('repaired','nul-row',[row(1,'bad\0label','./x.nes')])
 run('repaired','long-row',[row(1,'x'*4096,'./x.nes')])
+# So is a folder row outside the console's ROM folder.
+run('repaired','outside-folder',[row(1,'Elsewhere','/mnt/SDCARD/Roms/Other/Set',1)])
 # A console scanned as the last step of recovering a page is scanned for that
 # visit only: the next entry reads its cache again.
 run('scan-once','scan-once',[row(1,'Cached','./fallback.nes')])
