@@ -580,12 +580,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
             SDL_FillRect(ui->screen, &clip, SDL_MapRGB(ui->screen->format, 68, 68, 68));
         }
     }
-    /* Consoles listed (console-view.json) show the folder icon. */
-    bool folder_row =
-        ui->library ? mainui_library_is_folder(ui->library, ui->view.start + i)
-                    : ui->catalog && (mainui_browser_folder(ui->catalog, ui->view.start + i) ||
-                                      mainui_console_mode(ui) == MAINUI_CONSOLE_LIST);
-    SDL_Surface *row_icon = folder_row ? ui->theme.folder : ui->theme.icon;
+    SDL_Surface *row_icon = ui->folder_rows[i] ? ui->theme.folder : ui->theme.icon;
     /* "list": {"folder_icon": false}: listed consoles' names start at the
      * margin, as rows without an icon do. */
     if (ui->console_view.hide_folder_icon && mainui_console_mode(ui) == MAINUI_CONSOLE_LIST) {
@@ -598,7 +593,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
     int text_x = row_icon ? icon_x + icon_width + gap : list_origin + outer;
     int available = list_width - outer - text_x;
     if (ui->favorite_rows[i] && (!ui->library || ui->library->recent || ui->search.results) &&
-        ui->theme.favorite && !folder_row) {
+        ui->theme.favorite && !ui->folder_rows[i]) {
         bool spacer = ui->theme.icon && ui->theme.icon->w >= 120 &&
                       ui->theme.icon->w >= 3 * ui->theme.icon->h;
         int origin = spacer || (ui->config.dynamic_favorite_position && !cover_shown(ui)) ? 0 : 250;
@@ -1055,6 +1050,12 @@ static bool compose_full_frame(MainUIApp *ui)
                     snprintf(trimmed, sizeof trimmed, "%.*s", length, label);
                     label = trimmed;
                 }
+                /* Consoles listed (console-view.json) show the folder icon. */
+                ui->folder_rows[i] =
+                    ui->library
+                        ? mainui_library_is_folder(ui->library, ui->view.start + i)
+                        : ui->catalog && (mainui_browser_folder(ui->catalog, ui->view.start + i) ||
+                                          mainui_console_mode(ui) == MAINUI_CONSOLE_LIST);
                 ui->favorite_rows[i] = false;
                 if (ui->library && !mainui_library_is_folder(ui->library, ui->view.start + i)) {
                     ui->favorite_rows[i] = mainui_library_contains(

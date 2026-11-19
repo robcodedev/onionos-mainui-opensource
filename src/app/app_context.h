@@ -174,6 +174,10 @@ typedef struct {
     MainUILibrary *library;
     MainUILibrary *favorites;
     bool favorite_rows[20];
+    /* Each shown row's folder icon, worked out with its label: drawing
+     * looks up no entry, which on a page across two of the cache's windows
+     * would read both again for every frame. */
+    bool folder_rows[20];
     MainUIFavoriteEditor favorite_editor;
     MainUINameInput name_input;
     MainUIContextAction name_action;

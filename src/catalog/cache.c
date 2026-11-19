@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "catalog/cache.h"
 #include "platform/files.h"
+#include "platform/timing.h"
 #include "sqlite3.h"
 #include <limits.h>
 #include <stdio.h>
@@ -380,6 +381,7 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
 bool mainui_cache_window(MainUICache *cache, int offset, MainUIEntry out[MAINUI_CACHE_WINDOW],
                          int *loaded)
 {
+    mainui_count_add("cache-windows", 1);
     memset(out, 0, MAINUI_CACHE_WINDOW * sizeof *out);
     *loaded = 0;
     cache->row_rejected = cache->damaged = false;
