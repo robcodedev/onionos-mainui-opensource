@@ -143,6 +143,12 @@ int mainui_media_find(const char *rom_root, const char *rom, MainUIMediaItem *it
 /* The preferred regular video in media/videos for the exact ROM basename.
  * Format priority: mp4, mkv, avi, mov, webm, m4v (case-insensitive). */
 bool mainui_media_video(const char *rom_root, const char *rom, char path[4096]);
+/* mainui_media_video() in two parts. The quick one, for the UI thread,
+ * reads no folder: 1 the lowercase .mp4 is there (path set), 0 there is no
+ * video (no name, no media/videos), -1 the folder must be read. The scan
+ * reads it, for any thread: true with the preferred video's path. */
+int mainui_media_video_quick(const char *rom_root, const char *rom, char path[4096]);
+bool mainui_media_video_scan(const char *rom_root, const char *rom, char path[4096]);
 /* Open media as start says (MAINUI_MEDIA_START_*): the gallery on its first
  * item; the menu, when it has a row; or Saved Games on their first entry.
  * False, with nothing open, when the game has none of it. sd is the SD

@@ -953,7 +953,7 @@ int mainui_teardown(MainUIApp *ui)
         }
         /* A list's video decoder and the carousel's picture worker still
          * post SDL events: stopped first. */
-        mainui_list_video_stop(&ui->list_video);
+        mainui_list_video_close(&ui->list_video);
         mainui_carousel_worker_close(&ui->menu_view.carousel_worker);
         mainui_audio_close();
         quit_sdl(ui);
@@ -993,7 +993,7 @@ int mainui_teardown(MainUIApp *ui)
     mainui_favorite_editor_close(&ui->favorite_editor);
     mainui_languages_close(&ui->languages);
     mainui_language_close();
-    mainui_list_video_stop(&ui->list_video);
+    mainui_list_video_close(&ui->list_video);
     mainui_details_close(&ui->details);
     mainui_gamelist_metadata_close();
     mainui_preview_close(&ui->preview);

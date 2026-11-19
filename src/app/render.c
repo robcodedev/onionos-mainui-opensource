@@ -201,16 +201,36 @@ static void update_list_video(MainUIApp *ui)
         char rom[MAINUI_PATH_MAX], root[MAINUI_PATH_MAX], path[4096], library_dir[4096];
     } *paths = malloc(sizeof *paths);
 
-    bool found = paths &&
-                 mainui_details_locate(ui->catalog, ui->library, ui->view.selected, paths->rom,
-                                       paths->root) &&
-                 mainui_media_video(paths->root, paths->rom, paths->path);
-    if (paths) {
-        snprintf(paths->library_dir, sizeof paths->library_dir, "%s/.tmp_update/lib/parasyte",
-                 ui->sd);
+    if (!paths) {
+        mainui_list_video_start(preview, ui->selected_identity, NULL, NULL, ui->screen, now,
+                                ui->config.video_preview_fullscreen, ui->snapshot != NULL);
+        return;
     }
-    mainui_list_video_start(preview, ui->selected_identity, found ? paths->path : NULL,
-                            paths ? paths->library_dir : NULL, ui->screen, now,
+    snprintf(paths->library_dir, sizeof paths->library_dir, "%s/.tmp_update/lib/parasyte", ui->sd);
+    /* The lowercase .mp4 is looked for here; another format needs the
+     * videos folder read, which the finder does on its own thread, so the
+     * next button waits for no folder. Its result counts only for the game
+     * still selected. A snapshot reads it here, at once. */
+    int found = mainui_list_video_found(preview, ui->selected_identity, paths->path);
+    if (found == -2) {
+        free(paths); /* under way for this game */
+        return;
+    }
+    if (found < 0) {
+        found = mainui_details_locate(ui->catalog, ui->library, ui->view.selected, paths->rom,
+                                      paths->root)
+                    ? ui->snapshot ? mainui_media_video(paths->root, paths->rom, paths->path)
+                                   : mainui_media_video_quick(paths->root, paths->rom, paths->path)
+                    : 0;
+        if (found < 0) {
+            /* Read when the finder is free; asked again on its event. */
+            mainui_list_video_find(preview, ui->selected_identity, paths->root, paths->rom);
+            free(paths);
+            return;
+        }
+    }
+    mainui_list_video_start(preview, ui->selected_identity, found > 0 ? paths->path : NULL,
+                            paths->library_dir, ui->screen, now,
                             ui->config.video_preview_fullscreen, ui->snapshot != NULL);
     free(paths);
 }

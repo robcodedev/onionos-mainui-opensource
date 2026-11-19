@@ -57,16 +57,30 @@ static bool media_name(const char *rom_root, const char *rom, char name[1024])
  * Otherwise inspect media/videos once, accepting only the exact ROM basename
  * and a case-insensitive extension. Keep the actual directory-entry filename
  * for files found this way, including on case-sensitive host filesystems. */
-static bool find_video(const char *rom_root, const char *name, char path[4096])
+/* The lowercase .mp4, without reading the folder: 1 there (path set), 0 no
+ * video folder, -1 the folder must be read. */
+static int quick_video(const char *rom_root, const char *name, char path[4096])
 {
     int n = snprintf(path, 4096, "%s/media/videos/%s.mp4", rom_root, name);
     if (n >= 0 && n < 4096 && exists(path)) {
-        return true;
+        return 1;
     }
     path[0] = 0;
-
     char directory[4096];
+    struct stat info;
     n = snprintf(directory, sizeof directory, "%s/media/videos", rom_root);
+    return n >= 0 && (size_t)n < sizeof directory && !stat(directory, &info) &&
+                   S_ISDIR(info.st_mode)
+               ? -1
+               : 0;
+}
+
+/* The folder read for the other formats. Any thread: it keeps nothing. */
+static bool scan_video(const char *rom_root, const char *name, char path[4096])
+{
+    path[0] = 0;
+    char directory[4096];
+    int n = snprintf(directory, sizeof directory, "%s/media/videos", rom_root);
     if (n < 0 || (size_t)n >= sizeof directory) {
         return false;
     }
@@ -110,10 +124,30 @@ static bool find_video(const char *rom_root, const char *name, char path[4096])
     return n >= 0 && n < 4096;
 }
 
+static bool find_video(const char *rom_root, const char *name, char path[4096])
+{
+    int quick = quick_video(rom_root, name, path);
+    return quick > 0 || (quick < 0 && scan_video(rom_root, name, path));
+}
+
 bool mainui_media_video(const char *rom_root, const char *rom, char path[4096])
 {
     char name[1024];
     return path && media_name(rom_root, rom, name) && find_video(rom_root, name, path);
+}
+
+int mainui_media_video_quick(const char *rom_root, const char *rom, char path[4096])
+{
+    char name[1024];
+    path[0] = 0;
+    return media_name(rom_root, rom, name) ? quick_video(rom_root, name, path) : 0;
+}
+
+bool mainui_media_video_scan(const char *rom_root, const char *rom, char path[4096])
+{
+    char name[1024];
+    path[0] = 0;
+    return media_name(rom_root, rom, name) && scan_video(rom_root, name, path);
 }
 
 int mainui_media_find(const char *rom_root, const char *rom, MainUIMediaItem *items, int max)

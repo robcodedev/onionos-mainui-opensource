@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui/list_video.h"
+#include "ui/media_viewer.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -25,6 +26,72 @@ void mainui_list_video_stop(MainUIListVideo *preview)
     preview->key[0] = 0;
     preview->waiting = false;
     preview->dismissed = false;
+}
+
+static int find_video(void *data)
+{
+    MainUIListVideo *preview = data;
+    preview->finder_found =
+        mainui_media_video_scan(preview->finder_root, preview->finder_rom, preview->finder_path);
+    atomic_store(&preview->finder_done, true);
+    SDL_Event event = {.type = SDL_USEREVENT};
+    SDL_PushEvent(&event);
+    return 0;
+}
+
+bool mainui_list_video_find(MainUIListVideo *preview, const char *key, const char *root,
+                            const char *rom)
+{
+    if (preview->finder || preview->finder_ready) {
+        return !strcmp(preview->finder_key, key);
+    }
+    if (strlen(key) >= sizeof preview->finder_key || strlen(root) >= sizeof preview->finder_root ||
+        strlen(rom) >= sizeof preview->finder_rom) {
+        return false;
+    }
+    strcpy(preview->finder_key, key);
+    strcpy(preview->finder_root, root);
+    strcpy(preview->finder_rom, rom);
+    preview->finder_path[0] = 0;
+    preview->finder_found = false;
+    atomic_store(&preview->finder_done, false);
+    preview->finder = SDL_CreateThread(find_video, preview);
+    if (!preview->finder) {
+        /* No thread: read here, as before, its result kept for found. */
+        find_video(preview);
+        preview->finder_ready = true;
+    }
+    return true;
+}
+
+int mainui_list_video_found(MainUIListVideo *preview, const char *key, char path[4096])
+{
+    if (!preview->finder && !preview->finder_ready) {
+        return -1;
+    }
+    bool mine = !strcmp(preview->finder_key, key);
+    if (!atomic_load(&preview->finder_done)) {
+        return mine ? -2 : -1;
+    }
+    if (preview->finder) {
+        SDL_WaitThread(preview->finder, NULL);
+    }
+    preview->finder = NULL;
+    preview->finder_ready = false;
+    if (!mine) {
+        return -1;
+    }
+    snprintf(path, 4096, "%s", preview->finder_found ? preview->finder_path : "");
+    return preview->finder_found;
+}
+
+void mainui_list_video_close(MainUIListVideo *preview)
+{
+    mainui_list_video_stop(preview);
+    if (preview->finder) {
+        SDL_WaitThread(preview->finder, NULL);
+        preview->finder = NULL;
+    }
 }
 
 void mainui_list_video_dismiss(MainUIListVideo *preview)

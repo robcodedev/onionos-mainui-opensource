@@ -53,7 +53,7 @@ FAULT_OBJ  := $(LIB_SRC:%.c=$(O)/fault/%.o)
 # Suites that need no fixture on disk. Linked into one binary and also
 # cross-compiled by check-device.
 UNIT_SRC   := tests/main.c \
-              tests/test_context.c tests/test_core.c tests/test_display_repair.c \
+              tests/test_context.c tests/test_core.c tests/test_display_repair.c tests/test_list_video.c \
               tests/test_input.c tests/test_launch.c tests/test_letter_jump.c \
               tests/test_menu.c tests/test_name_input.c tests/test_options.c \
               tests/test_screen_events.c tests/test_state.c tests/test_timing.c
