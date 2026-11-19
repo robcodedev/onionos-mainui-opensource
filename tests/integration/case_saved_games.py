@@ -294,6 +294,18 @@ states()
 shot("LLLA")
 assert read("Alpha.state.auto") == "auto" and read("Alpha.state.auto.mainui-new") == "only copy"
 assert not (HANDOFF / "force_auto_load_state").exists()
+# An empty state, left by a save cut short, still listed with its old
+# picture: A changes nothing, in Overwrite and Backup alike, and does not
+# launch.
+for mode in ("overwrite", "backup"):
+    states()
+    (STATES / "Alpha.state4").write_bytes(b"")
+    shot("LLLA", {"saved_games": {"resume_mode": mode}})
+    assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "", mode
+    assert read("Alpha.state.auto.mainui-backup") is None, mode
+    assert not (HANDOFF / "force_auto_load_state").exists(), mode
+    assert not (HANDOFF / "cmd_to_run.sh").exists(), mode
+    assert not list(STATES.glob("*.mainui-new")), mode
 # Without the emulator's launch script Onion could not start the game: a
 # core chosen for the game still finds its states, but A changes nothing.
 states()
