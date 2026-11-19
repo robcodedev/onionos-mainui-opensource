@@ -467,27 +467,49 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
     return true;
 }
 
+/* The launch record of the selection: a Search result, a library row or a
+ * ROM; owned, or NULL. */
+static cJSON *selected_record(const MainUILaunchSource *source)
+{
+    int row = source->view->selected;
+    if (source->search && source->search->results) {
+        row = source->search->view.selected;
+        return row >= 0 && row < source->search->results->count
+                   ? cJSON_Duplicate(source->search->results->items[row].json, true)
+                   : NULL;
+    }
+    if (source->library) {
+        return row >= 0 && row < source->library->visible_count &&
+                       !mainui_library_is_folder(source->library, row)
+                   ? cJSON_Duplicate(source->library->items[source->library->visible[row]].json,
+                                     true)
+                   : NULL;
+    }
+    return source->catalog
+               ? mainui_catalog_record(source->catalog, mainui_browser_index(source->catalog, row))
+               : NULL;
+}
+
+bool mainui_session_launch_check(const char *directory, const MainUILaunchSource *source,
+                                 char error[256])
+{
+    /* The record and screen the launch will publish with. */
+    cJSON *record = selected_record(source);
+    MainUIStack legacy = {0};
+    cJSON *resume = mainui_session_snapshot(source->section, source->catalog, source->library,
+                                            source->view, source->home, &legacy);
+    bool ok = mainui_launch_check(directory, record, resume, error);
+    cJSON_Delete(resume);
+    cJSON_Delete(record);
+    return ok;
+}
+
 bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
                            const cJSON *record, char error[256])
 {
     cJSON *owned = NULL;
     if (!record) {
-        int row = source->view->selected;
-        if (source->search && source->search->results) {
-            row = source->search->view.selected;
-            if (row >= 0 && row < source->search->results->count) {
-                owned = cJSON_Duplicate(source->search->results->items[row].json, true);
-            }
-        }
-        else if (source->library && row >= 0 && row < source->library->visible_count &&
-                 !mainui_library_is_folder(source->library, row)) {
-            owned =
-                cJSON_Duplicate(source->library->items[source->library->visible[row]].json, true);
-        }
-        else if (!source->library && source->catalog) {
-            owned =
-                mainui_catalog_record(source->catalog, mainui_browser_index(source->catalog, row));
-        }
+        owned = selected_record(source);
         record = owned;
     }
     MainUIStack legacy = {0};

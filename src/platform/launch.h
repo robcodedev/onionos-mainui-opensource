@@ -13,6 +13,13 @@ char *mainui_launch_command(const cJSON *record, char error[256]);
  * the patched producer. */
 bool mainui_launch_favorite_return(unsigned char out[MAINUI_FAVORITE_RETURN_SIZE], int type,
                                    const char *folder, const char *rom, const char *label);
+/* What a publish of record with resume would refuse, known before anything
+ * is prepared for it: a request already pending in directory, or a return
+ * file it must create already there or not surely absent, checked under the
+ * same lock, a record the command cannot hold, or a missing record or
+ * resume snapshot. Changes nothing; a later failure is still possible. */
+bool mainui_launch_check(const char *directory, const cJSON *record, const cJSON *resume,
+                         char error[256]);
 /* Publish return envelope + legacy state, then command last. Directory must
  * exist. A pending request is never overwritten. Failure emits no command and
  * removes only files created by this call; legacy state may have been updated.

@@ -1368,6 +1368,8 @@ static void resume_save(MainUIApp *ui)
                 : -1;
     int undo = MAINUI_SAVES_UNDO_NONE;
     struct stat launcher, rom;
+    /* A flag already there belongs to another launch: never removed here. */
+    bool flag_owned = n >= 0 && n < (int)sizeof flag && access(flag, F_OK) != 0;
     if (!media->saves || n < 0 || n >= (int)sizeof flag) {
         saves_message(ui, "Launch unavailable.");
     }
@@ -1384,19 +1386,30 @@ static void resume_save(MainUIApp *ui)
                               ? "The game's file is missing."
                               : "Cannot check the game's file. Try again.");
     }
+    /* Nor when the launch would surely be refused, a request already
+     * pending or a game the command cannot name: the flag, perhaps the
+     * pending launch's, and the states stay as they are. */
+    else if (!mainui_session_launch_check(ui->handoff_dir, &ui->launch_source, error)) {
+        saves_message(ui, error);
+    }
     else if (!mainui_write_text_atomic(flag, "")) {
         saves_message(ui, "Cannot ask RetroArch to load the state.");
     }
     else if (!mainui_saves_resume(media->saves, media->save_index, ui->game_menu.resume_mode, &undo,
                                   error)) {
-        mainui_remove_file(flag);
+        if (flag_owned) {
+            mainui_remove_file(flag);
+        }
         saves_message(ui, error);
     }
     else {
         ui->launch_pending =
             mainui_session_launch(ui->handoff_dir, &ui->launch_source, NULL, ui->message_body);
         if (!ui->launch_pending) {
-            mainui_remove_file(flag);
+            /* Only a flag this resume set: one there before is not its. */
+            if (flag_owned) {
+                mainui_remove_file(flag);
+            }
             if (undo == MAINUI_SAVES_UNDO_KEPT) {
                 saves_message(ui, "The game did not launch. Auto holds the chosen state.");
             }

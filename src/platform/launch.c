@@ -180,6 +180,13 @@ typedef struct {
     unsigned char favorite[MAINUI_FAVORITE_RETURN_SIZE];
 } LaunchScratch;
 
+/* The Favorites folder whose return file publishing writes beside the
+ * launch, or "": for the check and the publish alike. */
+static const char *favorite_folder(const cJSON *resume)
+{
+    return string(resume, "favorite_path");
+}
+
 static bool publish_unlocked(const char *directory, const cJSON *record, const MainUIStack *state,
                              const cJSON *resume, char error[256], LaunchScratch *scratch)
 {
@@ -217,7 +224,7 @@ static bool publish_unlocked(const char *directory, const cJSON *record, const M
     }
     char *text = ok ? cJSON_PrintUnformatted(envelope) : NULL;
     bool owned = false, favorite_owned = false, search_owned = false;
-    const char *folder = string(resume, "favorite_path");
+    const char *folder = favorite_folder(resume);
     if (ok && *folder) {
         const cJSON *type = cJSON_GetObjectItemCaseSensitive(record, "type");
         ok = mainui_launch_favorite_return(scratch->favorite, type->valueint, folder,
@@ -387,6 +394,66 @@ static cJSON *take_return_unlocked(const char *directory)
         return NULL;
     }
     return root;
+}
+
+/* A file publishing must create anew: 1 surely absent, 0 there, -1 the card
+ * cannot say. */
+static int absent(const char *path)
+{
+    struct stat info;
+    if (!lstat(path, &info)) {
+        return 0;
+    }
+    return errno == ENOENT ? 1 : -1;
+}
+
+bool mainui_launch_check(const char *directory, const cJSON *record, const cJSON *resume,
+                         char error[256])
+{
+    /* One path, reused: the lock keeps only its hash. */
+    char path[4096];
+    error[0] = 0;
+    if (!record || !resume || !join(path, directory, "mainui-handoff")) {
+        snprintf(error, 256, "Cannot prepare the launch.");
+        return false;
+    }
+    MainUIFileLock *lock = mainui_file_lock(path);
+    if (!lock) {
+        snprintf(error, 256, "Another runtime writer is active.");
+        return false;
+    }
+    if (!join(path, directory, "cmd_to_run.sh")) {
+        mainui_file_unlock(lock);
+        snprintf(error, 256, "Cannot prepare the launch.");
+        return false;
+    }
+    FILE *pending = fopen(path, "rb");
+    bool ok = !pending;
+    if (pending) {
+        fclose(pending);
+        snprintf(error, 256, "A pending launch request was preserved.");
+    }
+    char *command = ok ? mainui_launch_command(record, error) : NULL;
+    ok = ok && command;
+    free(command);
+    /* The return files publishing creates only where none is: one left
+     * there (unreadable, say) would refuse the launch after the saves had
+     * changed, so it refuses now, and stays. state.json is replaced, the
+     * Search marker reused: neither counts. */
+    const char *returns[] = {"mainui-return.json",
+                             *favorite_folder(resume) ? "mainui-favourite-folder-return" : NULL};
+    for (int i = 0; ok && i < 2 && returns[i]; i++) {
+        int there = join(path, directory, returns[i]) ? absent(path) : -1;
+        if (there == 0) {
+            snprintf(error, 256, "A return from an earlier launch is waiting: %s.", returns[i]);
+        }
+        else if (there < 0) {
+            snprintf(error, 256, "Cannot check the launch files. Try again.");
+        }
+        ok = there > 0;
+    }
+    mainui_file_unlock(lock);
+    return ok;
 }
 
 bool mainui_launch_publish(const char *directory, const cJSON *record, const MainUIStack *state,

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static cJSON *record(const char *rom, int type)
 {
@@ -116,6 +117,39 @@ int mainui_suite_launch(void)
     long_folder[sizeof long_folder - 1] = long_rom[sizeof long_rom - 1] = 0;
     assert(mainui_launch_favorite_return(bytes, 5, long_folder, long_rom, "Game"));
     assert(strlen((char *)bytes + 12) == 255 && strlen((char *)bytes + 268) == 1023);
+    /* The check before a resume: it refuses what publishing surely would,
+     * changing nothing. The return file, and for a launch from a Favorites
+     * folder its companion, must be surely absent; a pending command too. */
+    char directory[] = "/tmp/mainui-launch-check-XXXXXX";
+    assert(mkdtemp(directory));
+    char path[256];
+    cJSON *game = record("/mnt/SDCARD/Roms/FC/Game.nes", 5);
+    cJSON *plain = cJSON_CreateObject(), *nested = cJSON_CreateObject();
+    assert(game && plain && nested && cJSON_AddStringToObject(nested, "favorite_path", "/Games"));
+    assert(mainui_launch_check(directory, game, plain, error));
+    assert(mainui_launch_check(directory, game, nested, error));
+    /* No snapshot (it could not be made): refused, as the launch would be. */
+    *error = '\0';
+    assert(!mainui_launch_check(directory, game, NULL, error) && *error);
+    const char *files[] = {"mainui-return.json", "mainui-favourite-folder-return", "cmd_to_run.sh"};
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof path, "%s/%s", directory, files[i]);
+        FILE *left = fopen(path, "w");
+        assert(left && fputs("left", left) >= 0 && !fclose(left));
+        /* The companion counts only for a Favorites folder's launch. */
+        assert(mainui_launch_check(directory, game, plain, error) == (i == 1));
+        assert(!mainui_launch_check(directory, game, nested, error) && *error);
+        assert(i == 2 ? strstr(error, "pending") : strstr(error, files[i]));
+        left = fopen(path, "r");
+        char text[8] = "";
+        assert(left && fgets(text, sizeof text, left) && !strcmp(text, "left") && !fclose(left));
+        assert(!remove(path));
+    }
+    assert(mainui_launch_check(directory, game, nested, error));
+    cJSON_Delete(nested);
+    cJSON_Delete(plain);
+    cJSON_Delete(game);
+    assert(!rmdir(directory));
     puts("Launch command and Favorite-return codec tests passed");
     return 0;
 }
