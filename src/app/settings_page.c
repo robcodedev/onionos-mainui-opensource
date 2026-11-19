@@ -425,7 +425,11 @@ int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *s
             if (ok) {
                 page->wifi = !page->wifi;
             }
-            page->message[0] = 0;
+            /* Not saved: the switch stays, and the page says so until the
+             * next button. */
+            snprintf(page->message, sizeof page->message, "%s",
+                     ok ? "" : "Could not save system.json.");
+            page->message_held = !ok;
             if (ok) {
                 page->network_count = 0;
                 page->selected = page->start = 0;
@@ -652,7 +656,8 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
     SDL_SetClipRect(screen, NULL);
     SDL_Rect message_clip = {20, 352, 600, 64};
     SDL_SetClipRect(screen, &message_clip);
-    if (page->kind != SET_WIFI || page->wifi) {
+    /* Wi-Fi off shows no status, but a switch that could not be saved. */
+    if (page->kind != SET_WIFI || page->wifi || page->message_held) {
         draw_status(screen, theme,
                     page->kind == SET_WIFI ? (!strcmp(page->message, "Scanning...")
                                                   ? mainui_translate(83, "Scanning...")

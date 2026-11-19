@@ -397,6 +397,20 @@ int main(int argc, char **argv)
     page.selected = 3;
     assert(mainui_settings_page_key(&page, SDLK_RETURN, NULL, NULL) == 3);
     mainui_remove_file(saved_file);
+    /* The switch: saved, it changes; not saved, it stays and the page says
+     * so until the next button. */
+    page = (MainUISettingsPage){.kind = SET_WIFI, .open = true, .managed_device = true, .wifi = 1};
+    char missing[4200];
+    snprintf(missing, sizeof missing, "%s/no-such-card", root);
+    assert(mainui_settings_page_key(&page, SDLK_RETURN, missing, NULL) >= 0);
+    assert(page.wifi == 1 && page.message_held &&
+           !strcmp(page.message, "Could not save system.json."));
+    put(root, "system.json", "{\"wifi\": 1}\n");
+    assert(mainui_settings_page_key(&page, SDLK_RETURN, root, NULL) >= 0);
+    assert(page.wifi == 0 && !page.message_held && !*page.message);
+    char system[4200];
+    snprintf(system, sizeof system, "%s/system.json", root);
+    mainui_remove_file(system);
     page = (MainUISettingsPage){0};
     put(root, "wifi-scan.txt",
         "bssid / frequency / signal level / flags / ssid\n"
