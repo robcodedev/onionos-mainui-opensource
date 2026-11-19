@@ -255,6 +255,12 @@ void mainui_pdf_launch(MainUIApp *ui, const char *path)
     }
     ui->screen = ui->display = NULL;
     mainui_audio_close();
+    /* Its ticks would go to the event queue that leaving video takes down,
+     * and keep coming while Green is open. The next wait starts it again. */
+    if (ui->timer) {
+        SDL_RemoveTimer(ui->timer);
+        ui->timer = NULL;
+    }
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 
     bool succeeded = run_green(green->exe, green->dir, green->libs, path);
