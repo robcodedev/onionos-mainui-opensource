@@ -50,7 +50,7 @@ typedef struct {
      * (50..100, 100), its tile and theme icon too, the neighbours' at
      * scale_unselected percent of that (60..100, 70) and their pictures at
      * opacity_unselected percent (0..100, 50), gap pixels apart (0..100, 40),
-     * sliding for duration_ms (80..500, 240) unless "animation": "none",
+     * sliding for duration_ms (80..500, 180) unless "animation": "none",
      * round the ends unless "wrap": false; the plain selection
      * selection_padding round its thumbnail (0..40, 12), and everything
      * offset_y lower (-60..60, 0). Names and counts are never scaled. */
