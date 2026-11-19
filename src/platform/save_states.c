@@ -251,8 +251,10 @@ bool mainui_saves_locate(MainUISaves *saves, const char *sd, const char *launch,
     if (!*core && (!system_core(sd, launch, core, path) || !core_present(sd, core, path))) {
         core[0] = 0;
     }
+    /* The launcher's own core too must be installed: without it the game
+     * cannot start, and a resume would change Auto for nothing. */
     if (!*core && (text = mainui_read_text(launch, 256 * 1024)) != NULL) {
-        if (!launcher_core(text, core)) {
+        if (!launcher_core(text, core) || !core_present(sd, core, path)) {
             core[0] = 0;
         }
         free(text);

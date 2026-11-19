@@ -32,6 +32,8 @@ HANDOFF = OUT / "handoff"
     ".retroarch/cores/test_libretro.so \"$1\"\n")
 (SD / "RetroArch/.retroarch/cores").mkdir(parents=True)
 (SD / "RetroArch/.retroarch/cores/test_libretro.info").write_text('corename = "Test Core"\n')
+CORE = SD / "RetroArch/.retroarch/cores/test_libretro.so"
+CORE.write_text("core")  # the launcher's core, installed
 ROMS = SD / "Roms/SFC"
 ROMS.mkdir(parents=True)
 LONG = "Gamma " + "with a title far too long for its row " * 3
@@ -312,16 +314,24 @@ states()
 CONFIG_DIR = SD / "Roms/SFC/.game_config"
 CONFIG_DIR.mkdir(exist_ok=True)
 (CONFIG_DIR / "Alpha.cfg").write_text('core = "test_libretro"\n')
-(SD / "RetroArch/.retroarch/cores/test_libretro.so").write_text("core")
 LAUNCHER = SD / "Emu/SFC/launch.sh"
 script = LAUNCHER.read_text()
 LAUNCHER.unlink()
 shot("LLLA")
 LAUNCHER.write_text(script)
 (CONFIG_DIR / "Alpha.cfg").unlink()
-(SD / "RetroArch/.retroarch/cores/test_libretro.so").unlink()
 assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "slot4"
 assert read("Alpha.state.auto.mainui-backup") is None
+assert not (HANDOFF / "force_auto_load_state").exists()
+# Nor without the launcher's core, its .info and the states still there:
+# the game cannot start, so its states are not offered: Left does nothing,
+# and A is the list's plain launch, with no state changed or to load.
+states()
+CORE.unlink()
+assert shot("L") == shot("")
+shot("LLLA", {"saved_games": {"resume_mode": "overwrite"}})
+CORE.write_text("core")
+assert read("Alpha.state.auto") == "auto" and read("Alpha.state4") == "slot4"
 assert not (HANDOFF / "force_auto_load_state").exists()
 # Nor without the game's file, moved while its console's cache still lists
 # it: in Overwrite mode Auto would otherwise be lost.

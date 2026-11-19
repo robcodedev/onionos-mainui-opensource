@@ -156,7 +156,8 @@ int main(void)
     snprintf(rom, sizeof rom, "%s/Roms/SFC/Game.sfc", root);
 
     /* The core: the launcher's .retroarch/cores/<core>.so, named by its
-     * .info's corename; nothing without either. */
+     * .info's corename; nothing without either, nor with the .so missing:
+     * the game could not start. */
     put("Roms/SFC/Game.sfc", "rom");
     assert(!mainui_saves_locate(saves, sd, launch, rom));
     put("Emu/SFC/launch.sh", "#!/bin/sh\ncd /mnt/SDCARD/RetroArch/\nHOME=/mnt/SDCARD/RetroArch/ "
@@ -165,6 +166,8 @@ int main(void)
     assert(!mainui_saves_locate(saves, sd, launch, rom));
     put("RetroArch/.retroarch/cores/test_libretro.info",
         "display_name = \"Test\"\ncorename = \"Test Core\"\n");
+    assert(!mainui_saves_locate(saves, sd, launch, rom));
+    put("RetroArch/.retroarch/cores/test_libretro.so", "core");
     assert(mainui_saves_locate(saves, sd, launch, rom) && !strcmp(saves->stem, "Game"));
     assert(strstr(saves->directory, "/Saves/CurrentProfile/states/Test Core"));
     /* A default_core= line, and the ROM's own core, chosen in Game List
@@ -172,7 +175,12 @@ int main(void)
     put("RetroArch/.retroarch/cores/other_libretro.info", "corename = \"Other Core\"\n");
     put("Emu/SFC/launch.sh", "default_core=other\n./retroarch -L .retroarch/cores/$default_core"
                              "_libretro.so \"$1\"\n");
+    assert(!mainui_saves_locate(saves, sd, launch, rom));
+    put("RetroArch/.retroarch/cores/other_libretro.so", "core");
     assert(mainui_saves_locate(saves, sd, launch, rom) && strstr(saves->directory, "Other Core"));
+    char test_core[4200];
+    snprintf(test_core, sizeof test_core, "%s/RetroArch/.retroarch/cores/test_libretro.so", root);
+    assert(!unlink(test_core));
     /* The ROM's own core counts only when its .so is there, as runtime.sh
      * launches it; so does RedOnion's for the whole system. */
     put("Roms/SFC/.game_config/Game.cfg", "core = \"test_libretro\"\n");
