@@ -11,7 +11,16 @@ static atomic_uint last_event; /* SDL_GetTicks() of the last one */
 
 bool mainui_menu_button_recent(unsigned window_ms)
 {
-    return atomic_load(&events) > 0 && SDL_GetTicks() - atomic_load(&last_event) < window_ms;
+    /* In this order: the count, then the time, then the clock. record()
+     * stores the time before it counts, so a counted event's time is read;
+     * an event recorded after the time was read, its time a little after
+     * the clock read, counts as recent rather than wrapping to long ago. */
+    if (atomic_load(&events) <= 0) {
+        return false;
+    }
+    Uint32 last = atomic_load(&last_event);
+    Sint32 since = (Sint32)(SDL_GetTicks() - last);
+    return since < 0 || (Uint32)since < window_ms;
 }
 
 void mainui_menu_button_record(int value)

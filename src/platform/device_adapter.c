@@ -599,12 +599,13 @@ MainUIDeviceStatus mainui_device_status(const MainUIDeviceAdapter *adapter)
     MainUIDeviceStatus status = {.battery = -1, .wifi = -1, .lid = -1, .sleeping = -1};
     /* Physical hardware cannot change models during this process. Simulator
      * fixtures intentionally can, and still read their runtime file. */
-    static int physical_model = -1;
-    int model = adapter->backend == DEVICE_ONION && physical_model >= 0
-                    ? physical_model
+    static atomic_int physical_model = -1; /* the UI thread's and the device job's */
+    int known = atomic_load(&physical_model);
+    int model = adapter->backend == DEVICE_ONION && known >= 0
+                    ? known
                     : runtime_number(adapter, "deviceModel");
     if (adapter->backend == DEVICE_ONION && model >= 0) {
-        physical_model = model;
+        atomic_store(&physical_model, model);
     }
     status.model = mainui_device(model);
     mainui_device_battery(adapter, &status);
