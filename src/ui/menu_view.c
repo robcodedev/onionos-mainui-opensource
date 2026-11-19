@@ -1184,7 +1184,9 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
         view->carousel_snap = false;
         view->slid_from = view->slid_to;
         view->slid_to = position->selected;
-        view->slide_start = now;
+        /* From when its consoles are ready: a slow first read of a game
+         * count, or a cover loaded here, must not use up the slide. */
+        view->slide_start = now + slot_elapsed;
         view->from_count = view->drawn_count;
         memcpy(view->from_index, view->drawn_index, sizeof view->from_index);
         memcpy(view->from_x, view->drawn_x, sizeof view->from_x);
@@ -1193,7 +1195,9 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
      * one before, then the new one from halfway. */
     int progress = 1000;
     if (view->sliding) {
-        Uint32 elapsed = pinned >= 0 ? (Uint32)pinned : now - view->slide_start;
+        /* The frame that starts a late slide draws it at its start. */
+        Sint32 since = pinned >= 0 ? pinned : (Sint32)(now - view->slide_start);
+        Uint32 elapsed = since > 0 ? (Uint32)since : 0;
         if (elapsed >= (Uint32)console->duration_ms) {
             view->sliding = false;
         }
