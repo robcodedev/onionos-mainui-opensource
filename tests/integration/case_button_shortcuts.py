@@ -90,6 +90,10 @@ for button in "XY":
     assert run("REED" + button)[1] is None and favorites() == ["G01"], button
     # Twice in one run: added and removed again.
     assert run("REED" + button * 2)[1] is None and favorites() == ["G01"], button
+    # Another button pressed while it is held (Down to G01 here) cancels it:
+    # its release acts on no game, and Down still moves.
+    assert run("REED+" + button + "D-" + button)[1] is None and favorites() == ["G01"], button
+    assert run("REED+" + button + "D-" + button)[0] == run("REEDD")[0], button
 # With a shortcut a button does only that: elsewhere nothing, not B or A.
 # Game Info takes the Favorite shortcut (below), and nothing else.
 for value in ("fav", "glo"):

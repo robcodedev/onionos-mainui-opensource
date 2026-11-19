@@ -2270,6 +2270,14 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
                   : key == SDLK_RCTRL ? &ui->select_armed
                   : key == SDLK_F2    ? &ui->start_armed
                                       : NULL;
+    /* Another button pressed while X or Y is held cancels its release: it
+     * would act on what that button moved to. The button itself still acts. */
+    if (event->type == SDL_KEYDOWN && key != SDLK_LSHIFT) {
+        ui->x_armed = false;
+    }
+    if (event->type == SDL_KEYDOWN && key != SDLK_LALT) {
+        ui->y_armed = false;
+    }
     /* Only if the game list or Game Info is still in front: a menu,
      * dialog, message or keyboard opened while X was held owns the keys. */
     if (event->type == SDL_KEYUP && key == SDLK_LSHIFT && ui->x_armed) {
