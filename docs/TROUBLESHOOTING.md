@@ -63,6 +63,16 @@ MainUI hands a game to Onion's runtime.sh as a command line with the launch scri
 Some characters cannot pass through that: double quotes, backticks, backslashes, colons and control characters in either path, and a `$` in a launch script's path. MainUI refuses those launches with this message rather than run a different path. FAT cannot store most of them in a file name anyway.
 A `$` in a ROM name works, as in `Super Game$ Collection (USA).zip`: runtime.sh escapes every `$` of a game's command before running it, so the name is used literally. It does that only when the ROM is under `Roms`, so a `$` in a ROM path outside `Roms` is refused too. Renaming the file or folder is the fix.
 
+## After a game, MainUI opens another console's list
+
+Known limit. On return from a game, MainUI finds the console it was in by its launch script. Stock Onion gives every console its own `Emu/<console>/launch.sh`, so this always finds the right one.
+Two consoles whose `config.json` point at the same script can be told apart only by their place in the grid. If the grid changes while the game runs (a console added or shown), MainUI can open the other console's list, and with the game not in it, keep the row number. Check the list before pressing A, or give each console its own script.
+
+## Saved Games shows nothing for a GBA game on a migrated card
+
+Known limit. Onion's GBA launcher starts with gpSP, but on its first launch of a game with an mGBA Auto Save and no gpSP one, it switches that game to mGBA and saves that choice for it.
+Until the game has been launched once that way, MainUI reads the launcher's first choice and looks for its states in gpSP's folder, so the game's mGBA states, which are untouched, are not offered. Launch the game once normally; afterwards Saved Games finds them.
+
 ## Resolving an interrupted ROM deletion
 
 Deleting a ROM first renames it to a staged name, `<rom>.mainui-delete.<16 hex digits>`, and records this in a journal next to the console's cache (`<cache>.delete.json`). If the deletion is interrupted, for example by a power cut, Open MainUI finishes or undoes it automatically the next time you enter that console.

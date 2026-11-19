@@ -180,6 +180,9 @@ cJSON *mainui_session_snapshot(MainUIMenuSection section, MainUICatalog *catalog
         if (ok && catalog->depth && catalog->pages[1].scan_visit) {
             ok = cJSON_AddBoolToObject(root, "scan_visit", true) != NULL;
         }
+        /* The console by its launch script: unique in stock Onion. Known
+         * limit: consoles sharing one script are told apart only by their
+         * grid row (TROUBLESHOOTING.md). */
         if (ok && catalog->depth) {
             int selected = catalog->pages[0].view.selected;
             char path[4096];

@@ -89,7 +89,10 @@ static bool core_name_ok(const char *core)
 }
 
 /* The launcher's core, as Game List Options reads it: a default_core= line
- * (its value plus _libretro), else the first .retroarch/cores/<core>.so. */
+ * (its value plus _libretro), else the first .retroarch/cores/<core>.so.
+ * Known limit: a launcher that picks the core itself at run time, as
+ * Onion's GBA one does on its first launch of a game it moves to mGBA, is
+ * read as written (TROUBLESHOOTING.md). */
 static bool launcher_core(const char *text, char core[256])
 {
     const char *line = strstr(text, "default_core=");
