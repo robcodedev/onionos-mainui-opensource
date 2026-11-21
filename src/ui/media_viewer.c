@@ -581,6 +581,7 @@ static bool open_media(MainUIMediaViewer *viewer, const char *rom_root, const ch
      * the highest slot, or Previous Session alone. */
     viewer->save_index = viewer->saves ? viewer->saves->count - 1 : 0;
     viewer->held_left = start == MAINUI_MEDIA_START_SAVES;
+    viewer->held_right = false;
     viewer->open = true;
     /* Opened by Right or Left, Left or Right at the far end leaves again;
      * opened from the menu, both ends stop. */
@@ -703,6 +704,13 @@ static void close_text(MainUIMediaViewer *viewer)
 void mainui_media_key(MainUIMediaViewer *viewer, SDLKey key, SDL_Surface *screen)
 {
     if (!viewer->open) {
+        return;
+    }
+    /* The held Right that opened the gallery from a list repeats on: its
+     * repeats do nothing, until another key or a new press. */
+    bool opening_right = viewer->held_right && key == SDLK_RIGHT && viewer->key_held;
+    viewer->held_right = opening_right;
+    if (opening_right) {
         return;
     }
     if (viewer->mode == MEDIA_MENU) {

@@ -171,6 +171,27 @@ assert disabled.tobytes() == info.tobytes()
 menu_screen, _ = shot("DRS")
 assert menu_screen.tobytes() != info.tobytes()
 game_menu.unlink()
+# direct_from_list: Right in the list opens the gallery, not Game Info; B, or
+# Left from the first item, goes back to the list; the held Right that opened
+# it moves nothing, a new press does; Select's Game Info shows Game Info, and
+# B from there the list. A game without a gallery opens Game Info.
+listed, _ = shot("D")
+no_gallery, _ = shot("DDR")
+game_menu.write_text(json.dumps({"gallery": {"direct_from_list": True}}))
+assert shot("DR")[0] == box
+assert shot("DR+R")[0] == box
+assert centre(shot("DR+RR")[0]) == COLOURS["box2dback"]
+assert shot("DRRL")[0] == box
+assert shot("DRB")[0] == listed and shot("DRL")[0] == listed and shot("DRRLL")[0] == listed
+assert shot("DRSB")[0] == box
+assert shot("DRSA")[0] == info and shot("DRSAB")[0] == listed
+assert shot("DDR")[0] == no_gallery and shot("DDRB")[0] == shot("DD")[0]
+# Off with Right's gallery turned off: Game Info, as then.
+game_menu.write_text(json.dumps({"gallery": {"direct_from_list": True, "right_shortcut": False}}))
+assert shot("DR")[0] == info
+game_menu.write_text(json.dumps({"gallery": {"direct_from_list": False}}))
+assert shot("DR")[0] == info
+game_menu.unlink()
 # Then the back cover, the 3D box and the screenshots, which fill the screen;
 # then the video, the last, where Right stays. Never the Imgs cover.
 order = ["box2dback", "box3d", "screenshot", "screenshot-1", "screenshot-2"]
@@ -281,6 +302,11 @@ for libraries in (None, "noscale"):
     label=GAME, rompath=f"/mnt/SDCARD/Roms/FC/{GAME}.nes", launch="/mnt/SDCARD/Emu/FC/launch.sh",
     type=5)) + "\n")
 assert centre(shot("ERR", system=None)[0]) == COLOURS["box2dfront"]
+# direct_from_list there too: Right opens the gallery, B goes back to Favorites.
+game_menu.write_text(json.dumps({"gallery": {"direct_from_list": True}}))
+assert centre(shot("ER", system=None)[0]) == COLOURS["box2dfront"]
+assert shot("ERB", system=None)[0] == shot("E", system=None)[0]
+game_menu.unlink()
 # X and Y with the Favorite shortcut do nothing in the gallery.
 (SD / ".tmp_update/config/keymap.json").write_text(json.dumps(dict(
     mainui_button_x="fav", mainui_button_y="fav")))

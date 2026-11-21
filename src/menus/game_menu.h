@@ -62,8 +62,10 @@ typedef struct {
     /* "gallery": {"right_shortcut": false} turns off Right's gallery in
      * Game Info, on unless false; the media menu still offers it.
      * "upscale_images": false keeps a smaller image at its own size,
-     * enlarged to the screen unless false; larger ones still shrink. */
-    bool gallery_right, gallery_upscale;
+     * enlarged to the screen unless false; larger ones still shrink.
+     * "direct_from_list": true opens the gallery with Right in a game list,
+     * not Game Info first, off unless true and only with right_shortcut. */
+    bool gallery_right, gallery_upscale, gallery_direct;
 } MainUIGameMenu;
 
 /* Nothing configured: every menu as built, the media menu in its default

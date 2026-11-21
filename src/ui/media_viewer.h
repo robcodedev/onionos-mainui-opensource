@@ -97,11 +97,13 @@ typedef struct {
     bool search_requested, search_found, search_pending, search_missing;
     /* The menu's rows in order (MAINUI_DETAILS_*), the game's save states
      * (read when media opens, NULL without any), the one shown, and A on it
-     * (resume_requested, for the application). from_list: opened by Left in a
-     * game list, so B there goes back to the list. key_held: the key given to
+     * (resume_requested, for the application). from_list: opened by Left, or
+     * Right with gallery.direct_from_list, in a game list, so B there goes
+     * back to the list. key_held: the key given to
      * mainui_media_key() is a held key's repeat. edge_exit: opened by Right or
      * Left, not from the media menu, so Left or Right at the far end leaves.
-     * held_left: the Left that opened Saved Games may still repeat.
+     * held_left: the Left that opened Saved Games may still repeat;
+     * held_right: the Right that opened the gallery from a list may.
      * save_upscale: a save's picture is enlarged to the screen, not only
      * fitted; save_auto: Auto Save is listed; save_aspect_width/height:
      * optional console display ratio for save previews only (zero retains PNG
@@ -110,7 +112,8 @@ typedef struct {
     int order_count, order[MAINUI_DETAILS_ROWS];
     MainUISaves *saves;
     int save_index;
-    bool resume_requested, from_list, edge_exit, key_held, held_left, save_upscale, save_auto;
+    bool resume_requested, from_list, edge_exit, key_held, held_left, held_right, save_upscale,
+        save_auto;
     int save_aspect_width, save_aspect_height;
     bool gallery_upscale;
     bool save_framed;

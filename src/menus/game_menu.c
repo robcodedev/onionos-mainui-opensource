@@ -106,6 +106,10 @@ static void parse_details(MainUIGameMenu *menu, const cJSON *root)
     if (cJSON_IsBool(enlarge)) {
         menu->gallery_upscale = cJSON_IsTrue(enlarge);
     }
+    const cJSON *direct = cJSON_GetObjectItemCaseSensitive(gallery, "direct_from_list");
+    if (cJSON_IsBool(direct)) {
+        menu->gallery_direct = cJSON_IsTrue(direct);
+    }
     const cJSON *saves = cJSON_GetObjectItemCaseSensitive(root, "saved_games");
     const cJSON *mode = cJSON_GetObjectItemCaseSensitive(saves, "resume_mode");
     if (cJSON_IsString(mode)) {

@@ -1481,6 +1481,22 @@ static bool saved_games_left(MainUIApp *ui, bool repeat)
     return true;
 }
 
+/* gallery.direct_from_list, with Right's gallery on: Game Info, just opened
+ * by Right in a game list, opens its gallery at once, so B or Left from the
+ * first item goes back to the list. A game without a gallery keeps Game Info. */
+static void gallery_from_list(MainUIApp *ui)
+{
+    if (!ui->game_menu.gallery_direct || !ui->game_menu.gallery_right) {
+        return;
+    }
+    MainUIMediaOptions options = media_options(ui);
+    if (mainui_details_media(&ui->details, ui->sd, ui->screen, MAINUI_MEDIA_START_GALLERY,
+                             &options)) {
+        ui->details.media.from_list = true;
+        ui->details.media.held_right = true;
+    }
+}
+
 static void prepare_launch(MainUIApp *ui)
 {
     ui->search.view = ui->view;
@@ -1667,8 +1683,10 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         ui->details.media.key_held = was_held;
         mainui_media_key(&ui->details.media, key, ui->screen);
         /* B, or Right leaving, back from Saved Games opened by Left in the
-         * list: the list. */
-        if (!ui->details.media.open && from_list && (key == SDLK_ESCAPE || key == SDLK_RIGHT)) {
+         * list, or B or Left leaving the gallery opened by Right there: the
+         * list. */
+        if (!ui->details.media.open && from_list &&
+            (key == SDLK_ESCAPE || key == SDLK_RIGHT || key == SDLK_LEFT)) {
             mainui_details_close(&ui->details);
             ui->cached_start = -1;
             ui->selected_at = SDL_GetTicks();
@@ -1751,6 +1769,7 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         mainui_details_open(&ui->details, ui->catalog, ui->library, ui->favorites,
                             ui->view.selected, &ui->preview, &ui->config)) {
         ui->letter_jump.active = false;
+        gallery_from_list(ui);
         return;
     }
     if (game_list && ui->catalog && key == SDLK_LEFT && saved_games_left(ui, was_held)) {

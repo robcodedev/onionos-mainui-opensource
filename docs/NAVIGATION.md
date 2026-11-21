@@ -207,7 +207,7 @@ A video closed this way does not play again until another game has been selected
   "recents": ["launch", "remove_recent", "clear_recents"],
   "search_results": ["launch", "favorite"],
   "details": ["game_info", "gallery", "saved_games", "maps", "walkthrough", "manual"],
-  "gallery": { "right_shortcut": true, "upscale_images": true },
+  "gallery": { "right_shortcut": true, "upscale_images": true, "direct_from_list": false },
   "saved_games": { "resume_mode": "backup", "left_shortcut": false, "show_auto": false, "upscale_preview": true, "correct_aspect_ratio": true, "layout": "framed", "disabled_rom_dirs": ["ARCADE"] }
 }
 ```
@@ -218,6 +218,7 @@ A menu shows the rows listed for its section, in that order, that the selection 
 A missing section keeps its default menu. Unknown and repeated IDs are skipped. A missing file gives the default menus, and so does a file that is not a JSON object, which the log notes once (`[menu] ... game-menu.json is not a JSON object`).
 `details` orders and hides the rows of Game Info's [media menu](#media-menu-maps-and-manuals) the same way. Game Info always stays in it, first unless the list places it, and leaving out `saved_games` turns [Saved Games](#saved-games) off, Left in game lists too.
 `gallery`'s `right_shortcut`, `false`, turns off Right's gallery in Game Info; Select still opens it from the media menu. Anything else keeps it on.
+`direct_from_list`, `true`, makes Right in a game list open the [gallery](#game-infos-media-gallery) at once, instead of Game Info; anything else keeps Game Info first. It needs `right_shortcut` on.
 `upscale_images`, `false`, shows an image smaller than the screen at its own size, centred; larger ones are still made to fit. Anything else enlarges them to the screen, keeping their shape. Videos, maps and Saved Games are not affected.
 `saved_games`'s `resume_mode` is `backup`, `overwrite` or `swap`; anything else is `backup`. Its `left_shortcut`, `true`, turns on Left's Saved Games in game lists, which are otherwise only in the media menu; `upscale_preview`, `false`, keeps a save's picture at its own size when it fits the screen, instead of enlarging it; `show_auto`, `true`, shows the game's Auto Save among them.
 A save's picture shows in its console's screen shape, enlarged or not, unless `correct_aspect_ratio` is `false`: 4:3 for FC, NES, FDS, SFC, SNES, MD, GEN, GENESIS, SMS, MS, PCE, PCECD, TG16, PS, PS1 and PSX, 10:9 for GB, GBC and GG, and 3:2 for GBA, by the name of the ROM folder in any case.
@@ -246,6 +247,7 @@ Only the description scrolls. Without the file Game Info is as before.
 
 Right in Game Info opens a fullscreen gallery of the game's media, when it has any, and only the gallery: without gallery items Right does nothing there, and Select opens the [media menu](#media-menu-maps-and-manuals) for its other media.
 With `right_shortcut` `false` under `gallery` in [`game-menu.json`](#game-list-context-menus), Right does nothing there, and the media menu still offers the gallery.
+With `direct_from_list` `true` there, Right in a game list, Favorites, Recents or Search results opens the gallery at once; a game without gallery items opens Game Info, as before. B, or Left on the first item, goes back to the list, and the held Right that opened it moves nothing until it is pressed again. Select's Game Info shows Game Info, and B there goes back to the list.
 In the gallery, Right shows the next item, and on the last one does nothing, and Left the previous one; Left on the first item goes back to Game Info, as B does from any item, when Right opened the gallery. Opened from the media menu, it stops at both ends, and B goes back.
 A video starts once it has been shown for 100 ms, so moving past it with Right or Left starts nothing. On a video, A pauses it (a pause sign shows at the bottom left) and plays it on, and L and R jump about 5 seconds back and forward; paused, it stays paused there.
 A jump lands on a keyframe, a picture the video can start from, and shows it at once: forward the first one at least 5 seconds on, back the last one at least 5 seconds back, so it can go further than 5 seconds; past the last one the video starts again.

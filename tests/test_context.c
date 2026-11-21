@@ -433,6 +433,14 @@ static void game_menus(void)
     assert(!menu.gallery_upscale && menu.gallery_right);
     assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"upscale_images\": 0}}"));
     assert(menu.gallery_upscale);
+    /* direct_from_list is off unless the JSON true. */
+    assert(!menu.gallery_direct);
+    assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"direct_from_list\": true}}"));
+    assert(menu.gallery_direct && menu.gallery_right);
+    assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"direct_from_list\": 1}}"));
+    assert(!menu.gallery_direct);
+    assert(mainui_game_menu_parse(&menu, "{\"gallery\": {\"direct_from_list\": \"true\"}}"));
+    assert(!menu.gallery_direct);
     assert(mainui_game_menu_parse(&menu, "{\"details\": []}") && !menu.details_count);
     assert(!mainui_game_menu_parse(&menu, "[]") && menu.details_count == MAINUI_DETAILS_ROWS);
 }
