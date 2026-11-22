@@ -1145,9 +1145,10 @@ bool mainui_device_settings_load(const MainUIDeviceAdapter *adapter, const char 
                                        "hibernate", "lumination", "hue",  "saturation",
                                        "contrast",  "audiofix"};
     bool ok = mainui_device_setting_sync(adapter, "volume_changed", 0);
+    int model = mainui_device_status(adapter).model.id;
     for (size_t i = 0; i < sizeof keys / sizeof *keys; ++i) {
         ok = mainui_device_setting_sync(adapter, keys[i],
-                                        mainui_system_monitor_value(settings, keys[i])) &&
+                                        mainui_system_monitor_value(settings, keys[i], model)) &&
              ok;
     }
     cJSON_Delete(settings);

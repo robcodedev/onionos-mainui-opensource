@@ -901,9 +901,9 @@ void mainui_setup_render(MainUIApp *ui)
     if (!ui->snapshot) {
         cJSON *system_config = mainui_system_read(ui->sd ? ui->sd : ".");
         /* Stock's 8 when the value is missing or not a number. */
-        int level = mainui_system_monitor_value(system_config, "bgmvol");
+        int level = mainui_system_monitor_value(system_config, "bgmvol", 0);
         if (ui->real_device && audiofix < 0) {
-            audiofix = mainui_system_monitor_value(system_config, "audiofix");
+            audiofix = mainui_system_monitor_value(system_config, "audiofix", 0);
         }
         int chunk = audiofix == 0 ? 4096 : 1024;
         /* mainui_audio_open() logs the specific reason. */

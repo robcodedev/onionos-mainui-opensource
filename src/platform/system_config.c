@@ -337,7 +337,12 @@ static MainUISettingsResult patch_unlocked(const char *sd, const cJSON *values)
     return result;
 }
 
-int mainui_system_monitor_value(const cJSON *settings, const char *key)
+int mainui_system_default_lumination(int model)
+{
+    return model == 354 || model == 285 ? 10 : 7;
+}
+
+int mainui_system_monitor_value(const cJSON *settings, const char *key, int model)
 {
     static const struct {
         const char *key;
@@ -352,13 +357,15 @@ int mainui_system_monitor_value(const cJSON *settings, const char *key)
         if (strcmp(key, stock[i].key)) {
             continue;
         }
+        int fallback =
+            strcmp(key, "lumination") ? stock[i].fallback : mainui_system_default_lumination(model);
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(settings, key);
         if (!cJSON_IsNumber(value) || value->valuedouble < INT_MIN ||
             value->valuedouble > INT_MAX) {
-            return stock[i].fallback;
+            return fallback;
         }
         int number = (int)value->valuedouble;
-        return stock[i].ranged && (number < 0 || number > 20) ? stock[i].fallback : number;
+        return stock[i].ranged && (number < 0 || number > 20) ? fallback : number;
     }
     return 0;
 }

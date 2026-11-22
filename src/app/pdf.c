@@ -268,10 +268,10 @@ void mainui_pdf_launch(MainUIApp *ui, const char *path)
     bool display = restore_display(ui);
     if (display && had_audio) {
         cJSON *system = mainui_system_read(ui->sd);
-        int volume = mainui_system_monitor_value(system, "bgmvol");
+        int volume = mainui_system_monitor_value(system, "bgmvol", 0);
         int audiofix = -1;
         if (!mainui_device_setting_value(&ui->device_adapter, "audiofix", &audiofix)) {
-            audiofix = mainui_system_monitor_value(system, "audiofix");
+            audiofix = mainui_system_monitor_value(system, "audiofix", 0);
         }
         mainui_audio_open(ui->theme.directory, ui->theme.fallback, volume,
                           audiofix == 0 ? 4096 : 1024);

@@ -156,7 +156,7 @@ void mainui_stock_settings_load(MainUIStockSettings *settings, const char *direc
     /* Stock's defaults for a missing value: 7, 8 and 0 (no sleep). */
     const int defaults[] = {7, 8, 0}, maximum[] = {10, 20, 30};
     for (int i = 0; i < 3; i++) {
-        int number = mainui_system_monitor_value(system, names[i]);
+        int number = mainui_system_monitor_value(system, names[i], 0);
         /* keymon's live value is the one in effect, also when a failed save
          * could not put it back; the file's is the fallback. */
         int live = 0;

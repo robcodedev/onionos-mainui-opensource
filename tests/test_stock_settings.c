@@ -10,10 +10,12 @@
 #endif
 #include "platform/files.h"
 #include <assert.h>
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -397,6 +399,32 @@ static int defaults(const char *config, const char *sd)
         mainui_stock_settings_load(&settings, config, sd, 0);
         assert(settings.values[SET_BRIGHTNESS] == 7 && settings.values[SET_SOUND] == 8 &&
                settings.values[SET_SLEEP] == 0);
+    }
+    /* Display's Colors without a usable lumination: 10 on the Mini+ (354)
+     * and Mini Flip (285), 7 on the Mini (283) and an unknown model; hue,
+     * saturation and contrast 10 on all. A saved lumination is kept. */
+    char runtime[4096], model_path[4200];
+    snprintf(runtime, sizeof runtime, "%s/runtime", sd);
+    assert(!mkdir(runtime, 0755) || errno == EEXIST);
+    snprintf(model_path, sizeof model_path, "%s/deviceModel", runtime);
+    const char *systems[] = {"{}\n", "{\"lumination\":21}\n", "{\"lumination\":7}\n"};
+
+    const struct {
+        const char *model;
+        int lumination[3];
+    } models[] = {{"283", {7, 7, 7}}, {"354", {10, 10, 7}}, {"285", {10, 10, 7}}, {"", {7, 7, 7}}};
+
+    for (size_t m = 0; m < sizeof models / sizeof *models; m++) {
+        FILE *file = fopen(model_path, "wb");
+        assert(file && fputs(models[m].model, file) >= 0 && fclose(file) == 0);
+        for (int i = 0; i < 3; i++) {
+            file = fopen(path, "wb");
+            assert(file && fputs(systems[i], file) >= 0 && fclose(file) == 0);
+            MainUISettingsPage page;
+            mainui_settings_page_open(&page, SET_DISPLAY, sd, runtime);
+            assert(page.values[0] == models[m].lumination[i] && page.values[1] == 10 &&
+                   page.values[2] == 10 && page.values[3] == 10);
+        }
     }
     puts("Missing Settings values show stock's defaults");
     return 0;

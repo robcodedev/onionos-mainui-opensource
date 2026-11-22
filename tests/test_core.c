@@ -309,14 +309,19 @@ int mainui_suite_core(void)
     CHECK(!strcmp(mainui_keymap_value(NULL), MAINUI_DEFAULT_KEYMAP));
     /* Stock's values for keymon's live copy: its defaults when a key is
      * missing or not a number, and lumination, hue, saturation and contrast
-     * only from 0 to 20; the other values unchecked. */
+     * only from 0 to 20; the other values unchecked. Lumination's default
+     * is 10 on the Mini+ (354) and Mini Flip (285), 7 on the Mini (283). */
     const char *names[] = {"vol",        "brightness", "mute",       "bgmvol",   "hibernate",
                            "lumination", "hue",        "saturation", "contrast", "audiofix"};
     const int defaults[] = {20, 7, 0, 8, 0, 7, 10, 10, 10, 1};
     cJSON *empty = cJSON_Parse("{\"vol\":\"5\",\"brightness\":true}");
-    for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
-        CHECK(mainui_system_monitor_value(empty, names[i]) == defaults[i]);
-        CHECK(mainui_system_monitor_value(NULL, names[i]) == defaults[i]);
+    const int models[] = {283, 354, 285, 0};
+    for (size_t m = 0; m < sizeof models / sizeof *models; ++m) {
+        for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
+            int fallback = i == 5 && (models[m] == 354 || models[m] == 285) ? 10 : defaults[i];
+            CHECK(mainui_system_monitor_value(empty, names[i], models[m]) == fallback);
+            CHECK(mainui_system_monitor_value(NULL, names[i], models[m]) == fallback);
+        }
     }
     cJSON_Delete(empty);
     cJSON *set = cJSON_Parse("{\"vol\":25,\"brightness\":3,\"mute\":1,\"bgmvol\":-2,"
@@ -324,10 +329,17 @@ int mainui_suite_core(void)
                              "\"contrast\":-1,\"audiofix\":0}");
     const int expected[] = {25, 3, 1, -2, 5, 7, 0, 20, 10, 0};
     for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
-        CHECK(mainui_system_monitor_value(set, names[i]) == expected[i]);
+        CHECK(mainui_system_monitor_value(set, names[i], 283) == expected[i]);
     }
-    CHECK(mainui_system_monitor_value(set, "keymap") == 0);
+    /* Lumination out of range on a Mini+ or Flip: 10; a saved 7 stays 7. */
+    CHECK(mainui_system_monitor_value(set, "lumination", 354) == 10);
+    CHECK(mainui_system_monitor_value(set, "lumination", 285) == 10);
+    CHECK(mainui_system_monitor_value(set, "keymap", 283) == 0);
     cJSON_Delete(set);
+    cJSON *saved = cJSON_Parse("{\"lumination\":7}");
+    CHECK(mainui_system_monitor_value(saved, "lumination", 354) == 7);
+    CHECK(mainui_system_monitor_value(saved, "lumination", 285) == 7);
+    cJSON_Delete(saved);
     puts("core tests passed (configuration, devices, viewport properties, marquee bounds, state "
          "codec, button mapping, live settings)");
     return 0;

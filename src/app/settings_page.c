@@ -29,6 +29,16 @@ static void read_line(char *out, size_t size, const char *directory, const char 
     free(text);
 }
 
+/* The model in Onion's runtime deviceModel, 0 when unknown. */
+static int runtime_model(const char *runtime)
+{
+    char model[24];
+    read_line(model, sizeof model, runtime, "deviceModel");
+    char *end = NULL;
+    long value = strtol(model, &end, 10);
+    return end && !*end && value >= 0 && value <= 1000 ? (int)value : 0;
+}
+
 static bool scan(MainUISettingsPage *page, const char *runtime)
 {
     char path[4096];
@@ -115,13 +125,15 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
     /* About needs neither: its worker thread leaves system.json and keymon's
      * memory to the UI thread. */
     cJSON *root = kind == SET_ABOUT ? NULL : mainui_system_read(sd);
+    int lumination =
+        kind == SET_DISPLAY ? mainui_system_default_lumination(runtime_model(runtime)) : 7;
     for (int i = 0; i < 4; i++) {
         const cJSON *value = cJSON_GetObjectItemCaseSensitive(root, display_keys[i]);
         page->values[i] = cJSON_IsNumber(value) && value->valuedouble == value->valueint &&
                                   value->valueint >= 0 && value->valueint <= 20
                               ? value->valueint
                           : i ? 10
-                              : 7;
+                              : lumination;
         /* keymon's live value is the one in effect; see stock settings. */
         int live = 0;
         if (kind == SET_DISPLAY && mainui_system_live_value(sd, display_keys[i], &live) &&
@@ -149,12 +161,7 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
         }
         snprintf(page->max_resolution, sizeof page->max_resolution, "Unknown");
         read_line(page->firmware, sizeof page->firmware, runtime, "firmware-version.txt");
-        char model[24];
-        read_line(model, sizeof model, runtime, "deviceModel");
-        char *end = NULL;
-        long value = strtol(model, &end, 10);
-        MainUIDevice device =
-            mainui_device(end && !*end && value >= 0 && value <= 1000 ? (int)value : 0);
+        MainUIDevice device = mainui_device(runtime_model(runtime));
         snprintf(page->device_name, sizeof page->device_name, "%s", device.name);
         if (device.id) {
             snprintf(page->model, sizeof page->model, "MY%d", device.id);

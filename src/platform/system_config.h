@@ -72,8 +72,13 @@ bool mainui_keymap_apply(const char *sd, const char *target);
  * (mainui_device_settings_load): the value it writes for `key` (vol,
  * brightness, mute, bgmvol, hibernate, lumination, hue, saturation,
  * contrast, audiofix). A number is taken as it is, except that lumination,
- * hue, saturation and contrast must be 0 to 20; otherwise stock's default. */
-int mainui_system_monitor_value(const cJSON *settings, const char *key);
+ * hue, saturation and contrast must be 0 to 20; otherwise stock's default,
+ * lumination's for `model` (mainui_system_default_lumination). */
+int mainui_system_monitor_value(const cJSON *settings, const char *key, int model);
+/* Lumination without a value in system.json, as Onion sets it: 10 on the
+ * Mini+ (354) and Mini Flip (285), 7 on the Mini (283) and any other model.
+ * Brightness 7 and hue, saturation and contrast 10 are the same on all. */
+int mainui_system_default_lumination(int model);
 /* system.json exists but its content cannot be used (not a JSON object, NUL
  * bytes, too large), as opposed to missing, blank or an I/O error. Nothing
  * resets or rewrites it: it holds settings other programs share. */
