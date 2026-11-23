@@ -32,5 +32,14 @@ bool mainui_launch_publish(const char *directory, const cJSON *record, const Mai
  * MainUI start resumes the given screen. Used to restart MainUI in place. */
 bool mainui_launch_publish_restart(const char *directory, const cJSON *resume, char error[256]);
 cJSON *mainui_launch_take_return(const char *directory);
+/* The screen MainUI was on when stopped by a signal (keymon's GameSwitcher,
+ * say), for its next start: an envelope as a launch's return, with record
+ * the selected row's (or {} without one), in <directory>/mainui-screen.json,
+ * written aside and renamed under the handoff lock. Not a launch's return: a
+ * start follows it only where it would open the screen last shown. */
+bool mainui_launch_publish_screen(const char *directory, const cJSON *record, const cJSON *resume);
+/* Takes it as mainui_launch_take_return() takes a return: not while a command
+ * is pending, removed once read, NULL without a complete one. */
+cJSON *mainui_launch_take_screen(const char *directory);
 void mainui_launch_clear_search(const char *directory);
 #endif

@@ -132,6 +132,7 @@ int mainui_setup_session(MainUIApp *ui, int argc, char **argv)
             return 2;
         }
         ui->device_enabled = true;
+        ui->signals = ui->real_device;
         if (!ui->handoff_dir) {
             ui->handoff_dir = ui->device_adapter.runtime;
         }
@@ -139,6 +140,15 @@ int mainui_setup_session(MainUIApp *ui, int argc, char **argv)
         if (!ui->battery_override) {
             ui->battery_percent = ui->device_status.battery;
         }
+    }
+    /* A host run with a handoff folder stops on SIGTERM as the device does,
+     * saving its screen (mainui_screen_save_stopped()); not a snapshot. */
+    if (!ui->real_device && ui->handoff_dir && !ui->snapshot) {
+        if (!mainui_device_signals_install()) {
+            fprintf(stderr, "Signal handlers unavailable\n");
+            return 2;
+        }
+        ui->signals = true;
     }
     if (ui->sd) {
         /* Patcher startup contract: restore hidden Recent data before readers,
@@ -522,6 +532,135 @@ static bool follow_search_setstate(MainUIApp *ui, const cJSON *record, int type,
     return true;
 }
 
+/* A screen restored from a return, mainui-return.json or mainui-screen.json,
+ * put in place, with the Search results it was on reopened. */
+static __attribute__((noinline)) void apply_restored(MainUIApp *ui, MainUISession *restored,
+                                                     const cJSON *returned)
+{
+    mainui_viewport_restore(&ui->home_view, ui->menu.count, 4, restored->home.selected,
+                            restored->home.start, restored->home.end);
+    if (restored->home_only) {
+        ui->home = true;
+    }
+    else if (restored->section == MAINUI_MENU_SETTINGS) {
+        mainui_stock_settings_load(&ui->settings, ui->config_dir, ui->sd,
+                                   ui->device_status.model.id);
+        ui->settings.selected = restored->view.selected;
+        if (ui->settings.selected < 0 || ui->settings.selected >= ui->settings.count) {
+            ui->settings.selected = 0;
+        }
+        ui->settings.start = restored->view.start;
+        if (ui->settings.start < 0 || ui->settings.selected < ui->settings.start ||
+            ui->settings.selected >= ui->settings.start + 6) {
+            ui->settings.start = ui->settings.selected >= 6 ? ui->settings.selected - 5 : 0;
+        }
+        ui->home = true;
+        ui->settings_open = true;
+    }
+    else if (restored->library) {
+        ui->library = restored->library;
+        restored->library = NULL;
+        ui->systems_view = ui->view;
+        ui->view = restored->view;
+        ui->home = false;
+    }
+    else if (restored->section == MAINUI_MENU_APPS) {
+        ui->apps = restored->catalog;
+        restored->catalog = NULL;
+        ui->apps_view = restored->view;
+        ui->home = true;
+    }
+    else {
+        if (restored->section == MAINUI_MENU_EXPERT) {
+            ui->expert = restored->catalog;
+            ui->expert_view = restored->view;
+            ui->console_position_pending[MAINUI_POSITION_EXPERT] = false;
+        }
+        else {
+            mainui_catalog_close(ui->games);
+            free(ui->games);
+            ui->games = restored->catalog;
+            ui->games_view = restored->view;
+            ui->console_position_pending[MAINUI_POSITION_GAMES] = false;
+        }
+        ui->catalog = restored->catalog;
+        restored->catalog = NULL;
+        ui->view = restored->view;
+        ui->home = false;
+    }
+    const cJSON *resume = cJSON_GetObjectItemCaseSensitive(returned, "resume");
+    const cJSON *query = cJSON_GetObjectItemCaseSensitive(resume, "search_query");
+    if (!ui->home && !ui->library && cJSON_IsString(query) &&
+        mainui_search_open(&ui->search, ui->catalog, &ui->view, query->valuestring,
+                           ui->config.rows)) {
+        if (mainui_search_restore_view(
+                &ui->search, cJSON_GetObjectItemCaseSensitive(resume, "search_view"),
+                cJSON_GetObjectItemCaseSensitive(returned, "record"), ui->config.rows)) {
+            ui->library = ui->search.results;
+            ui->view = ui->search.view;
+        }
+        else {
+            fprintf(stderr, "[return] the Search results could not be restored\n");
+            mainui_search_close(&ui->search);
+        }
+    }
+    else if (!ui->home && !ui->library && cJSON_IsString(query)) {
+        fprintf(stderr, "[return] the Search results could not be reopened\n");
+    }
+}
+
+/* A launch's return, restored and put in place: its section, or -1 when it
+ * could not be restored. Not inlined: its session is off the caller's stack. */
+static __attribute__((noinline)) int resume_return(MainUIApp *ui, const cJSON *returned)
+{
+    MainUISession restored = {0};
+    bool resumed =
+        mainui_session_restore(&restored, ui->sd, ui->config.case_sensitive, ui->config.rows,
+                               cJSON_GetObjectItemCaseSensitive(returned, "resume"),
+                               cJSON_GetObjectItemCaseSensitive(returned, "record"));
+    int section = resumed ? (int)restored.section : -1;
+    if (resumed) {
+        apply_restored(ui, &restored, returned);
+    }
+    else {
+        const cJSON *saved = cJSON_GetObjectItemCaseSensitive(
+            cJSON_GetObjectItemCaseSensitive(returned, "resume"), "section");
+        fprintf(stderr,
+                "[return] the saved screen (section %d) could not be restored; "
+                "starting on Home\n",
+                cJSON_IsNumber(saved) ? saved->valueint : -1);
+    }
+    mainui_session_close(&restored);
+    return section;
+}
+
+/* The screen saved by a stop (mainui_screen_save_stopped()), taken at every
+ * start, so never one from an earlier stop. Where the screen last shown
+ * would open (use), it opens instead, restored as a launch's return is.
+ * False without one, or when it cannot be restored. */
+static __attribute__((noinline)) bool restore_stopped(MainUIApp *ui, bool use)
+{
+    cJSON *stopped = mainui_launch_take_screen(ui->handoff_dir);
+    if (!stopped || !use) {
+        cJSON_Delete(stopped);
+        return false;
+    }
+    MainUISession restored = {0};
+    bool ok = mainui_session_restore(&restored, ui->sd, ui->config.case_sensitive, ui->config.rows,
+                                     cJSON_GetObjectItemCaseSensitive(stopped, "resume"),
+                                     cJSON_GetObjectItemCaseSensitive(stopped, "record"));
+    if (ok) {
+        fprintf(stderr, "[return] opening the screen MainUI was stopped on\n");
+        apply_restored(ui, &restored, stopped);
+    }
+    else {
+        fprintf(stderr, "[return] the screen MainUI was stopped on could not be restored\n");
+    }
+    mainui_session_close(&restored);
+    cJSON_Delete(stopped);
+    return ok;
+}
+
 /* Started again with neither a return of its own nor a state from Onion:
  * MainUI was stopped where it was, for the Game Switcher, say. The screen
  * last shown opens again: a section, or the remembered console's ROM list at
@@ -632,92 +771,7 @@ void mainui_restore_session(MainUIApp *ui)
         if (returned && !setstate) {
             stock_label[0] = 0;
         }
-        MainUISession restored = {0};
-        bool resumed =
-            returned &&
-            mainui_session_restore(&restored, ui->sd, ui->config.case_sensitive, ui->config.rows,
-                                   cJSON_GetObjectItemCaseSensitive(returned, "resume"),
-                                   cJSON_GetObjectItemCaseSensitive(returned, "record"));
-        if (returned && !resumed) {
-            const cJSON *section = cJSON_GetObjectItemCaseSensitive(
-                cJSON_GetObjectItemCaseSensitive(returned, "resume"), "section");
-            fprintf(stderr,
-                    "[return] the saved screen (section %d) could not be restored; "
-                    "starting on Home\n",
-                    cJSON_IsNumber(section) ? section->valueint : -1);
-        }
-        if (resumed) {
-            mainui_viewport_restore(&ui->home_view, ui->menu.count, 4, restored.home.selected,
-                                    restored.home.start, restored.home.end);
-            if (restored.home_only) {
-                ui->home = true;
-            }
-            else if (restored.section == MAINUI_MENU_SETTINGS) {
-                mainui_stock_settings_load(&ui->settings, ui->config_dir, ui->sd,
-                                           ui->device_status.model.id);
-                ui->settings.selected = restored.view.selected;
-                if (ui->settings.selected < 0 || ui->settings.selected >= ui->settings.count) {
-                    ui->settings.selected = 0;
-                }
-                ui->settings.start = restored.view.start;
-                if (ui->settings.start < 0 || ui->settings.selected < ui->settings.start ||
-                    ui->settings.selected >= ui->settings.start + 6) {
-                    ui->settings.start = ui->settings.selected >= 6 ? ui->settings.selected - 5 : 0;
-                }
-                ui->home = true;
-                ui->settings_open = true;
-            }
-            else if (restored.library) {
-                ui->library = restored.library;
-                restored.library = NULL;
-                ui->systems_view = ui->view;
-                ui->view = restored.view;
-                ui->home = false;
-            }
-            else if (restored.section == MAINUI_MENU_APPS) {
-                ui->apps = restored.catalog;
-                restored.catalog = NULL;
-                ui->apps_view = restored.view;
-                ui->home = true;
-            }
-            else {
-                if (restored.section == MAINUI_MENU_EXPERT) {
-                    ui->expert = restored.catalog;
-                    ui->expert_view = restored.view;
-                    ui->console_position_pending[MAINUI_POSITION_EXPERT] = false;
-                }
-                else {
-                    mainui_catalog_close(ui->games);
-                    free(ui->games);
-                    ui->games = restored.catalog;
-                    ui->games_view = restored.view;
-                    ui->console_position_pending[MAINUI_POSITION_GAMES] = false;
-                }
-                ui->catalog = restored.catalog;
-                restored.catalog = NULL;
-                ui->view = restored.view;
-                ui->home = false;
-            }
-        }
-        const cJSON *resume = cJSON_GetObjectItemCaseSensitive(returned, "resume");
-        const cJSON *query = cJSON_GetObjectItemCaseSensitive(resume, "search_query");
-        if (!ui->home && !ui->library && cJSON_IsString(query) &&
-            mainui_search_open(&ui->search, ui->catalog, &ui->view, query->valuestring,
-                               ui->config.rows)) {
-            if (mainui_search_restore_view(
-                    &ui->search, cJSON_GetObjectItemCaseSensitive(resume, "search_view"),
-                    cJSON_GetObjectItemCaseSensitive(returned, "record"), ui->config.rows)) {
-                ui->library = ui->search.results;
-                ui->view = ui->search.view;
-            }
-            else {
-                fprintf(stderr, "[return] the Search results could not be restored\n");
-                mainui_search_close(&ui->search);
-            }
-        }
-        else if (!ui->home && !ui->library && cJSON_IsString(query)) {
-            fprintf(stderr, "[return] the Search results could not be reopened\n");
-        }
+        int resumed_section = returned ? resume_return(ui, returned) : -1;
         /* A Missing caches action leaves the target console as the last
          * state.json frame. Do not treat it as an ordinary Search return. */
         if (setstate && idle && stock_type &&
@@ -785,7 +839,7 @@ void mainui_restore_session(MainUIApp *ui)
          * set in Tweaks, after keymon killed MainUI for a shortcut to Onion's
          * Expert app, or on return from that app started from Apps (MainUI's
          * own launch from Apps left Apps there). */
-        bool from_apps = resumed && restored.section == MAINUI_MENU_APPS;
+        bool from_apps = resumed_section == MAINUI_MENU_APPS;
         if (stock_tab >= 0 && (!returned || (from_apps && stock_tab != MAINUI_MENU_APPS)) &&
             !from_search && !stock_search && ui->home && !ui->settings_open) {
             fprintf(stderr, "[return] following the stock state.json to %s\n",
@@ -806,8 +860,9 @@ void mainui_restore_session(MainUIApp *ui)
         /* The screen last shown, after both: a launch's own return and any
          * state.json from Onion (a startup tab, Search, a shortcut), a tab
          * or not, win. It is removed only below. */
-        if (!returned && idle && !from_search && !stock_search && ui->home && !ui->settings_open &&
-            lstat(state_path, &pending) != 0) {
+        bool last_shown = !returned && idle && !from_search && !stock_search && ui->home &&
+                          !ui->settings_open && lstat(state_path, &pending) != 0;
+        if (!restore_stopped(ui, last_shown) && last_shown) {
             restore_screen(ui);
         }
         /* Read once, as stock unlinks it after restoring: a later start
@@ -816,7 +871,6 @@ void mainui_restore_session(MainUIApp *ui)
         if (idle) {
             mainui_remove_file(state_path);
         }
-        mainui_session_close(&restored);
         cJSON_Delete(returned);
     }
 #ifdef MAINUI_ONION
@@ -933,6 +987,10 @@ void mainui_setup_render(MainUIApp *ui)
 
 int mainui_teardown(MainUIApp *ui)
 {
+    /* First: keymon may SIGKILL a MainUI that is slow to go. */
+    if (ui->stopped) {
+        mainui_screen_save_stopped(ui);
+    }
     mainui_menu_button_close();
     /* A launch saved it already, for the same view: no input came since. */
     if (ui->catalog && !ui->library && !ui->home && !ui->snapshot && !ui->launch_pending &&
@@ -950,7 +1008,9 @@ int mainui_teardown(MainUIApp *ui)
     /* The loop has already submitted the launch blank. Stop every SDL caller before
      * releasing the device video/audio drivers, then skip unrelated memory
      * cleanup. Host and snapshot runs retain full cleanup for leak checking. */
-    if (ui->launch_pending && !ui->snapshot && ui->status == 0) {
+    /* Stopped by a signal, the same: its screen is saved, and keymon may be
+     * waiting to start the GameSwitcher. */
+    if ((ui->launch_pending || ui->stopped) && !ui->snapshot && ui->status == 0) {
         if (ui->preview.thread) {
             SDL_WaitThread(ui->preview.thread, NULL);
             ui->preview.thread = NULL;
@@ -959,6 +1019,8 @@ int mainui_teardown(MainUIApp *ui)
          * post SDL events: stopped first. */
         mainui_list_video_close(&ui->list_video);
         mainui_carousel_worker_close(&ui->menu_view.carousel_worker);
+        /* A gallery's video decoder too: a stop can come while one plays. */
+        mainui_details_close(&ui->details);
         mainui_audio_close();
         quit_sdl(ui);
         mainui_mark(MAINUI_MARK_EXIT);

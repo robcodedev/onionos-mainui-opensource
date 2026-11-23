@@ -49,4 +49,7 @@ bool mainui_session_launch_check(const char *directory, const MainUILaunchSource
                                  char error[256]);
 bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
                            const cJSON *record, char error[256]);
+/* The screen of source saved as a launch would save it, for MainUI's next
+ * start (mainui_launch_publish_screen()). Nothing else changes. */
+bool mainui_session_save_screen(const char *directory, const MainUILaunchSource *source);
 #endif

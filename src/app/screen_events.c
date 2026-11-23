@@ -1523,6 +1523,24 @@ static void prepare_launch(MainUIApp *ui)
         .home_only = ui->home && !ui->settings_open && !ui->apps};
 }
 
+void mainui_screen_save_stopped(MainUIApp *ui)
+{
+    if (!ui->handoff_dir || ui->snapshot || ui->launch_pending) {
+        return;
+    }
+    if (ui->catalog_job.thread || ui->restore_rom_list) {
+        fprintf(stderr, "[return] stopped while a screen was opening: none saved\n");
+        return;
+    }
+    prepare_launch(ui);
+    if (mainui_session_save_screen(ui->handoff_dir, &ui->launch_source)) {
+        fprintf(stderr, "[return] stopped: the screen is saved for the next start\n");
+    }
+    else {
+        fprintf(stderr, "[return] stopped: the screen could not be saved\n");
+    }
+}
+
 bool mainui_screen_enter_console(MainUIApp *ui)
 {
     if (ui->home || ui->library || !ui->catalog || ui->catalog->depth || ui->view.selected < 0 ||

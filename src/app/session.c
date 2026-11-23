@@ -507,18 +507,13 @@ bool mainui_session_launch_check(const char *directory, const MainUILaunchSource
     return ok;
 }
 
-bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
-                           const cJSON *record, char error[256])
+/* The screen a return opens: the snapshot, with Home only or the Search
+ * results it was on. Owned, or NULL. */
+static cJSON *return_resume(const MainUILaunchSource *source, MainUIStack *legacy)
 {
-    cJSON *owned = NULL;
-    if (!record) {
-        owned = selected_record(source);
-        record = owned;
-    }
-    MainUIStack legacy = {0};
     cJSON *resume = mainui_session_snapshot(source->section, source->catalog, source->library,
-                                            source->view, source->home, &legacy);
-    bool ok = record && resume;
+                                            source->view, source->home, legacy);
+    bool ok = resume != NULL;
     if (ok && source->home_only) {
         ok = cJSON_AddBoolToObject(resume, "home_only", true) != NULL;
     }
@@ -531,6 +526,35 @@ bool mainui_session_launch(const char *directory, const MainUILaunchSource *sour
             ok = attach(resume, "source_record", original) && ok;
         }
     }
+    if (!ok) {
+        cJSON_Delete(resume);
+        return NULL;
+    }
+    return resume;
+}
+
+bool mainui_session_save_screen(const char *directory, const MainUILaunchSource *source)
+{
+    MainUIStack legacy = {0};
+    cJSON *resume = return_resume(source, &legacy);
+    cJSON *record = resume ? selected_record(source) : NULL;
+    bool ok = resume && mainui_launch_publish_screen(directory, record, resume);
+    cJSON_Delete(record);
+    cJSON_Delete(resume);
+    return ok;
+}
+
+bool mainui_session_launch(const char *directory, const MainUILaunchSource *source,
+                           const cJSON *record, char error[256])
+{
+    cJSON *owned = NULL;
+    if (!record) {
+        owned = selected_record(source);
+        record = owned;
+    }
+    MainUIStack legacy = {0};
+    cJSON *resume = return_resume(source, &legacy);
+    bool ok = record && resume;
     if (ok && source->catalog && !source->library && !source->home_only) {
         /* Best effort, like Recent below: a full or read-only card must not
          * block the launch, whose handoff files live in /tmp. */

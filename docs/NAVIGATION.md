@@ -28,12 +28,16 @@ Started again with neither its own return nor a `state.json` from Onion, such as
 When that was a console's ROM list, or a folder or Search's results in it, the console's ROM list opens again at its first entry. A console that is gone leaves its section's console grid, and a section no longer on the main menu leaves the main menu.
 A launch's return and a startup tab or shortcut from Onion come first.
 
+Stopped by SIGTERM or SIGINT instead of keymon's SIGKILL, MainUI saves the screen it is on as a launch does, in its own `mainui-screen.json`, and its next start opens that screen exactly as a return from a game: the folder, the row, Favorites, Recents, Apps, Settings or the Search results.
+It is used only where the screen last shown would be, so a launch's return and a `state.json` from Onion (Search's results after X, say) still come first, and it is taken at every start, so it is never one from an earlier stop.
+Without it (keymon's SIGKILL, a stop while a list or section was still opening, or one it cannot restore) the screen last shown opens, as above. Onion's keymon would send SIGTERM and wait for MainUI to exit before its SIGKILL for the GameSwitcher and its shortcuts to keep the place too; MainUI saves its screen first and then exits as quickly as for a launch.
+
 On a launch, MainUI writes `state.json` with the main menu and the open tab only, which is what Onion's scripts read from it (Game List Options and Random Game take the tab). Stock writes every open screen, down to the ROM folder. MainUI comes back to that folder, with each parent folder's selection, from its own return file (`mainui-return.json`), written at the same moment.
 
 A game is launched with `LD_PRELOAD=/mnt/SDCARD/miyoo/app/../lib/libpadsp.so "<launch script>" "<ROM>"`, the command Onion's own launchers write too (GameSwitcher, Random Game, the start after boot and runtime.sh's own rewrite).
 Stock MainUI leaves the preload out for a console with `noaudiofix` (Onion's NDS has it) or with `audiofix` off in `system.json`, adds `PADSP_EN_FLIP=1` for an app with `autoflip`, and offers to create a swap file for a console with `useswap`.
 Onion's launchers do none of that and Onion turns swap on at every start, so MainUI launches as they do and the same game starts the same way from either.
-Neither file is written when keymon kills MainUI (for GameSwitcher, say), and stock's isn't either.
+Neither file is written when keymon kills MainUI (for GameSwitcher, say), and stock's isn't either; stopped by SIGTERM, MainUI saves its screen in `mainui-screen.json` (above).
 Onion's `reset_list.sh` (Game List Options' list reset, also run by the ScummVM and Ports importers) sets the last screen's position in `state.json` to the top: in stock that is the ROM list, which reopens at its first game.
 Here that screen is the tab, and the return file is followed instead, so the rebuilt list reopens on the game launched, or at the same row, kept within the list, when that game is gone.
 

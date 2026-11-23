@@ -36,7 +36,9 @@ int mainui_options_parse(MainUIOptions *options, int argc, char **argv)
                  "--systems starts at the console grid. --input UDLREBSXYTM1234 drives "
                  "deterministic "
                  "navigation (prefix - for keyup; Y, S and T are a press and a release, prefix "
-                 "+ presses them only) before a snapshot. --text NAME seeds the next "
+                 "+ presses them only) before a snapshot; with --handoff-dir and no "
+                 "snapshot, MainUI then says \"[input] done\" and waits, and SIGTERM stops "
+                 "it as keymon would, its screen saved. --text NAME seeds the next "
                  "name field. --battery 0..100 / 500 / -1 "
                  "sets simulated header "
                  "status; --charging adds the charging icon to that level. --device-dir DIR reads "
@@ -126,10 +128,10 @@ int mainui_options_parse(MainUIOptions *options, int argc, char **argv)
     }
     if ((!options->sd && !options->list_path) || (options->sd && options->list_path) ||
         (!options->sd && !options->dir) || (options->system_name && !options->sd) ||
-        (options->handoff_dir && !options->sd) || (options->input_script && !options->snapshot)) {
-        fprintf(
-            stderr,
-            "Choose --sd-root or --theme with --list; --input requires --snapshot; see --help\n");
+        (options->handoff_dir && !options->sd) ||
+        (options->input_script && !options->snapshot && !options->handoff_dir)) {
+        fprintf(stderr, "Choose --sd-root or --theme with --list; --input requires --snapshot "
+                        "or --handoff-dir; see --help\n");
         return 2;
     }
     return -1;

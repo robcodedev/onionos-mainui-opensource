@@ -218,6 +218,10 @@ typedef struct {
     int sound_section;
     bool running;
     bool launch_pending;
+    /* signals: SIGTERM, SIGINT and SIGCONT handled (on the device, and a host
+     * run with a handoff folder); stopped: SIGTERM or SIGINT ended the loop. */
+    bool signals, stopped;
+    bool script_done; /* --input without --snapshot: its end was told */
     MainUILetterJump letter_jump;
     bool held[SDLK_LAST];
     MainUIViewport settings_view;

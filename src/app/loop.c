@@ -115,15 +115,17 @@ bool mainui_poll_jobs(MainUIApp *ui)
         ui->next_wifi_scan = SDL_GetTicks();
     }
     ui->wifi_was_visible = wifi_visible;
+    bool resumed = false, quit = false;
+    if (ui->signals) {
+        mainui_device_signals_take(&resumed, &quit);
+    }
+    if (quit) {
+        ui->running = false;
+        ui->stopped = true;
+        return false;
+    }
     if (ui->device_enabled) {
-        bool resumed = false, quit = false, status_ready = false;
-        if (ui->real_device) {
-            mainui_device_signals_take(&resumed, &quit);
-        }
-        if (quit) {
-            ui->running = false;
-            return false;
-        }
+        bool status_ready = false;
         if (ui->device_job.thread) {
             int completed = mainui_device_job_take(&ui->device_job);
             int operation = ui->device_job.operation;
@@ -745,6 +747,12 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event)
     }
     else if (paced) {
         paced_wait(ui, event);
+    }
+    else if (ui->input_script && !ui->snapshot && !ui->script_done) {
+        /* Told once, so a test knows when to stop it (--handoff-dir). */
+        ui->script_done = true;
+        fprintf(stderr, "[input] done\n");
+        event->type = SDL_USEREVENT;
     }
     else if (!ui->timer) {
         deadline_wait(ui, event, interval);
