@@ -35,5 +35,7 @@ MainUISettingsResult mainui_stock_setting_adjust(MainUIStockSettings *settings, 
                                                  int delta);
 /* Borrow a translated label or immutable asset path; caller must not free it. */
 const char *mainui_stock_setting_label(MainUISettingKind kind);
+/* Sleep timer's icon-sleep-48.png is MainUI's own: a theme without it shows
+ * its About device icon there (mainui_theme_settings_artwork()). */
 const char *mainui_stock_setting_icon(MainUISettingKind kind);
 #endif

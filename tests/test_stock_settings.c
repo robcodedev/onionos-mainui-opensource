@@ -9,6 +9,8 @@
 #undef NDEBUG
 #endif
 #include "platform/files.h"
+#include "ui/theme.h"
+#include <SDL/SDL_ttf.h>
 #include <assert.h>
 #include <errno.h>
 #include <signal.h>
@@ -430,6 +432,84 @@ static int defaults(const char *config, const char *sd)
     return 0;
 }
 
+/* A one-colour 4x4 image at <directory>/skin/<name>. */
+static void icon(const char *directory, const char *name, Uint32 colour)
+{
+    char path[4200];
+    snprintf(path, sizeof path, "%s/skin", directory);
+    assert(!mkdir(directory, 0755) || errno == EEXIST);
+    assert(!mkdir(path, 0755) || errno == EEXIST);
+    snprintf(path, sizeof path, "%s/skin/%s", directory, name);
+    SDL_Surface *surface = SDL_CreateRGBSurface(SDL_SWSURFACE, 4, 4, 32, 0xff0000, 0xff00, 0xff, 0);
+    assert(surface && !SDL_FillRect(surface, NULL, colour) && !SDL_SaveBMP(surface, path));
+    SDL_FreeSurface(surface);
+}
+
+static Uint32 colour_of(SDL_Surface *surface)
+{
+    assert(surface);
+    SDL_Surface *copy = SDL_CreateRGBSurface(SDL_SWSURFACE, 1, 1, 32, 0xff0000, 0xff00, 0xff, 0);
+    SDL_Rect one = {1, 1, 1, 1};
+    assert(copy && !SDL_BlitSurface(surface, &one, copy, NULL));
+    Uint32 pixel = *(Uint32 *)copy->pixels & 0xffffff;
+    SDL_FreeSurface(copy);
+    return pixel;
+}
+
+/* Sleep timer's icon: the active theme's icon-sleep-48.png, else its About
+ * device icon, so a theme keeps one look; only then the built-in theme's,
+ * the same way. About device keeps its own. In work, base-0 to base-3 are
+ * the built-in theme's files without its skin folder (the case's). */
+static int icons(const char *work)
+{
+    assert(SDL_Init(0) == 0 && TTF_Init() == 0);
+
+    enum {
+        SLEEP = 0xff0000,
+        INFO = 0x00ff00,
+        BASE_SLEEP = 0x0000ff,
+        BASE_INFO = 0xffff00
+    };
+
+    static const struct {
+        bool sleep, info, base_sleep;
+        Uint32 expected;
+    } cases[] = {{true, true, true, SLEEP},
+                 {false, true, true, INFO},
+                 {false, false, true, BASE_SLEEP},
+                 {false, false, false, BASE_INFO}};
+
+    MainUIConfig config;
+    mainui_config_parse(&config, NULL, NULL, NULL, NULL);
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char active[4096], base[4096];
+        snprintf(active, sizeof active, "%s/active-%zu", work, i);
+        snprintf(base, sizeof base, "%s/base-%zu", work, i);
+        icon(base, "icon-device-info-48.png", BASE_INFO);
+        if (cases[i].base_sleep) {
+            icon(base, "icon-sleep-48.png", BASE_SLEEP);
+        }
+        assert(!mkdir(active, 0755) || errno == EEXIST);
+        if (cases[i].sleep) {
+            icon(active, "icon-sleep-48.png", SLEEP);
+        }
+        if (cases[i].info) {
+            icon(active, "icon-device-info-48.png", INFO);
+        }
+        static MainUITheme theme;
+        assert(mainui_theme_open(&theme, active, base, &config));
+        const MainUISettingsArtwork *art = mainui_theme_settings_artwork(&theme);
+        assert(colour_of(art->icons[SET_SLEEP]) == cases[i].expected);
+        assert(colour_of(art->icons[SET_ABOUT]) == (cases[i].info ? INFO : BASE_INFO));
+        assert(art->icons[SET_SLEEP] != art->icons[SET_ABOUT]);
+        mainui_theme_close(&theme);
+    }
+    TTF_Quit();
+    SDL_Quit();
+    puts("Sleep timer's own icon, else its theme's About device icon");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 3 || argc == 4);
@@ -441,6 +521,9 @@ int main(int argc, char **argv)
     }
     if (argc == 4 && !strcmp(argv[3], "damaged")) {
         return damaged(argv[2]);
+    }
+    if (argc == 4 && !strcmp(argv[3], "icons")) {
+        return icons(argv[2]);
     }
     if (argc == 4 && !strcmp(argv[3], "defaults")) {
         return defaults(argv[1], argv[2]);

@@ -82,6 +82,15 @@ MONITOR = OUT/'monitor-sd'
 shutil.rmtree(OUT/'monitor-sd.away', ignore_errors=True)  # left by an interrupted run
 MONITOR.mkdir(exist_ok=True)
 subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(MONITOR),'monitor'],cwd=ROOT,check=True,timeout=20)
+ICONS = OUT/'icons'
+shutil.rmtree(ICONS, ignore_errors=True)
+ICONS.mkdir()
+for i in range(4):  # the built-in theme, but for its skin folder
+    (ICONS/f'base-{i}').mkdir()
+    for entry in Path(ONION_THEME).iterdir():
+        if entry.name != 'skin':
+            (ICONS/f'base-{i}'/entry.name).symlink_to(entry)
+subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(ICONS),'icons'],cwd=ROOT,check=True,timeout=20)
 assert settings != capture('settings-whitelist','RRE')
 print('Desktop checks passed: mapped buttons, Apps list, stock Settings navigation/whitelist, no invented settings writes')
 

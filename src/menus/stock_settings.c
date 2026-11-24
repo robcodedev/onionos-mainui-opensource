@@ -23,11 +23,11 @@ const char *mainui_stock_setting_label(MainUISettingKind kind)
 
 const char *mainui_stock_setting_icon(MainUISettingKind kind)
 {
-    static const char *icons[] = {"skin/icon-Shutdown.png",       "skin/icon-brightness-48.png",
-                                  "skin/icon-setting-wifi.png",   "skin/color.png",
-                                  "skin/icon-theme.png",          "skin/fixit.png",
-                                  "skin/icon-language-48.png",    "skin/sound-icon.png",
-                                  "skin/icon-device-info-48.png", "skin/icon-device-info-48.png"};
+    static const char *icons[] = {"skin/icon-Shutdown.png",     "skin/icon-brightness-48.png",
+                                  "skin/icon-setting-wifi.png", "skin/color.png",
+                                  "skin/icon-theme.png",        "skin/fixit.png",
+                                  "skin/icon-language-48.png",  "skin/sound-icon.png",
+                                  "skin/icon-sleep-48.png",     "skin/icon-device-info-48.png"};
     return kind >= 0 && kind < SET_COUNT ? icons[kind] : "";
 }
 

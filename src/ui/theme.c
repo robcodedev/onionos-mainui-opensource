@@ -257,6 +257,23 @@ SDL_Surface *mainui_theme_image(const MainUITheme *theme, const char *name)
     return asset(theme, theme->directory, theme->fallback, name);
 }
 
+/* Sleep timer's icon: the active theme's sleep icon, else its About device
+ * icon, so a theme keeps one look, and only then the built-in theme's. */
+static SDL_Surface *sleep_icon(const MainUITheme *theme)
+{
+    const char *names[] = {mainui_stock_setting_icon(SET_SLEEP),
+                           mainui_stock_setting_icon(SET_ABOUT)};
+    SDL_Surface *surface = NULL;
+    for (int i = 0; i < 2 && !surface; i++) {
+        surface = active_asset(theme, names[i]);
+    }
+    char path[4096];
+    for (int i = 0; i < 2 && !surface && strcmp(theme->directory, theme->fallback); i++) {
+        surface = join(path, theme->fallback, names[i]) ? load_image(theme, path) : NULL;
+    }
+    return surface;
+}
+
 const MainUISettingsArtwork *mainui_theme_settings_artwork(MainUITheme *theme)
 {
     MainUISettingsArtwork *art = &theme->settings_artwork;
@@ -266,7 +283,9 @@ const MainUISettingsArtwork *mainui_theme_settings_artwork(MainUITheme *theme)
         art->left = mainui_theme_image(theme, "skin/icon-left-arrow-24.png");
         art->right = mainui_theme_image(theme, "skin/icon-right-arrow-24.png");
         for (int i = 0; i < SET_COUNT; i++) {
-            art->icons[i] = mainui_theme_image(theme, mainui_stock_setting_icon(i));
+            art->icons[i] = i == SET_SLEEP
+                                ? sleep_icon(theme)
+                                : mainui_theme_image(theme, mainui_stock_setting_icon(i));
         }
     }
     return art;
