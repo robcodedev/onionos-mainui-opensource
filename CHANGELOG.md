@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.1.1 - 2026-11-24
+
+### Games and menus
+
+* After GameSwitcher, MainUI opens the screen you were on: the main menu, a section, or a console's ROM list at its top.
+* In Apps, titles sit a little higher above their descriptions, and text runs closer to the right edge on rows that aren't Favorites.
+* A theme can have its own console pictures for the console carousel and list, in a `consoles` folder; any it leaves out come from the `thumbs` folder as before. Thanks to zazzagone for the idea.
+* `carousel.scale` in `console-view.json` makes the carousel's selected picture smaller, from 0.5 to 1 of its usual size, with its neighbours smaller in proportion. Thanks to zazzagone for the idea.
+* `direct_from_list` under `gallery` in `game-menu.json` makes Right in a game list open the game's gallery at once, without Game Info first; B goes back to the list ([#349](https://github.com/Amiga500/Onion/issues/349)). Thanks to [@ridway7](https://github.com/ridway7) for the idea.
+* Stopped by SIGTERM, MainUI opens again on the exact screen and row it was on, as after a game, ready for keymon to stop it so for the GameSwitcher and its shortcuts.
+* Themes can give Sleep timer its own Settings icon, `skin/icon-sleep-48.png`; without it, About device's icon is shown, as before.
+
+### Fixes
+
+* A console's number of games no longer counts Onion's `~` entries, such as `~Filter` and `~Refresh roms`. Thanks to IAmTheDewd for the bug report.
+* The Display page (Luminance, Hue, Saturation, Contrast) shows only B's hint: each change there applies at once, so A has nothing more to do.
+* When the Display page can't apply a color change, MainUI offers to refresh the display and comes back to the page.
+* Changing the Display page quickly no longer sometimes ends in "Could not save system.json": a save waits briefly while keymon reads the file.
+* The Wi-Fi page says "Connecting..." while it joins a network, then "Connected" or why it couldn't, and choosing the network again meanwhile asks for its password.
+* A button pressed together with Menu, a keymon shortcut such as Menu with B for the blue light filter, no longer also acts in MainUI, and letting go of Menu then opens no context menu.
+* A Delete that was refused, such as for a game already gone from the card, no longer leaves A doing nothing on the list's other games.
+* Turning Wi-Fi on or off says so when the setting could not be saved, instead of seeming to do nothing.
+* Saved Games no longer resumes an empty save state, offers states of a game whose emulator core is not installed, or changes the saves when the launch would be refused anyway.
+* The console carousel's slide no longer seems skipped on the first Right after boot, when the next console's game count is slow to read.
+* Joining a new Wi-Fi network no longer can leave the other saved networks disabled in Wi-Fi's saved settings.
+* Returning from Search when Games -> Search is gone or can't open no longer shows Games in the wrong place.
+* A console whose ROM cache lists a folder outside its ROM folder has its cache rebuilt instead of not opening.
+* Pressing another button while holding X or Y cancels their shortcut, so it no longer acts on the game moved to.
+* The console list's and the carousel's game counts are read again after Refresh roms or Refresh all roms.
+* A few rare timing problems around PDF manuals, the About page and the Menu button are fixed.
+* Without a saved Luminance, the Mini+ and Mini Flip use 10, as RedOnion does; the Mini keeps 7.
+
+### Speed
+
+* The first Game Info in a console with a large `gamelist.xml` opens faster.
+* MainUI starts faster when it comes back from a game.
+* Scrolling a long ROM list reads its cache less, Back no longer rewrites an unchanged list position, and a game without a video no longer delays the next button press.
+
 ## 1.1.0 - 2026-11-06
 
 ### Game Info

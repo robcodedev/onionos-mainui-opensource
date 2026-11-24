@@ -6,7 +6,7 @@ Written in C11 against SDL 1.2, the same libraries Onion already ships.
 
 Based on functionality from the [patched MainUI project](https://github.com/robcodedev/onionos-mainui-patcher).
 
-**Version 1.1.0.** Keep a copy of your original SD card.
+**Version 1.1.1.** Keep a copy of your original SD card.
 
 ## Why
 
