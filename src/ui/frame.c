@@ -5,7 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
-/* open NULL: B's hint alone, where A's would start, or ending at x 620. */
+/* open or back NULL: that hint is left out, and the other takes its place,
+ * starting at x 20 or ending at x 620. */
 static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total, const char *open,
                    const char *back)
 {
@@ -16,13 +17,18 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
         SDL_BlitSurface(theme->background, &clip, screen, &destination);
     }
     mainui_blit(screen, theme->footer, 0, 420);
+    /* Which hints there are is decided before hidden hints become blank. */
+    const bool present[] = {open != NULL, back != NULL};
     const char *hints[] = {theme->hide_hints ? " " : open, theme->hide_hints ? " " : back};
     /* Each hint is its button, 5 px, then its text; hints are 30 px apart.
      * Stock's layout starts A's at x 20. The alternative ends B's then A's
      * at x 620, so each button keeps its own action. */
     SDL_Surface *label[2] = {NULL, NULL};
     int width[2] = {0, 0};
-    for (int i = open ? 0 : 1; i < 2; i++) {
+    for (int i = 0; i < 2; i++) {
+        if (!present[i]) {
+            continue;
+        }
         if (theme->buttons[i]) {
             width[i] = theme->buttons[i]->w + 5;
         }
@@ -31,10 +37,14 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
             width[i] += label[i] ? label[i]->w : 0;
         }
     }
-    int x = theme->footer_alt ? 620 - width[1] - (open ? 30 + width[0] : 0) : 20;
+    int x = 20;
+    if (theme->footer_alt) {
+        x = 620 - (present[0] ? width[0] : 0) - (present[1] ? width[1] : 0) -
+            (present[0] && present[1] ? 30 : 0);
+    }
     for (int n = 0; n < 2; n++) {
         int i = theme->footer_alt ? 1 - n : n;
-        if (!open && i == 0) {
+        if (!present[i]) {
             continue;
         }
         SDL_Surface *button = theme->buttons[i];
@@ -278,6 +288,11 @@ void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int coun
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme)
 {
     footer(screen, theme, 0, -1, mainui_translate(46, "OK"), mainui_translate(45, "CANCEL"));
+}
+
+void mainui_draw_home_footer(SDL_Surface *screen, MainUITheme *theme)
+{
+    footer(screen, theme, 0, -1, mainui_translate(88, "SELECT"), NULL);
 }
 
 void mainui_draw_back_footer(SDL_Surface *screen, MainUITheme *theme)

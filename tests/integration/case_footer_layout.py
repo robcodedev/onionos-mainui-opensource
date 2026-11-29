@@ -46,3 +46,38 @@ for actions in ("EED", "EES"):
     assert alt_footer != footer, actions + ": the marker did not change the footer"
     assert alt_screen == screen, actions + ": the marker changed more than the footer"
 print("The marker selects the alternative footer and changes nothing else")
+
+# Home has only A's hint: B does nothing there. A ROM list keeps both.
+A_COLOR, B_COLOR = (18, 220, 40), (230, 20, 210)
+button_theme = OUT / "button-theme"
+(button_theme / "skin").mkdir(parents=True)
+(button_theme / "config.json").write_bytes((ONION_THEME / "config.json").read_bytes())
+Image.new("RGB", (30, 30), A_COLOR).save(button_theme / "skin/icon-A-54.png")
+Image.new("RGB", (30, 30), B_COLOR).save(button_theme / "skin/icon-B-54.png")
+
+
+def footer_colors(actions):
+    target = OUT / "buttons.bmp"
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(button_theme),
+                    "--fallback", str(ONION_THEME), "--input", actions, "--snapshot",
+                    str(target)], cwd=ROOT, check=True, timeout=30, capture_output=True)
+    with Image.open(target) as image:
+        footer = image.convert("RGB").crop((0, 420, 640, 480))
+        xs = {color: [x for x in range(640) if footer.getpixel((x, 30)) == color]
+              for color in (A_COLOR, B_COLOR)}
+    return xs[A_COLOR], xs[B_COLOR]
+
+
+for alternative in (False, True):
+    if alternative:
+        (CONFIG / ".mainuiFooterAltLayout").write_bytes(b"")
+    home_a, home_b = footer_colors("")
+    list_a, list_b = footer_colors("EE")
+    assert home_a and not home_b, f"Home footer (alternative {alternative}): {home_a} {home_b}"
+    assert list_a and list_b, f"ROM list footer (alternative {alternative})"
+    # The standard layout starts A's hint at x 20 on both screens.
+    if not alternative:
+        assert home_a[0] == list_a[0] == 20, (home_a[0], list_a[0])
+if (CONFIG / ".mainuiFooterAltLayout").exists():
+    (CONFIG / ".mainuiFooterAltLayout").unlink()
+print("Home shows A's hint alone, in both footer layouts")

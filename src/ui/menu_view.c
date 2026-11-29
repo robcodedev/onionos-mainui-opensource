@@ -380,7 +380,10 @@ void mainui_menu_draw_home(MainUIMenuView *view, SDL_Surface *screen, const Main
                            const MainUIViewport *position)
 {
     MainUITheme *theme = view->theme;
-    frame(theme, screen, "MIYOO", 0, -1);
+    SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
+    blit(screen, theme->background, 0, 0);
+    mainui_draw_header(screen, theme, "MIYOO");
+    mainui_draw_home_footer(screen, theme);
     int columns = menu->count < 4 ? menu->count : 4;
     if (!columns) {
         return;

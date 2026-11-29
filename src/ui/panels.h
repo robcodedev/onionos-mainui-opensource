@@ -46,4 +46,6 @@ void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme);
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal);
 /* B's BACK hint alone, for a screen where A does nothing more. */
 void mainui_draw_back_footer(SDL_Surface *screen, MainUITheme *theme);
+/* A's SELECT hint alone, for Home, where B does nothing. */
+void mainui_draw_home_footer(SDL_Surface *screen, MainUITheme *theme);
 #endif
