@@ -45,6 +45,24 @@ A theme can set both game-list options in its top-level `config.json`:
 All list rows, including the selected one, use `list.color`. `list.selectedcolor` has no effect on list rows in stock MainUI, with one exception: stock draws the first row of its Wi-Fi screen (the on/off toggle) in that colour.
 Open MainUI does not read `list.selectedcolor` at all, so its Wi-Fi toggle row uses `list.color` like every other row. This differs from stock on purpose: themes set `list.selectedcolor` without that one row in mind, and it can clash with the rest of the list. Make sure `list.color` is readable on the selection background.
 
+## Settings values and arrows
+
+Two optional `list` keys change how Settings shows its values: Brightness, Menu sound, Sleep timer and Wi-Fi in Settings, the four Display controls, the Wi-Fi switch and About device's details.
+
+```json
+{
+  "list": {
+    "valuecolor": "#A3A3A8",
+    "arrows": "selected"
+  }
+}
+```
+
+- `list.valuecolor` (`#RRGGBB`) colors the values on unselected rows; the selected row's value and every label stay in `list.color`. Missing or invalid, values use `list.color`, as before. MainUI never picks a muted color itself, so choose one readable on the theme's background.
+- `list.arrows` set to `"selected"` shows the left and right arrows only on the selected row. `"all"`, or a missing or other value, shows them on every adjustable row, as before. Values stay in place either way.
+
+Tweaks' overrides in the profile (`Saves/CurrentProfile/theme/config.json`) can set both, as any other field.
+
 ## Background orientation
 
 `skin/background.png` is stored upside down, as for stock MainUI and Onion's own apps: it is rotated 180 degrees when loaded. Check the result on the device or in a screenshot, not in an image viewer. The other images are used as stored.

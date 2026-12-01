@@ -105,6 +105,10 @@ typedef struct {
      * the list's consoles, or "" when it has none. */
     char consoles[4096];
     SDL_Color color;
+    /* list.valuecolor: Settings values on unselected rows, else `color`. */
+    SDL_Color value_color;
+    /* list.arrows "selected": a value's arrows only on the selected row. */
+    bool arrows_selected;
     int icon_margin;
     /* A non-English language is saved: prefer wqy-microhei.ttc as fallback font.
      * Read when the theme is opened; a language change that needs another

@@ -566,7 +566,9 @@ static void draw_about(const MainUISettingsPage *page, SDL_Surface *screen, Main
             clip.x = (Sint16)left;
             clip.w = (Uint16)(620 - left);
             SDL_SetClipRect(screen, &clip);
-            mainui_label(screen, theme->menu_font, theme->color, value, 620 - value_width, text_y);
+            mainui_label(screen, theme->menu_font,
+                         i == page->selected ? theme->color : theme->value_color, value,
+                         620 - value_width, text_y);
         }
     }
     SDL_SetClipRect(screen, NULL);
@@ -655,19 +657,7 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
             mainui_label(screen, theme->menu_font, theme->color, label, 20, text_y);
         }
         if (page->kind == SET_DISPLAY || (page->kind == SET_WIFI && i == 0)) {
-            int right_width = art->right ? art->right->w : 24;
-            if (art->left) {
-                mainui_blit(screen, art->left, 640 - right_width - art->left->w - 240,
-                            y + (60 - art->left->h) / 2);
-            }
-            if (art->right) {
-                mainui_blit(screen, art->right, 640 - right_width - 40,
-                            y + (60 - art->right->h) / 2);
-            }
-            int width = 0;
-            TTF_SizeUTF8(theme->menu_font, value, &width, NULL);
-            mainui_label(screen, theme->menu_font, theme->color, value,
-                         640 - right_width - 240 + (200 - width) / 2, text_y);
+            mainui_draw_setting_value(screen, theme, value, y, text_y, i == page->selected);
         }
         else {
             mainui_label(screen, theme->menu_font, theme->color, value, 320, text_y);

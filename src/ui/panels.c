@@ -17,6 +17,35 @@ static void list_frame(SDL_Surface *screen, MainUITheme *theme, const char *titl
     mainui_draw_footer(screen, theme, current, total);
 }
 
+void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const char *value, int y,
+                               int text_y, bool selected)
+{
+    const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
+    SDL_Surface *left = art->left, *right = art->right;
+    int right_width = right ? right->w : 24;
+    int lane = 640 - right_width - 240;
+    if (selected || !theme->arrows_selected) {
+        if (left) {
+            mainui_blit(screen, left, lane - left->w, y + (60 - left->h) / 2);
+        }
+        if (right) {
+            mainui_blit(screen, right, 640 - right_width - 40, y + (60 - right->h) / 2);
+        }
+    }
+    SDL_Surface *text = TTF_RenderUTF8_Blended(theme->menu_font, value,
+                                               selected ? theme->color : theme->value_color);
+    if (!text) {
+        return;
+    }
+    SDL_Rect row;
+    SDL_GetClipRect(screen, &row);
+    SDL_Rect clip = {(Sint16)lane, row.y, 200, row.h};
+    SDL_SetClipRect(screen, &clip);
+    mainui_blit(screen, text, text->w > 200 ? lane : lane + (200 - text->w) / 2, text_y);
+    SDL_SetClipRect(screen, &row);
+    SDL_FreeSurface(text);
+}
+
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                           const MainUIStockSettings *settings)
 {
@@ -45,22 +74,12 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
         if (kind == SET_WIFI && theme->wifi_online && *theme->wifi_address) {
             int width = 0;
             TTF_SizeUTF8(theme->menu_font, theme->wifi_address, &width, NULL);
-            mainui_label(screen, theme->menu_font, theme->color, theme->wifi_address, 600 - width,
+            mainui_label(screen, theme->menu_font,
+                         i == settings->selected ? theme->color : theme->value_color,
+                         theme->wifi_address, 600 - width,
                          y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
         }
         if (kind == SET_BRIGHTNESS || kind == SET_SOUND || kind == SET_SLEEP) {
-            /* Stock Settings renderer 0x28f34 reserves a 200px value lane
-             * between the independently themed 24px arrow surfaces. */
-            SDL_Surface *left = art->left;
-            SDL_Surface *right = art->right;
-            int right_width = right ? right->w : 24;
-            if (left) {
-                mainui_blit(screen, left, 640 - right_width - left->w - 240,
-                            y + (60 - left->h) / 2);
-            }
-            if (right) {
-                mainui_blit(screen, right, 640 - right_width - 40, y + (60 - right->h) / 2);
-            }
             char value[48];
             if (kind == SET_SLEEP) {
                 if (settings->values[kind]) {
@@ -74,12 +93,9 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                 snprintf(value, sizeof value, "%02d/%02d", settings->values[kind],
                          kind == SET_BRIGHTNESS ? 10 : 20);
             }
-            SDL_Surface *number = TTF_RenderUTF8_Blended(theme->menu_font, value, theme->color);
-            if (number) {
-                mainui_blit(screen, number, 640 - right_width - 240 + (200 - number->w) / 2,
-                            y + (60 - number->h) / 2);
-                SDL_FreeSurface(number);
-            }
+            mainui_draw_setting_value(screen, theme, value, y,
+                                      y + (60 - TTF_FontHeight(theme->menu_font)) / 2,
+                                      i == settings->selected);
         }
     }
     SDL_SetClipRect(screen, NULL);

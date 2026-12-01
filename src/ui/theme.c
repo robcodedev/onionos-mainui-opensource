@@ -701,6 +701,11 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     if (color && strlen(color) == 7 && sscanf(color, "#%2x%2x%2x", &r, &g, &b) == 3) {
         t->color = (SDL_Color){(Uint8)r, (Uint8)g, (Uint8)b, 0};
     }
+    /* Settings values on unselected rows; without a valid color, the list's
+     * own, whatever it is: no grey is chosen for the theme. */
+    t->value_color = theme_color(list, "valuecolor", t->color);
+    const char *arrows = json_string(list, "arrows");
+    t->arrows_selected = arrows && !strcmp(arrows, "selected");
     /* A sentinel fallback tells a valid colour from a missing or bad one. */
     t->search_color = theme_color(gamelist, "searchColor", (SDL_Color){0, 0, 0, 1});
     t->search_color_set = t->search_color.unused == 0;
