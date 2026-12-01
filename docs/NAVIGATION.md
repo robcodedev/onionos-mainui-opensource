@@ -224,7 +224,7 @@ A missing section keeps its default menu. Unknown and repeated IDs are skipped. 
 `gallery`'s `right_shortcut`, `false`, turns off Right's gallery in Game Info; Select still opens it from the media menu. Anything else keeps it on.
 `direct_from_list`, `true`, makes Right in a game list open the [gallery](#game-infos-media-gallery) at once, instead of Game Info; anything else keeps Game Info first. It needs `right_shortcut` on.
 `upscale_images`, `false`, shows an image smaller than the screen at its own size, centred; larger ones are still made to fit. Anything else enlarges them to the screen, keeping their shape. Videos, maps and Saved Games are not affected.
-`saved_games`'s `resume_mode` is `backup`, `overwrite` or `swap`; anything else is `backup`. Its `left_shortcut`, `true`, turns on Left's Saved Games in game lists, which are otherwise only in the media menu; `upscale_preview`, `false`, keeps a save's picture at its own size when it fits the screen, instead of enlarging it; `show_auto`, `true`, shows the game's Auto Save among them.
+`saved_games`'s `resume_mode` is `backup`, `overwrite` or `swap`; anything else is `backup`. Its `left_shortcut`, `true`, turns on Left's Saved Games in game lists, which are otherwise only in the media menu; `upscale_preview`, `false`, keeps a save's picture at its own size when it fits the screen, instead of enlarging it; `show_auto`, `true`, shows the game's Auto save among them.
 A save's picture shows in its console's screen shape, enlarged or not, unless `correct_aspect_ratio` is `false`: 4:3 for FC, NES, FDS, SFC, SNES, MD, GEN, GENESIS, SMS, MS, PCE, PCECD, TG16, PS, PS1 and PSX, 10:9 for GB, GBC and GG, and 3:2 for GBA, by the name of the ROM folder in any case.
 RedOnion's NEOGEO, NEOCD, SEGACD, THIRTYTWOX, SEGASGONE, SATURN, ATARI, FIFTYTWOHUNDRED, SEVENTYEIGHTHUNDRED, EIGHTHUNDRED, ATARIST, COLECO, INTELLIVISION, MSX, AMIGA, AMIGACD, DOS, ZXS, COMMODORE, CPC, PANASONIC, SGFX, SATELLAVIEW, FAIRCHILD and ODYSSEY are 4:3 too; arcade folders and handhelds with other screens keep their pictures' shape.
 With `false`, and for other folders, a picture keeps its own shape; anything else keeps the default. Only the picture shown changes, not its file nor RetroArch's settings.
@@ -318,12 +318,12 @@ They are the states RetroArch keeps in `Saves/CurrentProfile/states/<core>/`, `G
 The core is the one the game launches with: its own, chosen in Game List Options, else, on RedOnion, the one chosen there for all the system's games (`.tmp_update/config/system_cores`), each only when its `.so` is in `RetroArch/.retroarch/cores`, else its console's in `launch.sh`; the folder is named as the core's `.info` names it.
 A game whose launcher names no RetroArch core, or without any state shown, Auto included with `show_auto`, has no Saved Games, and Left is as before for it; so has a game in a folder `disabled_rom_dirs` lists.
 
-They show from left to right by slot number: the Previous Session, below, first, then the ten highest slots, the lowest of them first, then, with `show_auto`, Auto Save, the game's `Game.state.auto`, when there is one. They open on the rightmost.
+They show from left to right by slot number: the Previous session, below, first, then the ten highest slots, the lowest of them first, then, with `show_auto`, Auto save, the game's `Game.state.auto`, when there is one. They open on the rightmost.
 Each shows as its picture in its console's shape, or its own with `correct_aspect_ratio` `false` (only made to fit when `upscale_preview` is `false`), or a grey box saying "No thumbnail" when it has none, under the theme's title bar with Saved Games in it.
 By default, `"framed"`, the picture is fitted to the 640x360 between the title bar and a footer, on the theme's background; the footer has the theme's footer bar, with its slot, such as `#5`, or its name at the left and which one it is, such as `5/5`, at the right, in the footer's font and colour, without button hints.
 With `"layout": "overlay"` the picture is scaled to the full screen, and the labels are at the bottom left and right on boxes the picture shows through. The highest slot is not always the latest save, as slots can be saved over; save times are not used.
 Left goes to lower slots and Right to higher ones; Left stops at the first, and the held Left that opened them does nothing more. Opened by Left in a list, Right on the last goes back to the list as B does, a held Right stopping at the last; opened from the media menu, Right stops at the last, and B goes back to Game Info.
-A on Auto Save starts the game from it, changing no file. A on a slot resumes it: it goes into the game's Auto state, and the game starts, loading Auto, as GameSwitcher resumes a state (Onion's `/tmp/force_auto_load_state`).
+A on Auto save starts the game from it, changing no file. A on a slot resumes it: it goes into the game's Auto state, and the game starts, loading Auto, as GameSwitcher resumes a state (Onion's `/tmp/force_auto_load_state`).
 `resume_mode` in [`game-menu.json`](#game-list-context-menus) says what becomes of Auto:
 
 | Mode | Auto before | The state chosen | If the game cannot launch |
@@ -332,17 +332,17 @@ A on Auto Save starts the game from it, changing no file. A on a slot resumes it
 | `overwrite` | replaced | unchanged | Auto keeps the state, as there is nothing to put back |
 | `swap` | moved into the chosen slot (only copied there without an Auto) | holds Auto's | they are exchanged back |
 
-With `backup`, the backup shows first as Previous Session: A on it exchanges it with Auto, so neither is lost, and again exchanges them back; without an Auto, it is copied into Auto and stays. Only `swap` ever writes a numbered state; RetroArch's slot numbering is left as it is. Pictures go with their states; a state without one leaves Auto without one.
+With `backup`, the backup shows first as Previous session: A on it exchanges it with Auto, so neither is lost, and again exchanges them back; without an Auto, it is copied into Auto and stays. Only `swap` ever writes a numbered state; RetroArch's slot numbering is left as it is. Pictures go with their states; a state without one leaves Auto without one.
 Each file is written in full beside the one it replaces, as `.mainui-new`, then put in its place, so it is always whole, old or new.
-If the card refuses that, what was not put in place stays as `.mainui-new`, perhaps the only copy of the Auto before, and a message says so. Such a file is never overwritten: a resume that would write over it is refused, naming it, until it is copied back by hand or deleted. A on Auto Save changes no file, and a resume writing other files leaves it alone.
+If the card refuses that, what was not put in place stays as `.mainui-new`, perhaps the only copy of the Auto before, and a message says so. Such a file is never overwritten: a resume that would write over it is refused, naming it, until it is copied back by hand or deleted. A on Auto save changes no file, and a resume writing other files leaves it alone.
 
 #### Cores and save states
 
 Saved Games lists the states RetroArch has saved for the game's core, and A resumes one as GameSwitcher does: the state becomes Auto, and the core loads it as the game starts. Whether that works is up to the core, not MainUI.
-Some cores save states but refuse to load one before their first frame: MAME 2003-Plus, RedOnion's default arcade core, is one, so its Auto Save can exist and still not load at startup, the game then starting from the beginning, and what it supports differs from game to game; this is why `disabled_rom_dirs` lists ARCADE by default.
+Some cores save states but refuse to load one before their first frame: MAME 2003-Plus, RedOnion's default arcade core, is one, so its Auto save can exist and still not load at startup, the game then starting from the beginning, and what it supports differs from game to game; this is why `disabled_rom_dirs` lists ARCADE by default.
 MAME 2003 is game-dependent too, while MAME 2000, FinalBurn Neo (with some limits) and DOSBox Pure support states.
 Some cores have none at all, so Saved Games show none for them: blueMSX, the original DOSBox core (DOSBox-SVN), ScummVM (its games' own saves still work) and fake-08 for PICO-8.
-With the default `backup` mode the Auto before a resume stays as Previous Session, so a state a core would not load loses nothing: choose Previous Session to go back.
+With the default `backup` mode the Auto before a resume stays as Previous session, so a state a core would not load loses nothing: choose Previous session to go back.
 This follows the libretro documentation; the cores RedOnion installs, and the one chosen for a game, decide what actually happens.
 
 ## When a list changes

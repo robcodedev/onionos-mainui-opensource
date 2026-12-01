@@ -594,7 +594,7 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
         return;
     }
     const char *names[] = {"Luminance", "Hue", "Saturation", "Contrast"};
-    const char *wifi_names[] = {"WIFI", "SSID", "Password", "Connect", "Scan"};
+    const char *wifi_names[] = {"Wi-Fi", "SSID", "Password", "Connect", "Scan"};
     int count = page->kind == SET_ABOUT ? 0 : page_rows(page);
     int start = page->start;
     const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);

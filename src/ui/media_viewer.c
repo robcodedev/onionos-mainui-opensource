@@ -988,7 +988,7 @@ static void draw_map(MainUIMediaViewer *viewer, MainUITheme *theme, SDL_Surface 
 /* A save: its picture, or a grey placeholder saying "No thumbnail" (ID 99),
  * under the theme's title bar, framed above a footer of its own or over the
  * whole screen, which slot it is at the bottom left (Auto
- * Save for Auto, Previous Session for the backup) and where it is among them
+ * save for Auto, Previous session for the backup) and where it is among them
  * at the bottom right. */
 static void draw_save(MainUIMediaViewer *viewer, MainUITheme *theme, SDL_Surface *screen)
 {
@@ -997,10 +997,10 @@ static void draw_save(MainUIMediaViewer *viewer, MainUITheme *theme, SDL_Surface
     snprintf(slot, sizeof slot, "#%d", save->slot);
     const char *name = slot;
     if (save->slot == MAINUI_SAVES_AUTO) {
-        name = mainui_translate(418, "Auto Save");
+        name = mainui_translate(418, "Auto save");
     }
     else if (save->slot == MAINUI_SAVES_PREVIOUS) {
-        name = mainui_translate(417, "Previous Session");
+        name = mainui_translate(417, "Previous session");
     }
     /* Framed: the theme's background round the picture, which is centred
      * between the header and the footer; else over the whole screen. */

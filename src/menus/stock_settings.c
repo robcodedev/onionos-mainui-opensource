@@ -14,9 +14,9 @@ static const char *keys[] = {"shutdown", "brightness", "wifi",  "display", "them
 
 const char *mainui_stock_setting_label(MainUISettingKind kind)
 {
-    static const char *labels[] = {
-        "Shutdown", "Brightness",      "WIFI",       "Display",     "Themes",
-        "Tweaks",   "Change language", "Menu sound", "Sleep timer", "About device"};
+    static const char *labels[] = {"Shutdown",    "Brightness",  "Wi-Fi",           "Display",
+                                   "Themes",      "Tweaks",      "Change language", "Menu sound",
+                                   "Sleep timer", "About device"};
     static const int ids[] = {86, 26, 131, 118, 125, 407, 23, 25, 115, 30};
     return kind >= 0 && kind < SET_COUNT ? mainui_translate(ids[kind], labels[kind]) : "";
 }

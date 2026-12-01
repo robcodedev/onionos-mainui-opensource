@@ -554,6 +554,7 @@ int main(int argc, char **argv)
            settings.rows[2] == SET_ABOUT);
     assert(!strcmp(mainui_stock_setting_icon(SET_SHUTDOWN), "skin/icon-Shutdown.png"));
     assert(!strcmp(mainui_stock_setting_label(SET_SOUND), "Menu sound"));
+    assert(!strcmp(mainui_stock_setting_label(SET_WIFI), "Wi-Fi"));
     puts("Stock Settings whitelist and reference labels verified");
     return 0;
 }
