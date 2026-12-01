@@ -9,6 +9,14 @@
 void mainui_draw_header_image(SDL_Surface *screen, MainUITheme *theme, SDL_Surface *title);
 void mainui_draw_list_header_image(SDL_Surface *screen, MainUITheme *theme, SDL_Surface *title);
 void mainui_draw_header(SDL_Surface *screen, MainUITheme *theme, const char *title);
+/* A label wider than room, shortened at a character boundary to end in
+ * "..." 5 px clear of room's end; false, leaving shown as it was, for one
+ * that fits whole. */
+bool mainui_fit_label(TTF_Font *font, const char *label, int room, char shown[512]);
+/* The header title.align "left" gives a page: its picture, then `parent`
+ * (or none) and the title, from the left. */
+void mainui_draw_page_header(SDL_Surface *screen, MainUITheme *theme, const char *parent,
+                             const char *title, MainUIHeaderIcon icon);
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling);
 void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id);
 void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title,

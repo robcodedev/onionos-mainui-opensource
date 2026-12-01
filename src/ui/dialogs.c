@@ -73,6 +73,11 @@ static bool fit_label(TTF_Font *font, const char *label, int room, char shown[51
     return true;
 }
 
+bool mainui_fit_label(TTF_Font *font, const char *label, int room, char shown[512])
+{
+    return fit_label(font, label, room, shown);
+}
+
 /* The label as shown, from the theme's last 6, or fitted and kept in the
  * least recently used one, so a redraw measures nothing again. */
 static const char *context_label(MainUITheme *theme, const char *label, int room, char scratch[512])

@@ -68,6 +68,10 @@ static size_t image_bytes(const MainUITheme *t)
     for (int i = 0; i < SET_COUNT; ++i) {
         bytes += surface_bytes(t->settings_artwork.icons[i]);
     }
+    bytes += surface_bytes(t->header_badge);
+    for (int i = 0; i < MAINUI_HEADER_COUNT; ++i) {
+        bytes += surface_bytes(t->header_icons[i]);
+    }
     return bytes;
 }
 
@@ -289,6 +293,47 @@ const MainUISettingsArtwork *mainui_theme_settings_artwork(MainUITheme *theme)
         }
     }
     return art;
+}
+
+/* A header picture of exactly size x size pixels from the active theme
+ * (the profile's first); others are freed: they are never scaled. */
+static SDL_Surface *header_art(const MainUITheme *theme, const char *name, int size)
+{
+    SDL_Surface *image = active_asset(theme, name);
+    if (image && (image->w != size || image->h != size)) {
+        fprintf(stderr, "[theme] %s is %dx%d, not %dx%d: not shown\n", name, image->w, image->h,
+                size, size);
+        SDL_FreeSurface(image);
+        image = NULL;
+    }
+    return image;
+}
+
+SDL_Surface *mainui_theme_header_icon(MainUITheme *theme, MainUIHeaderIcon icon)
+{
+    static const char *names[] = {
+        "skin/header/settings.png",  "skin/header/display.png",  "skin/header/wifi.png",
+        "skin/header/about.png",     "skin/header/language.png", "skin/header/apps.png",
+        "skin/header/favorites.png", "skin/header/recents.png",  "skin/header/games.png",
+        "skin/header/expert.png",    "skin/header/search.png"};
+    _Static_assert(sizeof names / sizeof names[0] == MAINUI_HEADER_COUNT, "One picture each");
+    if (icon < 0 || icon >= MAINUI_HEADER_COUNT) {
+        return NULL;
+    }
+    if (!theme->header_icon_loaded[icon]) {
+        theme->header_icon_loaded[icon] = true;
+        theme->header_icons[icon] = header_art(theme, names[icon], 20);
+    }
+    return theme->header_icons[icon];
+}
+
+SDL_Surface *mainui_theme_header_badge(MainUITheme *theme)
+{
+    if (!theme->header_badge_loaded) {
+        theme->header_badge_loaded = true;
+        theme->header_badge = header_art(theme, "skin/header-badge.png", 32);
+    }
+    return theme->header_badge;
 }
 
 /* The patched popup loader searches smaller active-theme assets before using
@@ -623,6 +668,22 @@ bool mainui_theme_open(MainUITheme *t, const char *dir, const char *base,
     return mainui_theme_open_sd(t, dir, base, NULL, config);
 }
 
+/* title.align "left", and its header's parent page: the title font at 70%
+ * of its size (1 to 120, so at least 1), rounded, whatever the hint font's
+ * size, and in list.valuecolor if that is set. Without that font, no parent
+ * shows. Kept out of the caller, whose frame is large already. */
+static __attribute__((noinline)) void left_title(MainUITheme *t, const cJSON *title,
+                                                 const cJSON *list, int title_size)
+{
+    const char *align = json_string(title, "align");
+    t->title_left = align && !strcmp(align, "left");
+    if (t->title_left) {
+        t->parent_font = font_open(t, json_string(title, "font"), (title_size * 7 + 5) / 10);
+    }
+    /* A sentinel fallback tells a valid color from a missing or bad one. */
+    t->value_color_set = theme_color(list, "valuecolor", (SDL_Color){0, 0, 0, 1}).unused == 0;
+}
+
 bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, const char *sd,
                           const MainUIConfig *config)
 {
@@ -695,6 +756,7 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     }
     t->font = font_open(t, list_face, font_size);
     t->title_font = font_open(t, json_string(title, "font"), title_size);
+    left_title(t, title, list, title_size);
     t->color = theme_color(title, "color", t->color);
     const char *color = json_string(list, "color");
     unsigned r, g, b;
@@ -877,6 +939,10 @@ SDL_Surface *mainui_theme_detail_default(MainUITheme *theme)
 void mainui_theme_close(MainUITheme *t)
 {
     SDL_FreeSurface(t->detail_default);
+    SDL_FreeSurface(t->header_badge);
+    for (int i = 0; i < MAINUI_HEADER_COUNT; i++) {
+        SDL_FreeSurface(t->header_icons[i]);
+    }
     for (int i = 0; i < SET_COUNT; i++) {
         SDL_FreeSurface(t->settings_artwork.icons[i]);
     }
@@ -981,6 +1047,9 @@ void mainui_theme_close(MainUITheme *t)
     }
     if (t->title_font) {
         TTF_CloseFont(t->title_font);
+    }
+    if (t->parent_font) {
+        TTF_CloseFont(t->parent_font);
     }
     *t = (MainUITheme){0};
 }

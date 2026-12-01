@@ -63,6 +63,29 @@ Two optional `list` keys change how Settings shows its values: Brightness, Menu 
 
 Tweaks' overrides in the profile (`Saves/CurrentProfile/theme/config.json`) can set both, as any other field.
 
+## Left-aligned page headers
+
+`title.align` set to `"left"` gives pages a header starting at the left: a small picture, the parent page and the page's title. `"center"`, or a missing or other value, keeps the centred title.
+
+```json
+{
+  "title": {
+    "align": "left"
+  }
+}
+```
+
+- **Where:** Settings, Display, Wi-Fi, About device, Change language, Apps, Favorites and its folders, Recents, Games and Expert's consoles (as a grid, carousel or list), and their ROM lists and folders. The main menu, Game Info, its media, Saved Games, popups and the keyboard keep their own headers.
+- **Text:** the parent page in the title font at 70% of `title.size` (25 gives 18), then a chevron, then the page's title in the title font and color 22 px after the parent, all on one baseline, as RedOnion's apps draw it. The chevron is drawn, not a character, so every font gets it upright: 6x10 px, its tip 13 px after the parent, centred 35% of the parent font's ascent above the baseline.
+  The parent and chevron are in `list.valuecolor` when the theme sets it, the same grey as unselected Settings values, otherwise in the title color; the hint font plays no part.
+  Settings' pages have Settings as parent. A folder has its Favorites or console as parent and shows its own name, not the folders above it. Search results have Search's picture and their title, with no parent, as they can come from many consoles.
+  The parent shows only when it fits whole beside the title; a title still too wide is shortened to end in `...`, 5 px clear of a point 8 px before the leftmost status icon (battery, percentage, Wi-Fi or hotspot), which stay where they are. Text is never shrunk. `title.size` 0 hides the title, parent and picture.
+- **Pictures:** `skin/header/<page>.png`, exactly 20x20, for `settings`, `display`, `wifi`, `about`, `language`, `apps`, `favorites`, `recents`, `games`, `expert` and `search`, drawn at x 22, y 20 on `skin/header-badge.png`, exactly 32x32, at x 16, y 14. The text then starts at x 60.
+  Use PNGs with transparency; the badge is a separate file so its color can change without the pictures. Without a page's picture there is no badge either, and the text starts at x 20; without the badge the picture is drawn alone. A file of another size is not used, and nothing is scaled.
+  The profile's skin is tried first, then the theme's; the built-in theme's are never used. ROM lists have no picture yet.
+- **Title bar:** `bg-title.png` is drawn as before. MainUI does not look at it: a title bar with a logo or picture where the left header draws should keep the centred title.
+- **Rows:** Settings and Change language start their rows at y 62, as Settings' other pages always have, so `bg-list-s.png` sits in the same place on all of them. Centred, they start at y 60 as before.
+
 ## Background orientation
 
 `skin/background.png` is stored upside down, as for stock MainUI and Onion's own apps: it is rotated 180 degrees when loaded. Check the result on the device or in a screenshot, not in an image viewer. The other images are used as stored.

@@ -7,13 +7,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* current/total is the footer counter; total -1 shows none. */
-static void list_frame(SDL_Surface *screen, MainUITheme *theme, const char *title, int current,
-                       int total)
+/* current/total is the footer counter; total -1 shows none. parent and icon
+ * are for a left-aligned header only. */
+static void list_frame(SDL_Surface *screen, MainUITheme *theme, const char *parent,
+                       const char *title, MainUIHeaderIcon icon, int current, int total)
 {
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     mainui_blit(screen, theme->background, 0, 0);
-    mainui_draw_header(screen, theme, title);
+    if (theme->title_left) {
+        mainui_draw_page_header(screen, theme, parent, title, icon);
+    }
+    else {
+        mainui_draw_header(screen, theme, title);
+    }
     mainui_draw_footer(screen, theme, current, total);
 }
 
@@ -50,15 +56,17 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                           const MainUIStockSettings *settings)
 {
     /* Counted as stock counts a list: the selected row of the rows shown. */
-    list_frame(screen, theme, mainui_translate(15, "Settings"),
+    list_frame(screen, theme, NULL, mainui_translate(15, "Settings"), MAINUI_HEADER_SETTINGS,
                settings->count ? settings->selected + 1 : 0,
                settings->count ? settings->count : -1);
     const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
     SDL_Surface *selection = art->selection;
+    /* With the left header the rows start at y 62, as on Settings' pages. */
+    int top = theme->title_left ? 62 : 60;
     int start = settings->start;
     for (int i = start; i < settings->count && i < start + 6; i++) {
-        int y = 60 + (i - start) * 60;
-        SDL_Rect clip = {0, (Sint16)y, 640, 60};
+        int y = top + (i - start) * 60;
+        SDL_Rect clip = {0, (Sint16)y, 640, (Uint16)(y + 60 > 420 ? 420 - y : 60)};
         SDL_SetClipRect(screen, &clip);
         if (i == settings->selected) {
             mainui_blit(screen, selection, 0, y);
@@ -152,8 +160,8 @@ void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *ap
 {
     bool used[4] = {false};
     /* Stock counts Apps rows as it counts games: 10/15 on row 10 of 15. */
-    list_frame(screen, theme, mainui_translate(107, "Apps"), view->total ? view->selected + 1 : 0,
-               view->total ? view->total : -1);
+    list_frame(screen, theme, NULL, mainui_translate(107, "Apps"), MAINUI_HEADER_APPS,
+               view->total ? view->selected + 1 : 0, view->total ? view->total : -1);
     if (!view->total) {
         mainui_draw_empty(screen, theme);
         return;
@@ -439,14 +447,16 @@ void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *ti
 
 void mainui_draw_languages(SDL_Surface *screen, MainUITheme *theme, const MainUILanguages *list)
 {
-    list_frame(screen, theme, mainui_translate(23, "Change language"),
+    list_frame(screen, theme, mainui_translate(15, "Settings"),
+               mainui_translate(23, "Change language"), MAINUI_HEADER_LANGUAGE,
                list->count ? list->selected + 1 : 0, list->count);
     /* Settings' selection art, loaded once. */
     SDL_Surface *selection = mainui_theme_settings_artwork(theme)->selection;
+    int top = theme->title_left ? 62 : 60;
     int start = list->start;
     for (int i = start; i < list->count && i < start + 6; i++) {
-        int y = 60 + (i - start) * 60;
-        SDL_Rect clip = {0, (Sint16)y, 640, 60};
+        int y = top + (i - start) * 60;
+        SDL_Rect clip = {0, (Sint16)y, 640, (Uint16)(y + 60 > 420 ? 420 - y : 60)};
         SDL_SetClipRect(screen, &clip);
         if (i == list->selected) {
             mainui_blit(screen, selection, 0, y);

@@ -28,11 +28,20 @@ static void text(MainUITheme *theme, SDL_Surface *screen, TTF_Font *font, SDL_Co
     SDL_SetClipRect(screen, NULL);
 }
 
-static void frame(MainUITheme *theme, SDL_Surface *screen, const char *title, int page, int pages)
+/* The Games and Expert console screens' frame; with title.align "left",
+ * their header is the left one, with games.png or expert.png. */
+static void frame(MainUITheme *theme, SDL_Surface *screen, bool expert, int page, int pages)
 {
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     blit(screen, theme->background, 0, 0);
-    mainui_draw_header(screen, theme, title);
+    const char *title = mainui_menu_label(expert ? MAINUI_MENU_EXPERT : MAINUI_MENU_GAMES);
+    if (theme->title_left) {
+        mainui_draw_page_header(screen, theme, NULL, title,
+                                expert ? MAINUI_HEADER_EXPERT : MAINUI_HEADER_GAMES);
+    }
+    else {
+        mainui_draw_header(screen, theme, title);
+    }
     mainui_draw_footer(screen, theme, page, pages);
 }
 
@@ -500,10 +509,7 @@ void mainui_menu_draw_systems(MainUIMenuView *view, SDL_Surface *screen, MainUIC
     int columns = expert ? 3 : 4, capacity = expert ? 9 : 8;
     int width = expert ? 213 : 155, height = expert ? 120 : 170;
     int label_offset = expert ? 28 : 45;
-    frame(theme, screen,
-          !strcmp(catalog->pages[0].title, "Expert") ? mainui_menu_label(MAINUI_MENU_EXPERT)
-                                                     : mainui_menu_label(MAINUI_MENU_GAMES),
-          position->total ? position->start / capacity + 1 : 0,
+    frame(theme, screen, expert, position->total ? position->start / capacity + 1 : 0,
           (position->total + capacity - 1) / capacity);
     mainui_menu_view_page(view, catalog, position);
     /* Stock Games: 4x2, margins 10, 155x170 cells. Expert: 3x3, no margins,
@@ -1151,9 +1157,7 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
                    lines * TTF_FontHeight(font) - 416;
         cell_centre -= over > 0 ? over : 0;
     }
-    frame(theme, screen,
-          expert ? mainui_menu_label(MAINUI_MENU_EXPERT) : mainui_menu_label(MAINUI_MENU_GAMES),
-          position->total ? position->selected + 1 : 0, position->total);
+    frame(theme, screen, expert, position->total ? position->selected + 1 : 0, position->total);
     if (!position->total || position->selected < 0) {
         mainui_draw_empty(screen, theme);
         view->sliding = false;

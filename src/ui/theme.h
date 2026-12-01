@@ -12,6 +12,24 @@ typedef struct {
     SDL_Surface *icons[SET_COUNT], *selection, *left, *right;
 } MainUISettingsArtwork;
 
+/* The pages a left-aligned header (title.align "left") gives a picture:
+ * skin/header/<name>.png, 20x20, on skin/header-badge.png, 32x32. */
+typedef enum {
+    MAINUI_HEADER_NONE = -1,
+    MAINUI_HEADER_SETTINGS,
+    MAINUI_HEADER_DISPLAY,
+    MAINUI_HEADER_WIFI,
+    MAINUI_HEADER_ABOUT,
+    MAINUI_HEADER_LANGUAGE,
+    MAINUI_HEADER_APPS,
+    MAINUI_HEADER_FAVORITES,
+    MAINUI_HEADER_RECENTS,
+    MAINUI_HEADER_GAMES,
+    MAINUI_HEADER_EXPERT,
+    MAINUI_HEADER_SEARCH,
+    MAINUI_HEADER_COUNT
+} MainUIHeaderIcon;
+
 /* A title's line breaks, as offsets into it; the lines' surfaces are kept in
  * the theme's text cache. used is 0 for an empty slot. */
 typedef struct {
@@ -109,6 +127,18 @@ typedef struct {
     SDL_Color value_color;
     /* list.arrows "selected": a value's arrows only on the selected row. */
     bool arrows_selected;
+    /* title.align "left": page headers start at the left, after a picture
+     * and the parent page; "center", missing or invalid keeps stock's. */
+    bool title_left;
+    /* That parent: the title font at 70% of title.size (opened only for a
+     * left-aligned title), in list.valuecolor when the theme sets one
+     * (value_color_set), else in the title color. */
+    TTF_Font *parent_font;
+    bool value_color_set;
+    /* Their pictures, decoded the first time a header asks for them and
+     * kept with the theme; NULL when missing or not of their exact size. */
+    SDL_Surface *header_badge, *header_icons[MAINUI_HEADER_COUNT];
+    bool header_badge_loaded, header_icon_loaded[MAINUI_HEADER_COUNT];
     int icon_margin;
     /* A non-English language is saved: prefer wqy-microhei.ttc as fallback font.
      * Read when the theme is opened; a language change that needs another
@@ -142,6 +172,11 @@ SDL_Surface *mainui_theme_console_icon(const MainUITheme *theme, const char *pat
  * Popup rows must be 1..6; invalid rows return NULL. Theme reopening invalidates
  * every cache and retries assets, including previous misses. */
 const MainUISettingsArtwork *mainui_theme_settings_artwork(MainUITheme *theme);
+/* A left-aligned header's page picture (20x20) and the badge under it
+ * (32x32): the profile's skin, else the theme's own, never the built-in
+ * theme's. NULL when missing, unreadable or of another size. */
+SDL_Surface *mainui_theme_header_icon(MainUITheme *theme, MainUIHeaderIcon icon);
+SDL_Surface *mainui_theme_header_badge(MainUITheme *theme);
 SDL_Surface *mainui_theme_text(MainUITheme *, TTF_Font *, const char *, SDL_Color);
 SDL_Surface *mainui_theme_popup_background(MainUITheme *theme, int rows);
 SDL_Surface *mainui_theme_popup_selection(MainUITheme *theme);

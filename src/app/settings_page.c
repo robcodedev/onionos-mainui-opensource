@@ -579,7 +579,17 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
 {
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     mainui_blit(screen, theme->background, 0, 0);
-    mainui_draw_header(screen, theme, mainui_stock_setting_label(page->kind));
+    if (theme->title_left) {
+        mainui_draw_page_header(screen, theme, mainui_translate(15, "Settings"),
+                                mainui_stock_setting_label(page->kind),
+                                page->kind == SET_DISPLAY ? MAINUI_HEADER_DISPLAY
+                                : page->kind == SET_WIFI  ? MAINUI_HEADER_WIFI
+                                : page->kind == SET_ABOUT ? MAINUI_HEADER_ABOUT
+                                                          : MAINUI_HEADER_NONE);
+    }
+    else {
+        mainui_draw_header(screen, theme, mainui_stock_setting_label(page->kind));
+    }
     /* Colors saves and applies each change as it is made: A would do
      * nothing more, so only B's hint is shown. A still saves. */
     if (page->kind == SET_DISPLAY) {

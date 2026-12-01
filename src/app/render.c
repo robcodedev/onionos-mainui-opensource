@@ -98,6 +98,43 @@ const char *mainui_catalog_heading(const MainUICatalog *catalog)
     return catalog->pages[catalog->depth > 0 ? 1 : 0].title;
 }
 
+/* A list's left-aligned header (title.align "left"): Favorites, Recents or
+ * the console, and in a folder that name above the folder's own. Search
+ * results have their title and Search's picture, but no parent: they can
+ * come from many consoles. Display only: it changes no navigation. */
+static void list_page_header(MainUIApp *ui)
+{
+    const char *parent = NULL, *title = "Games";
+    MainUIHeaderIcon icon = MAINUI_HEADER_NONE;
+    if (ui->search.results) {
+        title = ui->search.title;
+        icon = MAINUI_HEADER_SEARCH;
+    }
+    else if (ui->library) {
+        title = mainui_library_heading(ui->library);
+        icon = ui->library->recent ? MAINUI_HEADER_RECENTS : MAINUI_HEADER_FAVORITES;
+        if (ui->library->current >= 0) {
+            parent = title;
+            title = ui->library->folders[ui->library->current].name;
+        }
+    }
+    else if (ui->catalog) {
+        title = mainui_catalog_heading(ui->catalog);
+        if (ui->catalog->depth > 1) {
+            parent = title;
+            title = ui->catalog->pages[ui->catalog->depth].title;
+        }
+        /* The consoles themselves, as a list: Games or Expert, as the grid
+         * and carousel title them, and their picture. */
+        if (!ui->catalog->depth) {
+            bool expert = ui->catalog == ui->expert;
+            title = mainui_menu_label(expert ? MAINUI_MENU_EXPERT : MAINUI_MENU_GAMES);
+            icon = expert ? MAINUI_HEADER_EXPERT : MAINUI_HEADER_GAMES;
+        }
+    }
+    mainui_draw_page_header(ui->screen, &ui->theme, parent, title, icon);
+}
+
 /* Pagination keeps physical rows; counters exclude folders as in the patcher. */
 static void draw_list_counter(MainUIApp *ui)
 {
@@ -1120,11 +1157,14 @@ static bool compose_full_frame(MainUIApp *ui)
         }
         SDL_FillRect(ui->screen, NULL, SDL_MapRGB(ui->screen->format, 24, 24, 24));
         blit(ui->theme.background, ui->screen, 0, 0);
-        if (consoles) {
+        if (consoles && !ui->theme.title_left) {
             /* The grid's title: Games or Expert. */
             mainui_draw_header(ui->screen, &ui->theme,
                                mainui_menu_label(ui->catalog == ui->expert ? MAINUI_MENU_EXPERT
                                                                            : MAINUI_MENU_GAMES));
+        }
+        else if (ui->theme.title_left) {
+            list_page_header(ui);
         }
         else {
             mainui_draw_list_header_image(ui->screen, &ui->theme, ui->heading);

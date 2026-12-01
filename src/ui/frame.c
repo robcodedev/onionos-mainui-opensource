@@ -89,8 +89,9 @@ void mainui_draw_footer(SDL_Surface *screen, MainUITheme *theme, int page, int t
 }
 
 /* The Wi-Fi (or hotspot) icon. `left` is the battery's leftmost pixel, icon
- * or percentage (640 without a battery). */
-static void header_wifi(SDL_Surface *screen, MainUITheme *theme, int left)
+ * or percentage (640 without a battery). Returns the leftmost pixel of the
+ * two, `left` when no icon shows. */
+static int header_wifi(SDL_Surface *screen, MainUITheme *theme, int left)
 {
     int level = theme->wifi_signal_level;
     SDL_Surface *wifi = theme->wifi_signal[level >= 2 && level <= 3 ? level : 1];
@@ -114,10 +115,14 @@ static void header_wifi(SDL_Surface *screen, MainUITheme *theme, int left)
             x = left - 8 - wifi->w;
         }
         mainui_blit(screen, wifi, x, 6 + (48 - wifi->h) / 2);
+        return x < left ? x : left;
     }
+    return left;
 }
 
-static void header_battery(SDL_Surface *screen, MainUITheme *theme)
+/* The battery and Wi-Fi status; returns the leftmost pixel they use (640
+ * with neither). */
+static int header_battery(SDL_Surface *screen, MainUITheme *theme)
 {
     int percent = theme->battery_percent;
     bool charging = theme->battery_charging || percent == 500;
@@ -133,8 +138,7 @@ static void header_battery(SDL_Surface *screen, MainUITheme *theme)
     if (percent < 0 || !icon) {
         /* No battery to draw (level unknown, or no image): Wi-Fi still is,
          * in its own slot, as in stock. */
-        header_wifi(screen, theme, 640);
-        return;
+        return header_wifi(screen, theme, 640);
     }
     /* Stock hides the percentage while charging; it is shown when known. */
     bool visible = theme->battery_visible && percent <= 100 && icon->w <= 640;
@@ -174,7 +178,7 @@ static void header_battery(SDL_Surface *screen, MainUITheme *theme)
     if (text && origin + text_x + theme->battery_offset_x < left) {
         left = origin + text_x + theme->battery_offset_x;
     }
-    header_wifi(screen, theme, left);
+    int leftmost = header_wifi(screen, theme, left);
     /* As Onion's battery surface: an even height of at least 48 (its
      * icon->w is Onion's own, kept for the same pixels), centered at y=30,
      * with the icon and text centered in it. Rounds odd heights up, where
@@ -200,6 +204,7 @@ static void header_battery(SDL_Surface *screen, MainUITheme *theme)
         mainui_blit(screen, text, origin + text_x + theme->battery_offset_x,
                     top + (height - text->h) / 2 + offset);
     }
+    return leftmost;
 }
 
 static void draw_header_image(SDL_Surface *screen, MainUITheme *theme, SDL_Surface *title,
@@ -250,6 +255,86 @@ void mainui_draw_list_header_image(SDL_Surface *screen, MainUITheme *theme, SDL_
 {
     /* MenuWindow::draw 0x318dc: x0, width640. */
     draw_header_image(screen, theme, title, 0);
+}
+
+/* RedOnion's header chevron (ui_drawChevron(screen, x, cy, 4, 1, color)):
+ * two 45-degree strokes of 2x2 squares, 6 px wide and 10 px tall, its tip's
+ * right edge at x and centred on cy. */
+static void chevron(SDL_Surface *screen, int x, int cy, Uint32 color)
+{
+    for (int k = 0; k <= 4; k++) {
+        SDL_Rect upper = {(Sint16)(x - 4 + k - 1), (Sint16)(cy - 4 + k - 1), 2, 2};
+        SDL_Rect lower = {(Sint16)(x - 4 + k - 1), (Sint16)(cy + 4 - k - 1), 2, 2};
+        SDL_FillRect(screen, &upper, color);
+        SDL_FillRect(screen, &lower, color);
+    }
+}
+
+/* title.align "left" (docs/THEMES.md): the page's picture on its badge at
+ * x 16, y 14, then the parent page, smaller and on the title's baseline, and
+ * the title, centred in the 60 px header, clipped 8 px before the status
+ * icons. */
+void mainui_draw_page_header(SDL_Surface *screen, MainUITheme *theme, const char *parent,
+                             const char *title, MainUIHeaderIcon icon)
+{
+    SDL_Rect clip = {0, 0, 640, 60};
+    SDL_SetClipRect(screen, &clip);
+    if (theme->background) {
+        SDL_Rect destination = clip;
+        SDL_BlitSurface(theme->background, &clip, screen, &destination);
+    }
+    mainui_blit(screen, theme->titlebar, 0, 0);
+    int end = header_battery(screen, theme) - 8;
+    if (theme->hide_title_text || !title || !*title) {
+        SDL_SetClipRect(screen, NULL);
+        return;
+    }
+    /* No picture without its symbol; a symbol without a badge stands alone. */
+    int x = 20;
+    SDL_Surface *symbol = mainui_theme_header_icon(theme, icon);
+    if (symbol && end >= 48) {
+        SDL_Surface *badge = mainui_theme_header_badge(theme);
+        if (badge) {
+            mainui_blit(screen, badge, 16, 14);
+        }
+        mainui_blit(screen, symbol, 22, 20);
+        x = 60;
+    }
+    SDL_Surface *text = mainui_theme_text(theme, theme->title_font, title, theme->title_color);
+    /* As RedOnion's apps draw it: the parent in the small font, then a
+     * drawn chevron in its color (so it needs no glyph and stays upright),
+     * then the title, 22 px after the parent; all on one baseline. */
+    SDL_Surface *above = NULL;
+    TTF_Font *small = theme->parent_font;
+    SDL_Color color = theme->value_color_set ? theme->value_color : theme->title_color;
+    int advance = 0;
+    if (parent && *parent && small && text) {
+        above = mainui_theme_text(theme, small, parent, color);
+        if (above && TTF_SizeUTF8(small, parent, &advance, NULL)) {
+            advance = above->w;
+        }
+    }
+    int top = text ? (60 - text->h) / 2 : 0;
+    /* The title comes first: the parent shows only where all of it fits. */
+    if (above && x + advance + 22 + text->w <= end) {
+        int baseline = top + TTF_FontAscent(theme->title_font);
+        mainui_blit(screen, above, x, baseline - TTF_FontAscent(small));
+        chevron(screen, x + advance + 13, baseline - TTF_FontAscent(small) * 35 / 100,
+                SDL_MapRGB(screen->format, color.r, color.g, color.b));
+        x += advance + 22;
+    }
+    /* A title still too wide ends in "...", cut between characters, as a
+     * popup's long label does. */
+    char shown[512];
+    if (text && x + text->w > end && mainui_fit_label(theme->title_font, title, end - x, shown)) {
+        text = mainui_theme_text(theme, theme->title_font, shown, theme->title_color);
+    }
+    if (text && end > x) {
+        clip = (SDL_Rect){(Sint16)x, 0, (Uint16)(end - x), 60};
+        SDL_SetClipRect(screen, &clip);
+        mainui_blit(screen, text, x, top);
+    }
+    SDL_SetClipRect(screen, NULL);
 }
 
 void mainui_draw_header(SDL_Surface *screen, MainUITheme *theme, const char *title)
