@@ -81,3 +81,39 @@ for alternative in (False, True):
 if (CONFIG / ".mainuiFooterAltLayout").exists():
     (CONFIG / ".mainuiFooterAltLayout").unlink()
 print("Home shows A's hint alone, in both footer layouts")
+
+# Settings, About device and the Wi-Fi page count their rows, as lists do:
+# the footer changes as the selection moves. Display keeps B's hint alone.
+# A simulated Mini+ (model 354), which has Wi-Fi.
+RUNTIME = OUT / "runtime"
+RUNTIME.mkdir()
+for name, value in (("deviceModel", "354"), ("percBat", "63"), ("charging", "0"),
+                    ("sleeping", "0"), ("lid", "1"),
+                    ("wifi-status.txt", "wpa_state=DISCONNECTED\n")):
+    (RUNTIME / name).write_text(value)
+(CONFIG / "main-menu.json").write_text(json.dumps(
+    {"menu": dict(settings=True), "settings": ["wifi", "display", "about"]}))
+
+
+def settings_footer(actions):
+    # Each shot starts on the main menu with Wi-Fi off, not where the last
+    # one left it (the screen last shown) or what it changed.
+    (RUNTIME / "console-position.json").unlink(missing_ok=True)
+    (SD / "system.json").write_text('{"wifi":0}')
+    target = OUT / "settings.bmp"
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
+                    "--device-dir", str(RUNTIME), "--input", actions, "--snapshot", str(target)],
+                   cwd=ROOT, check=True, timeout=30, capture_output=True)
+    with Image.open(target) as image:
+        return image.convert("RGB").crop((0, 420, 640, 480)).tobytes()
+
+
+assert settings_footer("E") != settings_footer("ED"), "Settings has no row counter"
+assert settings_footer("EDDE") != settings_footer("EDDED"), "About device has no row counter"
+# Wi-Fi off: one row, 1/1, unlike Settings' 1/3.
+assert settings_footer("EE") != settings_footer("E"), "the Wi-Fi page has no row counter"
+assert settings_footer("EDE") == settings_footer("EDED"), "Display gained a counter"
+(CONFIG / "main-menu.json").write_text(json.dumps(
+    {"menu": dict(settings=True), "settings": ["language"]}))
+assert settings_footer("EE") != settings_footer("EED"), "Change language has no row counter"
+print("Settings, About device, Wi-Fi and Change language count their rows")

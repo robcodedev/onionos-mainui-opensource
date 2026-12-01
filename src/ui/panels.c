@@ -20,7 +20,10 @@ static void list_frame(SDL_Surface *screen, MainUITheme *theme, const char *titl
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                           const MainUIStockSettings *settings)
 {
-    list_frame(screen, theme, mainui_translate(15, "Settings"), 0, -1);
+    /* Counted as stock counts a list: the selected row of the rows shown. */
+    list_frame(screen, theme, mainui_translate(15, "Settings"),
+               settings->count ? settings->selected + 1 : 0,
+               settings->count ? settings->count : -1);
     const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
     SDL_Surface *selection = art->selection;
     int start = settings->start;
@@ -420,7 +423,8 @@ void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *ti
 
 void mainui_draw_languages(SDL_Surface *screen, MainUITheme *theme, const MainUILanguages *list)
 {
-    list_frame(screen, theme, mainui_translate(23, "Change language"), 0, -1);
+    list_frame(screen, theme, mainui_translate(23, "Change language"),
+               list->count ? list->selected + 1 : 0, list->count);
     /* Settings' selection art, loaded once. */
     SDL_Surface *selection = mainui_theme_settings_artwork(theme)->selection;
     int start = list->start;

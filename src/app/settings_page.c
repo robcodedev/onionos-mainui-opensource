@@ -345,6 +345,18 @@ static bool apply_display(MainUISettingsPage *page)
 #endif
 }
 
+/* About's rows: the stock six and four device and Onion details. */
+#define ABOUT_ROWS 10
+
+/* The page's rows: Wi-Fi's power switch, then its networks while it is on. */
+static int page_rows(const MainUISettingsPage *page)
+{
+    return page->kind == SET_DISPLAY ? 4
+           : page->kind == SET_WIFI  ? (page->wifi ? 1 + page->network_count : 1)
+           : page->kind == SET_ABOUT ? ABOUT_ROWS
+                                     : 0;
+}
+
 /* Stock WifiMenu contains the power toggle followed by scanned networks. */
 static int wifi_control(const MainUISettingsPage *page, int row)
 {
@@ -364,10 +376,7 @@ int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *s
         page->message[0] = 0;
         page->message_held = false;
     }
-    int count = page->kind == SET_DISPLAY ? 4
-                : page->kind == SET_WIFI  ? (page->wifi ? 1 + page->network_count : 1)
-                : page->kind == SET_ABOUT ? 10
-                                          : 0;
+    int count = page_rows(page);
     if ((key == SDLK_UP || key == SDLK_DOWN) && count) {
         page->selected = (page->selected + (key == SDLK_UP ? count - 1 : 1)) % count;
         if (page->kind == SET_ABOUT || page->kind == SET_WIFI) {
@@ -537,7 +546,7 @@ static void draw_about(const MainUISettingsPage *page, SDL_Surface *screen, Main
         mainui_blit(screen, theme->divider, 0, i * 60);
     }
     int start = page->start;
-    for (int i = start; i < 10 && i < start + 6; i++) {
+    for (int i = start; i < ABOUT_ROWS && i < start + 6; i++) {
         int y = 62 + (i - start) * 60;
         SDL_Rect clip = {0, (Sint16)y, 640, (Uint16)(y + 60 > 420 ? 420 - y : 60)};
         SDL_SetClipRect(screen, &clip);
@@ -575,7 +584,10 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
         mainui_draw_back_footer(screen, theme);
     }
     else {
-        mainui_draw_footer(screen, theme, 0, -1);
+        /* About and Wi-Fi count their rows as lists do: 3/10 on the third. */
+        int rows = page_rows(page);
+        int current = page->selected < 0 ? 0 : page->selected < rows ? page->selected + 1 : rows;
+        mainui_draw_footer(screen, theme, current, rows ? rows : -1);
     }
     if (page->kind == SET_ABOUT) {
         draw_about(page, screen, theme);
@@ -583,9 +595,7 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
     }
     const char *names[] = {"Luminance", "Hue", "Saturation", "Contrast"};
     const char *wifi_names[] = {"WIFI", "SSID", "Password", "Connect", "Scan"};
-    int count = page->kind == SET_DISPLAY ? 4
-                : page->kind == SET_WIFI  ? (page->wifi ? 1 + page->network_count : 1)
-                                          : 0;
+    int count = page->kind == SET_ABOUT ? 0 : page_rows(page);
     int start = page->start;
     const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
     for (int i = start; i < count && i < start + 5; i++) {
