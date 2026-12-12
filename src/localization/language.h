@@ -21,6 +21,8 @@ bool mainui_language_select(const MainUILanguages *list, const char *sd);
  * miyoo/app/lang, then lang_backup, then <fallback>/lang. Without it, the
  * built-in English strings are used. */
 bool mainui_language_load(const char *sd, const char *fallback);
+/* The translation of id, or fallback where it is missing, empty or only
+ * spaces, tabs or line breaks; text with spaces around it is kept whole. */
 const char *mainui_translate(int id, const char *fallback);
 void mainui_language_close(void);
 #endif

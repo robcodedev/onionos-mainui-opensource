@@ -39,6 +39,11 @@ for bad in ("../../evil.lang", "missing.lang", "notalang.txt"):
     assert title == english, bad
     assert "using built-in English" in stderr, (bad, stderr)
 
+# Onion hides a theme's labels by blanking them in miyoo/app/lang: a title
+# of only spaces shows the built-in English, not nothing.
+(SD / "miyoo/app/lang/blank.lang").write_text(json.dumps({"lang": "Blank", "15": " \t"}))
+assert settings("blank.lang")[0] == english, "A blanked Settings title shows nothing"
+
 # The same file name in miyoo/app/lang and lang_backup: startup and a selection
 # in Settings both use miyoo/app/lang, the folder stock reads.
 (SD / "miyoo/app/lang_backup").mkdir()

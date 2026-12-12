@@ -178,12 +178,21 @@ bool mainui_language_load(const char *sd, const char *fallback)
     return root != NULL;
 }
 
+/* Text that shows something: not empty, not only spaces, tabs or line
+ * breaks. Onion hides a theme's labels by blanking them in miyoo/app/lang;
+ * MainUI hides them through the theme's hideLabels instead, so a blanked
+ * string shows the built-in English rather than nothing. */
+static bool usable(const char *text)
+{
+    return text[strspn(text, " \t\n\r\v\f")] != 0;
+}
+
 const char *mainui_translate(int id, const char *fallback)
 {
     char key[24];
     snprintf(key, sizeof key, "%d", id);
     const cJSON *value = cJSON_GetObjectItemCaseSensitive(active, key);
-    return cJSON_IsString(value) && *value->valuestring ? value->valuestring : fallback;
+    return cJSON_IsString(value) && usable(value->valuestring) ? value->valuestring : fallback;
 }
 
 void mainui_language_close(void)

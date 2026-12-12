@@ -22,7 +22,7 @@ Image.new('RGB',(500,400),(255,0,0)).convert('P').save(SD/'Roms/FC/Imgs/A.png')
 CONFIG=SD/'.tmp_update/config/main-menu.json'
 CONFIG.write_text('{"menu":{"games":true,"apps":true,"settings":true},"settings":["language"]}')
 (SD/'system.json').write_text('{"language":"en.lang","preserve":123}')
-(SD/'miyoo/app/lang/en.lang').write_text('\ufeff'+json.dumps({'lang':'Custom test','15':'Custom settings','23':'Custom language','407':'Custom tweaks'}),encoding='utf-8')
+(SD/'miyoo/app/lang/en.lang').write_text('\ufeff'+json.dumps({'lang':'Custom test','15':'Custom settings','16':' ','17':'\t\r\n','18':'','19':' Spaced ','23':'Custom language','407':'Custom tweaks'}),encoding='utf-8')
 (SD/'miyoo/app/lang/bad.lang').write_text('{broken')
 subprocess.run([str(BUILD / "fixture-language"),str(SD),str(OUT/'missing-fallback')],check=True,cwd=ROOT)
 # The saved language is loaded at startup; start in German (from the Onion

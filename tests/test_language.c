@@ -20,6 +20,11 @@ int main(int argc, char **argv)
     assert(!strcmp(mainui_translate(15, "Settings"), "Custom settings"));
     assert(!strcmp(mainui_translate(407, "Tweaks"), "Custom tweaks"));
     assert(!strcmp(mainui_translate(9999, "fallback"), "fallback"));
+    /* Blanked by Onion's hidden labels: the built-in English instead. */
+    assert(!strcmp(mainui_translate(16, "Built-in"), "Built-in"));
+    assert(!strcmp(mainui_translate(17, "Built-in"), "Built-in"));
+    assert(!strcmp(mainui_translate(18, "Built-in"), "Built-in"));
+    assert(!strcmp(mainui_translate(19, "x"), " Spaced "));
     cJSON *saved = mainui_system_read(argv[1]);
     assert(!strcmp(cJSON_GetObjectItemCaseSensitive(saved, "language")->valuestring, "en.lang"));
     assert(cJSON_GetObjectItemCaseSensitive(saved, "preserve")->valueint == 123);
