@@ -3,7 +3,10 @@
 launcher. When the read of another page fails once (a lock held a moment
 too long, tests/sqlite_ioerr.c) and then reads, the return still finds the
 right row there, shows it, and A launches it: the failed read is tried
-again rather than skipped, and the error it left is not the list's."""
+again rather than skipped, and the error it left is not the list's. A page
+that stays unreadable is read once a row: with the error set, by the saved
+row's page, the rows after it are not read twice, and the readable rows
+before them do not clear it."""
 import json
 import os
 from pathlib import Path
@@ -44,18 +47,19 @@ ONCE = dict(os.environ, MAINUI_TEST_IOERR_ONCE="1", LD_PRELOAD=" ".join(filter(
     None, (asan, os.environ.get("LD_PRELOAD"), str(BUILD / "sqlite-ioerr.so")))))
 
 
-def collection(gba2_name):
-    """The same ROM as Alpha under GBA and as gba2_name under GBA2, with 70
-    other games, Game 000 to Game 069, after them by name."""
+def collection(gba2_name, games=70):
+    """The same ROM as Alpha under GBA and as gba2_name under GBA2, with
+    games other games, Game 000 to Game 069 by default, after them by name.
+    No gba2_name: neither Alpha."""
     unlink_if_exists(DB)
     with sqlite3.connect(DB) as db:
         db.execute("CREATE TABLE 'Library_roms' (id INTEGER PRIMARY KEY AUTOINCREMENT,disp TEXT "
                    "NOT NULL,path TEXT NOT NULL,imgpath TEXT NOT NULL,type INTEGER DEFAULT 0,"
                    "ppath TEXT NOT NULL,pinyin TEXT NOT NULL,cpinyin TEXT NOT NULL)")
         db.execute("CREATE INDEX browse ON 'Library_roms' (ppath,type DESC,disp COLLATE NOCASE)")
-        rows = [("Alpha", f"{GBA}:{ALPHA}"), (gba2_name, f"{GBA2}:{ALPHA}")]
-        rows += [(f"Game {i:03}", f"{GBA}:Game{i}.gba") for i in range(70)]
-        if gba2_name != "Alpha 2":
+        rows = [("Alpha", f"{GBA}:{ALPHA}"), (gba2_name, f"{GBA2}:{ALPHA}")] if gba2_name else []
+        rows += [(f"Game {i:03}", f"{GBA}:Game{i}.gba") for i in range(games)]
+        if gba2_name and gba2_name != "Alpha 2":
             rows.append(("Aardvark", f"{GBA}:Aardvark.gba"))
         db.executemany("INSERT INTO Library_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) "
                        "VALUES (?,?,'',0,'.','','')", rows)
@@ -104,4 +108,28 @@ for gba2_name, row in (("Game 062a", 65), ("Game 061a", 64)):
     command, log = run("A", system=None, env=ONCE)
     assert "[sqlite-ioerr] row query failed" in log, log[-2000:]
     assert command and f'"{GBA2}" "{ALPHA}"' in command, (gba2_name, command)
-print("a collection's return reads a failed page again and launches the game shown")
+# A page that stays unreadable (every read past 64 rows fails): launch
+# Game 070, then return with it gone. Its saved row is on that page, so the
+# error is set before the readable rows 0 to 63 are looked at, and stays:
+# each row past them is read once more, not twice. Ten more such rows cost
+# ten more reads.
+ALWAYS = dict(ONCE)
+del ALWAYS["MAINUI_TEST_IOERR_ONCE"]
+reads = []
+for games in (80, 90):
+    for entry in HANDOFF.iterdir():
+        entry.unlink()
+    collection(None, games)
+    command, _ = run("D" * 70 + "A")
+    assert command and "Game70.gba" in command, command
+    (HANDOFF / "cmd_to_run.sh").unlink()
+    with sqlite3.connect(DB) as db:
+        db.execute("DELETE FROM Library_roms WHERE disp = 'Game 070'")
+    db.close()
+    _, log = run("", system=None, env=ALWAYS)
+    # The lookup's reads: those before the first frame finds the page unreadable.
+    lookup = log.split("Cannot read cache page", 1)[0]
+    reads.append(lookup.count("[sqlite-ioerr] row query failed"))
+assert reads[1] - reads[0] == 10, reads
+print("a collection's return reads a failed page again and launches the game shown, "
+      "and reads a page that stays unreadable once a row")

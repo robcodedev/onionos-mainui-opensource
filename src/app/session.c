@@ -34,17 +34,21 @@ static bool selected_row(MainUICatalog *catalog, int row, bool by_launch, const 
 
 /* selected_row() for the restore's lookup, telling a row that cannot be read
  * from one that does not match: a read that fails, setting the list's error
- * where it had none (clean), is tried once more, as a lock held a moment
- * too long passes; still failing, the row is no match and the error stays,
- * as for any unreadable page. Not inlined: the caller's frame is large. */
+ * where it had none before this row, is tried once more, as a lock held a
+ * moment too long passes; still failing, the row is no match and the error
+ * stays, as for any unreadable page. With the error already set, by an
+ * earlier row or before the lookup, a row is read once and the error kept,
+ * so a page that stays unreadable costs one query a row. Not inlined: the
+ * caller's frame is large. */
 static __attribute__((noinline)) bool restore_match(MainUICatalog *catalog, int row, bool by_launch,
                                                     const char *resolved, const char *selected_key,
-                                                    const char *launch, bool clean)
+                                                    const char *launch)
 {
+    bool failed_before = *catalog->error != 0;
     if (selected_row(catalog, row, by_launch, resolved, selected_key, launch)) {
         return true;
     }
-    if (!clean || !*catalog->error) {
+    if (failed_before || !*catalog->error) {
         return false;
     }
     catalog->error[0] = 0;
@@ -460,12 +464,12 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
                 bool clean = !*pending.catalog->error;
                 if (candidate >= 0 && candidate < mainui_browser_count(pending.catalog) &&
                     restore_match(pending.catalog, candidate, by_launch, resolved, selected_key,
-                                  launch, clean)) {
+                                  launch)) {
                     found = candidate;
                 }
                 for (int row = 0; found < 0 && row < mainui_browser_count(pending.catalog); row++) {
                     if (restore_match(pending.catalog, row, by_launch, resolved, selected_key,
-                                      launch, clean)) {
+                                      launch)) {
                         found = row;
                     }
                 }
