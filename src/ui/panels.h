@@ -20,6 +20,9 @@ void mainui_draw_page_header(SDL_Surface *screen, MainUITheme *theme, const char
                              const char *title, MainUIHeaderIcon icon, SDL_Surface *picture);
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling);
 void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id);
+/* A confirmation's title and body: each its translation, or its own
+ * built-in English where missing or blank (none for an unknown ID). */
+void mainui_confirmation_texts(int title_id, int body_id, const char **title, const char **body);
 void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title,
                                    const char *body);
 /* Black at 0xAA alpha over 640x420, made once for the screen's format. */

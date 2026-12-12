@@ -199,7 +199,7 @@ static void check_confirmation_labels(void)
     theme.hint_color = (SDL_Color){1, 254, 3, 0};
     Uint32 mark = SDL_MapRGB(screen->format, 1, 254, 3);
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 40, 80, 120));
-    mainui_draw_confirmation(screen, &theme, 0, 0);
+    mainui_draw_confirmation(screen, &theme, 86, 108);
     SDL_Surface *background = theme.loading_background;
     assert(background && theme.buttons[0] && theme.buttons[1]);
     int x = (640 - background->w) / 2, y = (480 - background->h) / 2;

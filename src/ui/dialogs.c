@@ -256,15 +256,43 @@ void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, cons
     }
 }
 
+/* The built-in English of a confirmation's title or body, by its own ID,
+ * so a missing or blank translation never shows another action's text (Delete
+ * ROM's as Shutdown's). */
+static const char *confirmation_english(int id)
+{
+    switch (id) {
+    case 77:
+        return "Clear recent list?";
+    case 78:
+        return "Note: SD card content\nwill not be deleted.";
+    case 81:
+        return "Remove from favorites list?";
+    case 86:
+        return "Shutdown";
+    case 108:
+        return "Are you sure you want to\nturn off your device?";
+    case 116:
+        return "Delete game from SD card?";
+    case 117:
+        return "Confirm that you want to delete\nthis game from your SD card.";
+    case 404:
+        return "Delete folder";
+    default:
+        return "";
+    }
+}
+
+void mainui_confirmation_texts(int title_id, int body_id, const char **title, const char **body)
+{
+    *title = mainui_translate(title_id, confirmation_english(title_id));
+    *body = mainui_translate(body_id, confirmation_english(body_id));
+}
+
 void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id)
 {
-    const char *title = mainui_translate(title_id, title_id == 77    ? "Clear recent list?"
-                                                   : title_id == 404 ? "Delete folder"
-                                                                     : "Shutdown");
-    const char *body = mainui_translate(
-        body_id, body_id == 78   ? "Note: SD card content\nwill not be deleted."
-                 : body_id == 81 ? "Remove from favorites list?"
-                                 : "Are you sure you want to\nturn off your device?");
+    const char *title, *body;
+    mainui_confirmation_texts(title_id, body_id, &title, &body);
     mainui_draw_confirmation_text(screen, theme, title, body);
 }
 
