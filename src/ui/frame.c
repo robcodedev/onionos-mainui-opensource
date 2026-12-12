@@ -16,6 +16,15 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
         SDL_Rect destination = clip;
         SDL_BlitSurface(theme->background, &clip, screen, &destination);
     }
+    /* Under a popup, the background behind the bar is darkened as the rows
+     * above are, before the bar and its hints: where the bar is see-through
+     * (rounded corners, a bar apart from the edges) it stayed light. */
+    SDL_Surface *dim = theme->footer_dimmed ? mainui_popup_dim(screen, theme) : NULL;
+    if (dim) {
+        SDL_Rect rows = {0, 0, 640, 60};
+        SDL_Rect destination = {0, 420, 0, 0};
+        SDL_BlitSurface(dim, &rows, screen, &destination);
+    }
     mainui_blit(screen, theme->footer, 0, 420);
     /* Which hints there are is decided before hidden hints become blank. */
     const bool present[] = {open != NULL, back != NULL};

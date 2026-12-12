@@ -114,6 +114,10 @@ typedef struct {
     SDL_Surface *expert_selection; /* skin/bg-ra-list-item.png */
     TTF_Font *expert_font;         /* Expert labels: grid.fontascii or list.font */
     SDL_Surface *popup_dim;        /* black at 0xAA alpha over 640x420 */
+    /* Set by the app for each frame drawn under the context menu, a
+     * confirmation or a message: footers darken the background behind
+     * their bar with popup_dim. */
+    bool footer_dimmed;
     SDL_Color grid_color[2], hint_color, title_color, page_color, total_color;
     /* gamelist.searchColor for the matched part of a title in an in-list
      * search; without it (search_color_set false) a colour that stands out

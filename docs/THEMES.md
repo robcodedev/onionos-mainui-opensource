@@ -162,7 +162,7 @@ Confirmations, the Refresh roms panel and messages are drawn on `skin/pop-bg.png
 The title is drawn in `total.color` and the text in `grid.color`, as stock's dialog does; messages use the same two colours, the hint as the text.
 Both keys are mainly used elsewhere (the footer's page count, the console grid), so check them against `pop-bg.png`: a colour close to the art's leaves that text hard to read or invisible, in stock as here. TechDweeb's dialog title, in its `total.color`, is an example.
 A message's title, text and hint are centred together in the image, at least 30 px from its top and 45 px from its bottom, with the text 50 px from its sides; a message whose text does not fit there, or a theme without the image, gets a plain dark panel instead.
-Behind the context menu, messages and confirmations the screen above the footer is darkened with black at 0xAA alpha, as in stock.
+Behind the context menu, messages and confirmations the screen above the footer is darkened with black at 0xAA alpha, as in stock. Where the footer bar is see-through, such as rounded corners or a bar apart from the edges, the background behind it is darkened too; the bar and its hints are not.
 
 Test unusually large fonts, borders, icons and preview art on the device: assets are cropped, not rearranged, when they do not fit.
 

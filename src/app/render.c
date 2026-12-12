@@ -1059,6 +1059,12 @@ static bool recover_page(MainUIApp *ui, const MainUILaunchSource *source)
 static bool compose_full_frame(MainUIApp *ui)
 {
     ui->systems_drawn = false;
+    /* As the popup darkens the rows above the footer (below), the footer
+     * darkens what shows through its bar. Not under the keyboard, which
+     * covers the screen. */
+    ui->theme.footer_dimmed =
+        !ui->name_input.open && ((ui->context_open && ui->context.visible_count) ||
+                                 ui->confirmation >= 0 || *ui->message_title);
     if (ui->catalog_job.thread) {
         /* Retain the previous frame until the catalog result is ready. */
     }

@@ -5,20 +5,28 @@
 #include <stdio.h>
 #include <string.h>
 
-void mainui_dim_popup_background(SDL_Surface *screen, MainUITheme *theme)
+SDL_Surface *mainui_popup_dim(SDL_Surface *screen, MainUITheme *theme)
 {
     if (!theme->popup_dim) {
         SDL_PixelFormat *format = screen->format;
         theme->popup_dim = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 420, format->BitsPerPixel,
                                                 format->Rmask, format->Gmask, format->Bmask, 0);
         if (!theme->popup_dim) {
-            return;
+            return NULL;
         }
         SDL_FillRect(theme->popup_dim, NULL, SDL_MapRGB(theme->popup_dim->format, 0, 0, 0));
         SDL_SetAlpha(theme->popup_dim, SDL_SRCALPHA, 0xaa);
     }
+    return theme->popup_dim;
+}
+
+void mainui_dim_popup_background(SDL_Surface *screen, MainUITheme *theme)
+{
     SDL_Rect destination = {0, 0, 0, 0};
-    SDL_BlitSurface(theme->popup_dim, NULL, screen, &destination);
+    SDL_Surface *dim = mainui_popup_dim(screen, theme);
+    if (dim) {
+        SDL_BlitSurface(dim, NULL, screen, &destination);
+    }
 }
 
 void mainui_dim_popup_screen(SDL_Surface *screen, MainUITheme *theme)
