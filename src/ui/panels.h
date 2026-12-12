@@ -76,7 +76,9 @@ void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *ti
                          const char *body);
 /* Draw stock Empty.png at its natural size, centered in the 640x480 surface. */
 void mainui_draw_empty(SDL_Surface *screen, MainUITheme *theme);
-/* Favorite folders show direct game count instead of the normal current/total. */
+/* A folder in a game list, or a listed console, shows its game count, "(N)",
+ * instead of the normal current/total, always ending at x 620, or starting
+ * at x 20 with the alternative footer. */
 void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int count);
 /* Popup hints use translated OK/CANCEL with the same theme spacing as lists. */
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme);

@@ -160,8 +160,8 @@ static void check_back(void)
     assert(same());
 }
 
-/* A Favorites folder's footer: hints, and its game count where the page
- * counter goes, at the right as in v1.0.9 or from x 20. */
+/* A folder's footer, in a game list or for a listed console: hints, and its
+ * game count where the page counter goes, at the right or from x 20. */
 static void check_folder(int count)
 {
     clear(screen);
@@ -173,8 +173,10 @@ static void check_folder(int count)
         char value[32];
         snprintf(value, sizeof value, "(%d)", count);
         SDL_Surface *games = text(value, theme.total_color);
-        int left = theme.footer_alt ? 20 : (count > 99 ? 600 : 620) - games->w;
-        mainui_blit(expected, games, left, 450 - games->h / 2);
+        /* Ending at x 620 for any count, (99) and (100) alike, on the
+         * hints' line. */
+        int left = theme.footer_alt ? 20 : 620 - games->w;
+        mainui_blit(expected, games, left, 449 - games->h / 2);
     }
     assert(same());
 }
@@ -188,6 +190,8 @@ static void check_all(void)
     check_popup();
     check_back();
     check_folder(5);
+    check_folder(99);
+    check_folder(100);
     check_folder(120);
 }
 

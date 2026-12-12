@@ -396,9 +396,12 @@ void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int coun
     char value[32];
     snprintf(value, sizeof value, "(%d)", count);
     SDL_Surface *text = mainui_theme_text(theme, theme->hint_font, value, theme->total_color);
+    /* Ending at x 620 whatever the count, as the selection changes it, and on
+     * the hints' line, y 449. The page counter keeps stock's 20 px above 99
+     * (mainui_draw_footer()): its total stays while a list scrolls. */
     if (text) {
-        int left = theme->footer_alt ? 20 : (count > 99 ? 600 : 620) - text->w;
-        mainui_blit(screen, text, left, 450 - text->h / 2);
+        int left = theme->footer_alt ? 20 : 620 - text->w;
+        mainui_blit(screen, text, left, 449 - text->h / 2);
     }
 }
 
