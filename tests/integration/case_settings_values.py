@@ -80,4 +80,43 @@ for actions, top, about in (("E", 60, False), ("EDDE", 62, False), ("EDDDE", 62,
     check(actions, top, False, False, about)
     screen_cache = screen(actions, {"valuecolor": "#FF00000", "arrows": True})
     check(actions, top, False, False, about)
+
+# Settings' Wi-Fi row on a Mini+: its value between arrows like the others,
+# and an address too wide for the lane over the arrows' room, without them.
+RUNTIME = OUT / "runtime"
+RUNTIME.mkdir()
+for name, value in (("deviceModel", "354"), ("percBat", "63"), ("charging", "0"),
+                    ("sleeping", "0"), ("lid", "1")):
+    (RUNTIME / name).write_text(value)
+(SD / ".tmp_update/config/main-menu.json").write_text(json.dumps(
+    {"menu": {"settings": True}, "settings": ["wifi", "brightness"]}))
+
+
+def wifi_row(status, wifi):
+    (RUNTIME / "wifi-status.txt").write_text(status)
+    (SD / "system.json").write_text(json.dumps({"wifi": wifi}))
+    (RUNTIME / "console-position.json").unlink(missing_ok=True)
+    config = json.loads(json.dumps(BASE))
+    config["list"]["valuecolor"] = "#FF0000"
+    (THEME / "config.json").write_text(json.dumps(config))
+    target = OUT / "wifi.bmp"
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(THEME),
+                    "--fallback", str(ONION_THEME), "--device-dir", str(RUNTIME), "--input", "ED",
+                    "--snapshot", str(target)], cwd=ROOT, check=True, timeout=30,
+                   capture_output=True)
+    with Image.open(target) as image:
+        return image.convert("RGB")
+
+
+connected = "wpa_state=COMPLETED\nssid=Home\nip_address=%s\n"
+for status, wifi, arrows in ((connected % "10.0.0.2", 1, True), ("wpa_state=DISCONNECTED\n", 0, True),
+                             (connected % "255.255.255.255", 1, False)):
+    image = wifi_row(status, wifi)
+    # Wi-Fi is row 0, unselected (Brightness is): its value in valuecolor.
+    value = [x for x in range(640) for y in range(65, 115) if image.getpixel((x, y)) == VALUE]
+    assert value, status
+    shown = LEFT in row(image, 60, 352, 376) and RIGHT in row(image, 60, 576, 600)
+    assert shown == arrows, status
+    if not arrows:
+        assert min(value) < 376 or max(value) >= 576, (min(value), max(value))
 print("Settings values follow list.valuecolor and list.arrows")

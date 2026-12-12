@@ -29,8 +29,27 @@ void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const ch
     const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
     SDL_Surface *left = art->left, *right = art->right;
     int right_width = right ? right->w : 24;
-    int lane = 640 - right_width - 240;
-    if (selected || !theme->arrows_selected) {
+    int lane = 640 - right_width - 240, width = 200, measured = 0;
+    char shown[256];
+    snprintf(shown, sizeof shown, "%s", value);
+    TTF_SizeUTF8(theme->menu_font, shown, &measured, NULL);
+    /* A value too wide for the lane (a long Wi-Fi address) takes its
+     * arrows' room instead of losing its end, and only wider still ends in
+     * "...", cut between characters. */
+    bool wide = measured > width;
+    if (wide) {
+        lane -= left ? left->w : 0;
+        width += (left ? left->w : 0) + right_width;
+        size_t length = strlen(shown);
+        while (measured > width && length) {
+            do {
+                --length;
+            } while (length && ((unsigned char)shown[length] & 0xc0) == 0x80);
+            snprintf(shown + length, sizeof shown - length, "...");
+            TTF_SizeUTF8(theme->menu_font, shown, &measured, NULL);
+        }
+    }
+    else if (selected || !theme->arrows_selected) {
         if (left) {
             mainui_blit(screen, left, lane - left->w, y + (60 - left->h) / 2);
         }
@@ -38,22 +57,22 @@ void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const ch
             mainui_blit(screen, right, 640 - right_width - 40, y + (60 - right->h) / 2);
         }
     }
-    SDL_Surface *text = TTF_RenderUTF8_Blended(theme->menu_font, value,
+    SDL_Surface *text = TTF_RenderUTF8_Blended(theme->menu_font, shown,
                                                selected ? theme->color : theme->value_color);
     if (!text) {
         return;
     }
     SDL_Rect row;
     SDL_GetClipRect(screen, &row);
-    SDL_Rect clip = {(Sint16)lane, row.y, 200, row.h};
+    SDL_Rect clip = {(Sint16)lane, row.y, (Uint16)width, row.h};
     SDL_SetClipRect(screen, &clip);
-    mainui_blit(screen, text, text->w > 200 ? lane : lane + (200 - text->w) / 2, text_y);
+    mainui_blit(screen, text, lane + (width - text->w) / 2, text_y);
     SDL_SetClipRect(screen, &row);
     SDL_FreeSurface(text);
 }
 
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
-                          const MainUIStockSettings *settings)
+                          const MainUIStockSettings *settings, const char *wifi)
 {
     /* Counted as stock counts a list: the selected row of the rows shown. */
     list_frame(screen, theme, NULL, mainui_translate(15, "Settings"), MAINUI_HEADER_SETTINGS,
@@ -75,17 +94,22 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
         if (icon) {
             mainui_blit(screen, icon, 20, y + (60 - icon->h) / 2);
         }
+        MainUISettingKind kind = settings->rows[i];
+        /* Wi-Fi's label stops before its value's left arrow. */
+        if (kind == SET_WIFI) {
+            int right_width = art->right ? art->right->w : 24;
+            int lane = 640 - right_width - 240 - (art->left ? art->left->w : 0);
+            SDL_Rect label = {0, (Sint16)y, (Uint16)(lane > 0 ? lane : 0), 60};
+            SDL_SetClipRect(screen, &label);
+        }
         mainui_label(screen, theme->menu_font, theme->color,
                      mainui_stock_setting_label(settings->rows[i]), 80,
                      y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
-        MainUISettingKind kind = settings->rows[i];
-        if (kind == SET_WIFI && theme->wifi_online && *theme->wifi_address) {
-            int width = 0;
-            TTF_SizeUTF8(theme->menu_font, theme->wifi_address, &width, NULL);
-            mainui_label(screen, theme->menu_font,
-                         i == settings->selected ? theme->color : theme->value_color,
-                         theme->wifi_address, 600 - width,
-                         y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
+        SDL_SetClipRect(screen, &clip);
+        if (kind == SET_WIFI) {
+            mainui_draw_setting_value(screen, theme, wifi ? wifi : "", y,
+                                      y + (60 - TTF_FontHeight(theme->menu_font)) / 2,
+                                      i == settings->selected);
         }
         if (kind == SET_BRIGHTNESS || kind == SET_SOUND || kind == SET_SLEEP) {
             char value[48];

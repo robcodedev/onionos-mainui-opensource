@@ -171,6 +171,7 @@ void mainui_stock_settings_load(MainUIStockSettings *settings, const char *direc
         }
         settings->values[numeric[i]] = number;
     }
+    settings->values[SET_WIFI] = mainui_system_wifi(system);
     cJSON_Delete(system);
 }
 

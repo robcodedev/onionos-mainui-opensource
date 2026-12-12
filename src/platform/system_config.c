@@ -342,6 +342,14 @@ int mainui_system_default_lumination(int model)
     return model == 354 || model == 285 ? 10 : 7;
 }
 
+int mainui_system_wifi(const cJSON *settings)
+{
+    const cJSON *wifi = cJSON_GetObjectItemCaseSensitive(settings, "wifi");
+    return cJSON_IsNumber(wifi) && (wifi->valuedouble == 0 || wifi->valuedouble == 1)
+               ? (int)wifi->valuedouble
+               : -1;
+}
+
 int mainui_system_monitor_value(const cJSON *settings, const char *key, int model)
 {
     static const struct {

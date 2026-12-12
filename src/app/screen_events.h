@@ -7,6 +7,9 @@
 bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event);
 bool mainui_screen_language_open(MainUIApp *ui, SDLKey key);
 bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key);
+/* A Settings value could not be saved (NOT_SAVED or PARTLY): a message, or
+ * for a damaged system.json one per session. */
+void mainui_settings_save_failed(MainUIApp *ui, MainUISettingsResult result);
 bool mainui_screen_apps(MainUIApp *ui, SDLKey key);
 /* Screen handlers return false to continue routing. A context-menu section
  * action also sets requested_section for home_key to perform the transition.

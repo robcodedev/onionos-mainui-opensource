@@ -2,6 +2,7 @@
 #include "app/loop.h"
 #include "app/render.h"
 #include "app/screen_events.h"
+#include "app/wifi_power.h"
 #include "localization/language.h"
 #include "platform/audio.h"
 #include "platform/input.h"
@@ -33,7 +34,6 @@ static Uint32 timer_tick(Uint32 interval, void *unused)
 }
 
 /* Stock's text for a Wi-Fi connection that failed (its translation 154). */
-#define WIFI_FAILED "Fail to connect\nCheck your password\nOr reboot router"
 /* Joins took up to about 30 s on a noisy channel in testing. */
 #define WIFI_JOIN_MS 30000u
 
@@ -65,7 +65,8 @@ static void wifi_join_check(MainUIApp *ui)
         ui->wifi_join_watch = false;
     }
     else if (!ui->wifi_join_failed && (Sint32)(SDL_GetTicks() - ui->wifi_join_until) >= 0) {
-        snprintf(page->message, sizeof page->message, "%s", mainui_translate(154, WIFI_FAILED));
+        snprintf(page->message, sizeof page->message, "%s",
+                 mainui_translate(154, MAINUI_WIFI_FAILED));
         page->message_held = true;
         ui->wifi_join_failed = true;
         fprintf(stderr, "[wifi] %s not joined within %u s\n", ui->wifi_join_ssid,
@@ -99,6 +100,37 @@ static void wifi_connecting_message(MainUIApp *ui)
     }
     snprintf(page->message, sizeof page->message, "%s", MAINUI_WIFI_CONNECTING);
     page->message_held = false;
+}
+
+/* Whether system.json saves Wi-Fi as off. It checks the SD card's stamp,
+ * not its JSON, if system.json has not changed since the last call; a change
+ * made by another program shows on Settings and an open Wi-Fi page. */
+static bool saved_wifi_off(MainUIApp *ui)
+{
+    static MainUIFileStamp system_stamp;
+    static char system_sd[4096];
+    static bool known, wifi_disabled;
+    char path[4096];
+    int n = snprintf(path, sizeof path, "%s/system.json", ui->sd);
+    if (n > 0 && n < (int)sizeof path) {
+        MainUIFileStamp current = mainui_file_stamp(path);
+        if (!known || strcmp(system_sd, ui->sd) ||
+            !mainui_file_stamp_equal(system_stamp, current)) {
+            cJSON *system = mainui_system_read(ui->sd);
+            const cJSON *wifi = cJSON_GetObjectItemCaseSensitive(system, "wifi");
+            wifi_disabled = cJSON_IsNumber(wifi) && wifi->valuedouble == 0;
+            mainui_wifi_external(ui, mainui_system_wifi(system));
+            cJSON_Delete(system);
+            system_stamp = current;
+            snprintf(system_sd, sizeof system_sd, "%s", ui->sd);
+            known = true;
+        }
+    }
+    else {
+        wifi_disabled = false;
+        known = false;
+    }
+    return wifi_disabled;
 }
 
 bool mainui_poll_jobs(MainUIApp *ui)
@@ -145,6 +177,10 @@ bool mainui_poll_jobs(MainUIApp *ui)
             if (!completed && operation && *ui->device_job.adapter.error) {
                 fprintf(stderr, "[wifi] %s\n", ui->device_job.adapter.error);
             }
+            /* A status read after turning Wi-Fi on or off is the first to use. */
+            if (completed > 0 && operation == 0) {
+                ui->wifi_status_stale = false;
+            }
             if (completed >= 0 && operation && ui->settings_page.open &&
                 ui->settings_page.kind == SET_WIFI) {
                 if (!ui->settings_page.message_held) {
@@ -161,11 +197,9 @@ bool mainui_poll_jobs(MainUIApp *ui)
                     snprintf(ui->settings_page.retry_ssid, sizeof ui->settings_page.retry_ssid,
                              "%s", ui->device_job.ssid);
                 }
-                if (!completed && (operation == 3 || operation == 5 || operation == 7)) {
+                if (!completed && (operation == 3 || operation == 7)) {
                     snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
-                             operation == 5 && *ui->device_job.adapter.error
-                                 ? ui->device_job.adapter.error
-                                 : mainui_translate(154, WIFI_FAILED));
+                             mainui_translate(154, MAINUI_WIFI_FAILED));
                     ui->settings_page.message_held = true;
                 }
                 /* The password is only checked as the network is joined.
@@ -188,6 +222,11 @@ bool mainui_poll_jobs(MainUIApp *ui)
                     ui->next_wifi_scan = SDL_GetTicks();
                 }
             }
+            /* Turning Wi-Fi on or off ended, or could not start after the
+             * change before it (completed 0): Settings and the page say so. */
+            if (completed >= 0 && (operation == 5 || operation == 6)) {
+                mainui_wifi_power_done(ui, operation, completed > 0);
+            }
         }
         /* No scan while a keyboard is open or a connection is under way:
          * one job runs at a time, and the status refreshes that tell the
@@ -195,7 +234,16 @@ bool mainui_poll_jobs(MainUIApp *ui)
         if (wifi_visible && ui->settings_page.wifi && !ui->device_job.thread &&
             !ui->name_input.open && !ui->wifi_connecting &&
             (Sint32)(SDL_GetTicks() - ui->next_wifi_scan) >= 0) {
-            if (mainui_device_job_start(&ui->device_job, &ui->device_adapter, 4, NULL, NULL)) {
+            /* A scan turns Wi-Fi on: none while Wi-Fi is saved off, whether
+             * another program turned it off since the last poll or a failed
+             * Off left the switch showing ON. Checked again at the next one. */
+            bool saved_off = ui->real_device && ui->device_status.model.wifi && !ui->snapshot &&
+                             saved_wifi_off(ui);
+            if (saved_off) {
+                ui->next_wifi_scan = SDL_GetTicks() + 5500;
+            }
+            else if (ui->settings_page.wifi &&
+                     mainui_device_job_start(&ui->device_job, &ui->device_adapter, 4, NULL, NULL)) {
                 ui->next_wifi_scan = SDL_GetTicks() + 5500;
                 if (!ui->settings_page.network_count && !ui->settings_page.message_held) {
                     snprintf(ui->settings_page.message, sizeof ui->settings_page.message,
@@ -217,6 +265,15 @@ bool mainui_poll_jobs(MainUIApp *ui)
             }
             int previous_sleep = ui->device_status.sleeping;
             ui->device_status = mainui_device_status(&ui->device_adapter);
+            /* Without a real device no status job runs: its files are read
+             * as they are, and are the status after a power change. */
+            if (!ui->real_device) {
+                ui->wifi_status_stale = false;
+            }
+            /* Joined: a later disconnect shows at once, not as ON. */
+            if (!ui->wifi_status_stale && ui->device_status.wifi == 1) {
+                ui->wifi_joining = false;
+            }
             ui->next_battery_check = now + 1000;
             if (!ui->battery_override) {
                 ui->theme.battery_percent = ui->device_status.battery;
@@ -252,30 +309,7 @@ bool mainui_poll_jobs(MainUIApp *ui)
             }
             if (refresh_due && ui->real_device && ui->device_status.model.wifi &&
                 !ui->device_job.thread && !ui->snapshot) {
-                /* A status poll checks the SD card's stamp, not its JSON, if
-                 * system.json has not changed since the last poll. */
-                static MainUIFileStamp system_stamp;
-                static char system_sd[4096];
-                static bool known, wifi_disabled;
-                char path[4096];
-                int n = snprintf(path, sizeof path, "%s/system.json", ui->sd);
-                if (n > 0 && n < (int)sizeof path) {
-                    MainUIFileStamp current = mainui_file_stamp(path);
-                    if (!known || strcmp(system_sd, ui->sd) ||
-                        !mainui_file_stamp_equal(system_stamp, current)) {
-                        cJSON *system = mainui_system_read(ui->sd);
-                        const cJSON *wifi = cJSON_GetObjectItemCaseSensitive(system, "wifi");
-                        wifi_disabled = cJSON_IsNumber(wifi) && wifi->valuedouble == 0;
-                        cJSON_Delete(system);
-                        system_stamp = current;
-                        snprintf(system_sd, sizeof system_sd, "%s", ui->sd);
-                        known = true;
-                    }
-                }
-                else {
-                    wifi_disabled = false;
-                    known = false;
-                }
+                bool wifi_disabled = saved_wifi_off(ui);
                 if (!wifi_disabled) {
                     mainui_device_job_start(&ui->device_job, &ui->device_adapter, 0, NULL, NULL);
                 }

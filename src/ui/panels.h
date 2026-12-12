@@ -35,15 +35,17 @@ void mainui_draw_media_context(SDL_Surface *screen, MainUITheme *theme,
                                const MainUIContext *context);
 void mainui_draw_languages(SDL_Surface *screen, MainUITheme *theme, const MainUILanguages *list);
 void mainui_draw_footer(SDL_Surface *screen, MainUITheme *theme, int page, int total);
-/* A Settings value between its arrows, in the 200 px lane stock's Settings
- * reserves (0x28f34) for the row at y: centred, or from the lane's start
- * when wider, and clipped to it. Unselected, it is in list.valuecolor; with
- * list.arrows "selected", only a selected row shows its arrows. The value
- * stays where it is either way. text_y is the value's top. */
+/* A Settings value between its arrows, centred in the 200 px lane stock's
+ * Settings reserves (0x28f34) for the row at y. A wider one takes the
+ * arrows' room too, without arrows, and ends in "..." if still too wide.
+ * Unselected, it is in list.valuecolor; with list.arrows "selected", only a
+ * selected row shows its arrows. The value stays where it is either way.
+ * text_y is the value's top. */
 void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const char *value, int y,
                                int text_y, bool selected);
+/* wifi: the Wi-Fi row's value (mainui_wifi_status_text()). */
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
-                          const MainUIStockSettings *settings);
+                          const MainUIStockSettings *settings, const char *wifi);
 /* favorite[row], for the four rows from view->start (NULL for none): the
  * app is a Favorite, marked with the theme's skin/ic-favorite-mark.png at the
  * row's right. With that image, every row's text stops short of it. */

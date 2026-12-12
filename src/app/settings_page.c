@@ -364,6 +364,12 @@ static int wifi_control(const MainUISettingsPage *page, int row)
     return row == 0 ? 0 : row + 4;
 }
 
+bool mainui_settings_page_switch_key(const MainUISettingsPage *page, SDLKey key)
+{
+    return page->open && page->kind == SET_WIFI && wifi_control(page, page->selected) == 0 &&
+           (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_RETURN);
+}
+
 int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *sd,
                              const char *runtime)
 {
@@ -437,25 +443,9 @@ int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *s
     }
     if (page->kind == SET_WIFI) {
         int control = wifi_control(page, page->selected);
+        /* As on Settings' Wi-Fi row: Left off, Right on; A switches it. */
         if (control == 0 && (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_RETURN)) {
-            cJSON *value = cJSON_CreateNumber(!page->wifi);
-            bool ok = value && mainui_system_write(sd, "wifi", value);
-            cJSON_Delete(value);
-            if (ok) {
-                page->wifi = !page->wifi;
-            }
-            /* Not saved: the switch stays, and the page says so until the
-             * next button. */
-            snprintf(page->message, sizeof page->message, "%s",
-                     ok ? "" : "Could not save system.json.");
-            page->message_held = !ok;
-            if (ok) {
-                page->network_count = 0;
-                page->selected = page->start = 0;
-            }
-            if (ok && page->managed_device) {
-                return page->wifi ? 5 : 6;
-            }
+            return key == SDLK_RIGHT || (key == SDLK_RETURN && !page->wifi) ? 5 : 6;
         }
         else if (key == SDLK_RETURN && page->wifi && control >= 5 &&
                  control - 5 < page->network_count) {
@@ -629,9 +619,12 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
                      control < 5 ? mainui_translate((int[]){131, 135, 136, 133, 140}[control],
                                                     wifi_names[control])
                                  : page->networks[control - 5]);
+            /* ON... or OFF... while Wi-Fi is being turned on or off. */
             if (control == 0) {
-                snprintf(value, sizeof value, "%s",
-                         mainui_translate(page->wifi ? 104 : 105, page->wifi ? "ON" : "OFF"));
+                bool on = page->power_pending ? page->power_pending == 5 : page->wifi;
+                snprintf(value, sizeof value, "%s%s",
+                         mainui_translate(on ? 104 : 105, on ? "ON" : "OFF"),
+                         page->power_pending ? "..." : "");
             }
             if (control == 1) {
                 snprintf(value, sizeof value, "%s", page->ssid);

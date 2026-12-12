@@ -409,19 +409,20 @@ int main(int argc, char **argv)
     page.selected = 3;
     assert(mainui_settings_page_key(&page, SDLK_RETURN, NULL, NULL) == 3);
     mainui_remove_file(saved_file);
-    /* The switch: saved, it changes; not saved, it stays and the page says
-     * so until the next button. */
+    /* The switch asks: Left off, Right on, A the other way. It saves and
+     * changes nothing itself (mainui_wifi_request(), test_screen_events.c). */
     page = (MainUISettingsPage){.kind = SET_WIFI, .open = true, .managed_device = true, .wifi = 1};
-    char missing[4200];
-    snprintf(missing, sizeof missing, "%s/no-such-card", root);
-    assert(mainui_settings_page_key(&page, SDLK_RETURN, missing, NULL) >= 0);
-    assert(page.wifi == 1 && page.message_held &&
-           !strcmp(page.message, "Could not save system.json."));
     put(root, "system.json", "{\"wifi\": 1}\n");
-    assert(mainui_settings_page_key(&page, SDLK_RETURN, root, NULL) >= 0);
-    assert(page.wifi == 0 && !page.message_held && !*page.message);
+    assert(mainui_settings_page_key(&page, SDLK_RETURN, root, NULL) == 6 && page.wifi == 1);
+    assert(mainui_settings_page_key(&page, SDLK_LEFT, root, NULL) == 6);
+    assert(mainui_settings_page_key(&page, SDLK_RIGHT, root, NULL) == 5);
+    page.wifi = 0;
+    assert(mainui_settings_page_key(&page, SDLK_RETURN, root, NULL) == 5 && page.wifi == 0);
     char system[4200];
     snprintf(system, sizeof system, "%s/system.json", root);
+    char *unchanged = mainui_read_text(system, 4096);
+    assert(unchanged && !strcmp(unchanged, "{\"wifi\": 1}\n"));
+    free(unchanged);
     mainui_remove_file(system);
     page = (MainUISettingsPage){0};
     put(root, "wifi-scan.txt",

@@ -152,6 +152,19 @@ typedef struct {
     /* A connection is under way, from its start until it is joined, fails
      * or the Wi-Fi page is left: the page says so, and scans wait. */
     bool wifi_connecting;
+    /* The last Wi-Fi power change failed, or could not start: Settings shows
+     * the status as it is read, and the same change can be asked again. */
+    bool wifi_power_failed;
+    int wifi_failed_value; /* the saved Wi-Fi value whose change failed */
+    /* Wi-Fi was turned on or off: the status read before is not used until
+     * a status job has run after it. */
+    bool wifi_status_stale;
+    /* Wi-Fi was just turned on: until wifi_join_by, its row shows ON while
+     * the status says it is not connected yet, as it joins a network. */
+    bool wifi_joining;
+    Uint32 wifi_join_by;
+    /* The key being handled repeats one held down (SDL key repeat). */
+    bool key_repeat;
     MainUICatalog *apps;
     MainUICatalog *games;
     MainUICatalog *expert;

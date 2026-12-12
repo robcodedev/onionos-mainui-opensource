@@ -79,6 +79,9 @@ int mainui_system_monitor_value(const cJSON *settings, const char *key, int mode
  * Mini+ (354) and Mini Flip (285), 7 on the Mini (283) and any other model.
  * Brightness 7 and hue, saturation and contrast 10 are the same on all. */
 int mainui_system_default_lumination(int model);
+/* The saved Wi-Fi switch in system.json: 1 on, 0 off, -1 for no value or
+ * another one. */
+int mainui_system_wifi(const cJSON *settings);
 /* system.json exists but its content cannot be used (not a JSON object, NUL
  * bytes, too large), as opposed to missing, blank or an I/O error. Nothing
  * resets or rewrites it: it holds settings other programs share. */

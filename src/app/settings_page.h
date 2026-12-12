@@ -24,6 +24,9 @@ typedef struct {
     char retry_ssid[33];
     /* A Wi-Fi failure in message stays until the next button press. */
     bool message_held;
+    /* The Wi-Fi power change being made, set before each draw: 5 turning on,
+     * 6 turning off, 0 none (mainui_wifi_power_pending()). */
+    int power_pending;
     /* One failed hardware adjustment with CSC absent may offer refresh. */
     bool display_sdk_failed, display_repair_offer;
 } MainUISettingsPage;
@@ -47,9 +50,14 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
 void mainui_settings_page_device_info(MainUISettingsPage *, const MainUIDeviceAdapter *,
                                       const char *sd);
 void mainui_settings_page_scan_results(MainUISettingsPage *, const char *runtime);
+/* Whether key works the Wi-Fi page's switch: Left, Right or A on its row. */
+bool mainui_settings_page_switch_key(const MainUISettingsPage *page, SDLKey key);
 /* Managed adapters return 3=connect, 4=scan, 7=connect to a saved network to
  * the asynchronous dispatcher.
- * 1 requests the SSID keyboard; 2 requests the password keyboard. */
+ * 1 requests the SSID keyboard; 2 requests the password keyboard.
+ * The Wi-Fi switch returns 5 to turn Wi-Fi on (Right, or A while off) and 6
+ * to turn it off (Left, or A while on), saving nothing: the caller does,
+ * with mainui_wifi_request(). */
 int mainui_settings_page_key(MainUISettingsPage *page, SDLKey key, const char *sd,
                              const char *runtime);
 void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *screen,

@@ -15,6 +15,8 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event);
 /* The Wi-Fi page's message while a connection is under way. Stock has no
  * text for it, so it is not translated. */
 #define MAINUI_WIFI_CONNECTING "Connecting..."
+/* Stock's notice (ID 154) for a connection, or turning Wi-Fi on, that failed. */
+#define MAINUI_WIFI_FAILED "Fail to connect\nCheck your password\nOr reboot router"
 /* SDL_USEREVENT code of the periodic tick; workers post code 0. */
 #define MAINUI_TICK_CODE 1
 #endif

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/render.h"
+#include "app/wifi_power.h"
 #include "platform/audio.h"
 #include "platform/framebuffer_probe.h"
 #include "platform/timing.h"
@@ -1007,13 +1008,16 @@ static bool compose_full_frame(MainUIApp *ui)
         mainui_details_draw(&ui->details, &ui->theme, ui->screen);
     }
     else if (ui->settings_page.open) {
+        ui->settings_page.power_pending = mainui_wifi_power_pending(ui);
         mainui_settings_page_draw(&ui->settings_page, ui->screen, &ui->theme);
     }
     else if (ui->language_open) {
         mainui_draw_languages(ui->screen, &ui->theme, &ui->languages);
     }
     else if (ui->settings_open) {
-        mainui_draw_settings(ui->screen, &ui->theme, &ui->settings);
+        char wifi[64];
+        mainui_wifi_status_text(ui, wifi);
+        mainui_draw_settings(ui->screen, &ui->theme, &ui->settings, wifi);
     }
     else if (ui->apps) {
         /* The shown apps that are Favorites, from the list already read. */

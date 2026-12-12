@@ -361,6 +361,13 @@ Folders remember where you were. Back returns to the row and window you entered 
 
 This also holds when the folders were reordered outside MainUI while a game ran: Back selects the folder you came from at its new row.
 
+## Wi-Fi in Settings
+
+On the Mini+ and Mini Flip, Settings' Wi-Fi row shows a value between arrows, as Brightness does: the address once connected, `Connected` without one, `Disconnected`, `OFF`, or `unknown` when nothing says. While Wi-Fi turns on or off it shows `ON...` or `OFF...`, then `ON` until the connection's status is read.
+Left turns Wi-Fi off and Right turns it on, there and on the Wi-Fi page's first row; A opens the Wi-Fi page from Settings, and switches Wi-Fi on the page. Each press asks once, also when held. A press that asks for the state already being set, or already set, does nothing; after a change failed, the same press tries again.
+The change is saved in `system.json` first and then made in the background, so moving on, leaving Settings or the page, does not stop it. Pressed again meanwhile, the last press wins: the change being made finishes, then the latest one is made.
+A change that cannot be saved, cannot start, or fails says so in Settings or on the Wi-Fi page; elsewhere the log has it, and Settings shows the status as it is when opened again. An address too wide for the value's room takes the arrows' room as well, and they are not drawn on that row.
+
 ## Confirmations and messages
 
 Delete ROM, Clear Recents, Shutdown and Delete folder in Favorites ask before they act. Deleting a Favorites folder removes all it holds: the folders inside it and their Favorites, which leave the Favorites list (`favourite.json`); the games themselves stay on the SD card.

@@ -21,6 +21,8 @@ typedef enum {
 typedef struct {
     MainUISettingKind rows[SET_COUNT];
     int count, selected, start;
+    /* Brightness, Menu sound and Sleep timer's values; Wi-Fi's is the one
+     * saved: 1 on, 0 off, -1 not saved or not 0 or 1. */
     int values[SET_COUNT];
 } MainUIStockSettings;
 

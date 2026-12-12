@@ -5,6 +5,7 @@
 #include "app/pdf.h"
 #include "app/positions.h"
 #include "app/render.h"
+#include "app/wifi_power.h"
 #include "catalog/saved_actions.h"
 #include "localization/language.h"
 #include "menus/favorite_context.h"
@@ -124,6 +125,26 @@ static void open_confirmation(MainUIApp *ui, int action)
     ui->return_latched = ui->held[SDLK_RETURN];
 }
 
+void mainui_settings_save_failed(MainUIApp *ui, MainUISettingsResult result)
+{
+    /* A damaged file is explained once per session, not on every press. */
+    bool damaged = mainui_system_damaged(ui->sd);
+    if (!damaged || !ui->system_damage_reported) {
+        snprintf(ui->message_title, 256, "Settings");
+        snprintf(ui->message_body, 256, "%s",
+                 damaged ? "system.json is damaged, so settings are not saved. "
+                           "Repair it on a computer."
+                 : result == MAINUI_SETTINGS_PARTLY
+                     ? "Could not save system.json, and the change could not be "
+                       "fully undone."
+                     : "Could not save system.json.");
+    }
+    else {
+        fprintf(stderr, "Setting not saved: system.json is damaged\n");
+    }
+    ui->system_damage_reported |= damaged;
+}
+
 bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
 {
     if (!ui->settings_open) {
@@ -150,22 +171,7 @@ bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
         MainUISettingsResult saved =
             mainui_stock_setting_adjust(&ui->settings, ui->sd, key == SDLK_LEFT ? -1 : 1);
         if (saved != MAINUI_SETTINGS_SAVED) {
-            /* A damaged file is explained once per session, not on every press. */
-            bool damaged = mainui_system_damaged(ui->sd);
-            if (!damaged || !ui->system_damage_reported) {
-                snprintf(ui->message_title, 256, "Settings");
-                snprintf(ui->message_body, 256, "%s",
-                         damaged ? "system.json is damaged, so settings are not saved. "
-                                   "Repair it on a computer."
-                         : saved == MAINUI_SETTINGS_PARTLY
-                             ? "Could not save system.json, and the change could not be "
-                               "fully undone."
-                             : "Could not save system.json.");
-            }
-            else {
-                fprintf(stderr, "Setting not saved: system.json is damaged\n");
-            }
-            ui->system_damage_reported |= damaged;
+            mainui_settings_save_failed(ui, saved);
         }
         if (ui->device_enabled) {
             if (ui->settings.rows[ui->settings.selected] == SET_BRIGHTNESS &&
@@ -184,6 +190,15 @@ bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
          * level and is silent at 0. The selection does not move, so the
          * selection-change sound in mainui_prepare_frame() stays quiet (#10). */
         mainui_audio_change();
+    }
+    else if ((key == SDLK_LEFT || key == SDLK_RIGHT) && ui->settings.count &&
+             ui->settings.rows[ui->settings.selected] == SET_WIFI) {
+        /* Left turns Wi-Fi off and Right on, as on the Wi-Fi page; a held
+         * direction asks once. */
+        if (!ui->key_repeat) {
+            mainui_wifi_request(ui, key == SDLK_RIGHT);
+            mainui_audio_change();
+        }
     }
     else if (key == SDLK_RETURN && ui->settings.count &&
              ui->settings.rows[ui->settings.selected] == SET_LANGUAGE) {
@@ -232,6 +247,7 @@ bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
                                                          : ui->handoff_dir);
         }
         ui->settings_page.managed_device = ui->device_enabled;
+        mainui_wifi_page_opened(ui);
     }
     return true;
 }
@@ -555,10 +571,21 @@ bool mainui_screen_settings_page_key(MainUIApp *ui, SDLKey key)
     if (!ui->settings_page.open) {
         return false;
     }
-    int previous_wifi = ui->settings_page.wifi;
+    /* A held switch key's repeats do nothing: they neither ask again nor
+     * clear the page's message, such as the failure just shown. */
+    if (ui->key_repeat && mainui_settings_page_switch_key(&ui->settings_page, key)) {
+        return true;
+    }
     ui->settings_keyboard =
         mainui_settings_page_key(&ui->settings_page, key, ui->sd,
                                  ui->device_enabled ? ui->device_adapter.runtime : ui->handoff_dir);
+    /* The Wi-Fi switch, as Settings' Wi-Fi row turns it: once per press. */
+    if (ui->settings_keyboard == 5 || ui->settings_keyboard == 6) {
+        if (!ui->key_repeat) {
+            mainui_wifi_request(ui, ui->settings_keyboard == 5);
+        }
+        ui->settings_keyboard = 0;
+    }
     if (ui->settings_page.display_repair_offer) {
         ui->settings_page.display_repair_offer = false;
         if (!ui->display_repair_offered && ui->real_device && !ui->snapshot) {
@@ -566,19 +593,15 @@ bool mainui_screen_settings_page_key(MainUIApp *ui, SDLKey key)
             open_confirmation(ui, CONTEXT_DISPLAY_REPAIR);
         }
     }
-    if (ui->device_enabled && previous_wifi != ui->settings_page.wifi) {
-        mainui_device_settings_changed(&ui->device_adapter);
-    }
     if (ui->settings_keyboard >= 3) {
         const char *busy = wifi_busy(ui);
         bool started =
-            (ui->settings_page.wifi || ui->settings_keyboard == 6) &&
+            ui->settings_page.wifi &&
             mainui_device_job_start(&ui->device_job, &ui->device_adapter, ui->settings_keyboard,
                                     ui->settings_page.ssid, ui->settings_page.password);
         /* A connection that was not accepted says so (an open network). */
         snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
-                 started && (ui->settings_keyboard == 4 || ui->settings_keyboard == 5)
-                     ? "Scanning..."
+                 started && ui->settings_keyboard == 4 ? "Scanning..."
                  : started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7)
                      ? MAINUI_WIFI_CONNECTING
                  : !started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7) &&
@@ -1678,6 +1701,7 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         ui->search.release_pending = false;
     }
     bool was_held = pressed >= 0 && pressed < SDLK_LAST && ui->held[pressed];
+    ui->key_repeat = was_held;
     if (key != SDLK_LEFT) {
         ui->saves_left_armed = false;
     }

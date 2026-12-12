@@ -2,6 +2,7 @@
 #include "app/loop.h"
 #include "app/render.h"
 #include "app/screen_events.h"
+#include "app/wifi_power.h"
 #include "platform/input.h"
 #include "platform/menu_button.h"
 #ifdef NDEBUG
@@ -11,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void reset(MainUIApp *ui)
@@ -438,6 +440,277 @@ static void wifi_connecting(MainUIApp *ui)
         unlink(path);
     }
     rmdir(runtime);
+    reset(ui);
+}
+
+static bool status_is(const MainUIApp *ui, const char *expected)
+{
+    char text[64];
+    mainui_wifi_status_text(ui, text);
+    if (strcmp(text, expected)) {
+        fprintf(stderr, "Wi-Fi status \"%s\", not \"%s\"\n", text, expected);
+    }
+    return !strcmp(text, expected);
+}
+
+static int saved_wifi(const char *sd)
+{
+    cJSON *system = mainui_system_read(sd);
+    int wifi = mainui_system_wifi(system);
+    cJSON_Delete(system);
+    return wifi;
+}
+
+static bool press(MainUIApp *ui, SDLKey key)
+{
+    return key_event(ui, SDL_KEYDOWN, key, 0) && key_event(ui, SDL_KEYUP, key, 0);
+}
+
+/* Settings' Wi-Fi row and the Wi-Fi page's switch: Left off, Right on, each
+ * saved before the change starts, once per press, the latest one made last.
+ * The row says ON... or OFF... meanwhile, then what the status says; a
+ * failure says so where Wi-Fi is shown, and the same can be asked again. */
+static void wifi_switch(MainUIApp *ui)
+{
+    char runtime[] = "/tmp/mainui-wifi-XXXXXX";
+    assert(mkdtemp(runtime));
+    put_runtime(runtime, "deviceModel", "354\n");
+    put_runtime(runtime, "wifi-status.txt", "wpa_state=DISCONNECTED\n");
+    put_runtime(runtime, "system.json", "{\"wifi\":0}\n");
+    reset(ui);
+    assert(mainui_device_adapter_open(&ui->device_adapter, DEVICE_SIMULATED, runtime));
+    ui->device_enabled = ui->real_device = ui->home = ui->settings_open = true;
+    ui->sd = runtime;
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    ui->device_status.wifi = -1;
+    ui->settings.count = 1;
+    ui->settings.rows[0] = SET_WIFI;
+    ui->settings.values[SET_WIFI] = 0;
+    assert(status_is(ui, "OFF"));
+    /* Off already: Left asks nothing. */
+    assert(press(ui, SDLK_LEFT) && !ui->device_job.thread && saved_wifi(runtime) == 0);
+    /* Right: saved, then turned on; a held Right's repeats ask nothing more. */
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0));
+    assert(ui->settings.values[SET_WIFI] == 1 && saved_wifi(runtime) == 1);
+    assert(mainui_wifi_power_pending(ui) == 5 && status_is(ui, "ON..."));
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_RIGHT, 0) && !ui->device_job.queued_operation);
+    assert(key_event(ui, SDL_KEYUP, SDLK_RIGHT, 0));
+    /* Left and Right again meanwhile: each waits its turn, the latest last. */
+    assert(press(ui, SDLK_LEFT) && ui->device_job.queued_operation == 6);
+    assert(saved_wifi(runtime) == 0 && status_is(ui, "OFF..."));
+    assert(press(ui, SDLK_RIGHT) && ui->device_job.queued_operation == 5);
+    assert(saved_wifi(runtime) == 1 && status_is(ui, "ON..."));
+    settle(ui);
+    /* On: ON until a status read after it, then the address. */
+    assert(!ui->wifi_power_failed && ui->wifi_status_stale && status_is(ui, "ON"));
+    put_runtime(runtime, "wifi-status.txt",
+                "wpa_state=COMPLETED\nssid=Home\nip_address=10.0.0.2\n");
+    ui->next_device_check = SDL_GetTicks();
+    assert(mainui_poll_jobs(ui));
+    settle(ui);
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    assert(mainui_poll_jobs(ui) && !ui->wifi_status_stale && status_is(ui, "10.0.0.2"));
+    /* Turning it off failed: Settings says so, the row shows the status as
+     * it is, and Left asks again though off is saved. */
+    ui->settings.values[SET_WIFI] = 0;
+    mainui_wifi_power_done(ui, 6, false);
+    assert(ui->wifi_power_failed && !strcmp(ui->message_title, "Wi-Fi"));
+    assert(!strcmp(ui->message_body, "Could not turn Wi-Fi off.") && status_is(ui, "10.0.0.2"));
+    ui->message_title[0] = ui->message_body[0] = 0;
+    assert(press(ui, SDLK_LEFT) && mainui_wifi_power_pending(ui) == 6);
+    settle(ui);
+    assert(!ui->wifi_power_failed && status_is(ui, "OFF"));
+    /* Not saved: nothing changes or starts, and Settings says so. */
+    char missing[128];
+    snprintf(missing, sizeof missing, "%s/no-such-card", runtime);
+    ui->sd = missing;
+    assert(press(ui, SDLK_RIGHT) && !ui->device_job.thread);
+    assert(ui->settings.values[SET_WIFI] == 0);
+    assert(!strcmp(ui->message_body, "Could not save system.json."));
+    ui->message_title[0] = ui->message_body[0] = 0;
+    ui->sd = runtime;
+    /* The Wi-Fi page's switch asks the same way, and shows ON... or OFF.... */
+    put_runtime(runtime, "system.json", "{\"wifi\":0}\n");
+    ui->settings_page =
+        (MainUISettingsPage){.open = true, .kind = SET_WIFI, .managed_device = true};
+    assert(press(ui, SDLK_RIGHT) && ui->settings_page.wifi == 1 && saved_wifi(runtime) == 1);
+    assert(ui->settings.values[SET_WIFI] == 1 && mainui_wifi_power_pending(ui) == 5);
+    assert(!strcmp(ui->settings_page.message, "Scanning..."));
+    assert(press(ui, SDLK_RETURN) && ui->settings_page.wifi == 0 && saved_wifi(runtime) == 0);
+    assert(mainui_wifi_power_pending(ui) == 6);
+    settle(ui);
+    assert(!ui->wifi_power_failed && ui->settings_page.wifi == 0);
+    /* A failure there: stock's notice for turning on, a reason for off. */
+    mainui_wifi_power_done(ui, 5, false);
+    assert(strstr(ui->settings_page.message, "Check your password"));
+    assert(ui->settings_page.message_held && !*ui->message_title);
+    /* A failed Off shows the switch ON again, with its message; off stays
+     * saved, and Left asks again. */
+    ui->settings_page.wifi = 0;
+    mainui_wifi_power_done(ui, 6, false);
+    assert(!strcmp(ui->settings_page.message, "Could not turn Wi-Fi off."));
+    assert(ui->settings_page.wifi == 1 && saved_wifi(runtime) == 0);
+    /* A failure while Left is held: its repeats do not ask again, nor clear
+     * the failure shown, nor does the release; a fresh Left asks again. */
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_LEFT, 0) && mainui_wifi_power_pending(ui) == 6);
+    settle(ui);
+    mainui_wifi_power_done(ui, 6, false);
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_LEFT, 0) && !ui->device_job.thread);
+    assert(!strcmp(ui->settings_page.message, "Could not turn Wi-Fi off.") &&
+           ui->settings_page.message_held);
+    assert(key_event(ui, SDL_KEYUP, SDLK_LEFT, 0));
+    assert(!strcmp(ui->settings_page.message, "Could not turn Wi-Fi off.") &&
+           ui->settings_page.message_held);
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_LEFT, 0) && mainui_wifi_power_pending(ui) == 6);
+    settle(ui);
+    mainui_wifi_power_done(ui, 6, false);
+    assert(key_event(ui, SDL_KEYUP, SDLK_LEFT, 0));
+    /* A failed On shows it OFF again. */
+    ui->settings_page.wifi = 1;
+    mainui_wifi_power_done(ui, 5, false);
+    assert(ui->settings_page.wifi == 0);
+    /* A local Off that fails: polls then read back MainUI's own save, and
+     * the page keeps its switch ON and its message; no scan starts while off
+     * is saved, though the switch shows ON; Left asks again. */
+    mainui_device_job_close(&ui->device_job);
+    ui->wifi_power_failed = false;
+    put_runtime(runtime, "system.json", "{\"wifi\":1}\n");
+    ui->settings.values[SET_WIFI] = 1;
+    ui->settings_page =
+        (MainUISettingsPage){.open = true, .kind = SET_WIFI, .managed_device = true, .wifi = true};
+    assert(press(ui, SDLK_LEFT) && mainui_wifi_power_pending(ui) == 6 && saved_wifi(runtime) == 0);
+    settle(ui);
+    mainui_wifi_power_done(ui, 6, false);
+    assert(ui->settings_page.wifi == 1 && ui->settings_page.message_held);
+    for (int poll = 0; poll < 2; poll++) {
+        ui->next_device_check = ui->next_wifi_scan = SDL_GetTicks();
+        mainui_poll_jobs(ui);
+        assert(!ui->device_job.thread || ui->device_job.operation != 4);
+        settle(ui);
+    }
+    assert(ui->settings_page.wifi == 1 && ui->settings_page.message_held);
+    assert(!strcmp(ui->settings_page.message, "Could not turn Wi-Fi off."));
+    /* Left and opened again before a retry, the page still shows ON, though
+     * system.json says off. */
+    ui->settings_page.open = false;
+    ui->settings.selected = 0;
+    assert(press(ui, SDLK_RETURN) && ui->settings_page.open && ui->settings_page.kind == SET_WIFI);
+    assert(ui->settings_page.wifi == 1 && saved_wifi(runtime) == 0);
+    assert(press(ui, SDLK_LEFT) && mainui_wifi_power_pending(ui) == 6);
+    settle(ui);
+    /* Off fails again; the page and Settings are left, another program saves
+     * On, and Settings is loaded again before a poll. The failure is past:
+     * the page opens ON, as saved, a due scan may start, and Left asks for Off
+     * again. */
+    mainui_wifi_power_done(ui, 6, false);
+    ui->settings_page.open = false;
+    ui->settings_open = false;
+    put_runtime(runtime, "system.json", "{\"wifi\": 1, \"changed\": \"elsewhere\"}\n");
+    mainui_stock_settings_load(&ui->settings, NULL, ui->sd, ui->device_status.model.id);
+    ui->settings_open = true;
+    assert(ui->settings.values[SET_WIFI] == 1);
+    for (int row = 0; row < ui->settings.count; row++) {
+        if (ui->settings.rows[row] == SET_WIFI) {
+            ui->settings.selected = row;
+        }
+    }
+    ui->next_device_check = SDL_GetTicks();
+    ui->next_wifi_scan = SDL_GetTicks() + 60000;
+    mainui_poll_jobs(ui);
+    settle(ui);
+    assert(press(ui, SDLK_RETURN) && ui->settings_page.open && ui->settings_page.kind == SET_WIFI);
+    assert(ui->settings_page.wifi == 1 && saved_wifi(runtime) == 1);
+    assert(press(ui, SDLK_LEFT) && mainui_wifi_power_pending(ui) == 6 && saved_wifi(runtime) == 0);
+    settle(ui);
+    ui->settings.count = 1;
+    ui->settings.rows[0] = SET_WIFI;
+    ui->settings.selected = 0;
+    /* Another program turns Wi-Fi off while the page is open and on: the
+     * page shows it off, forgets its networks and scans no more, and Left
+     * there asks nothing. */
+    ui->wifi_power_failed = false;
+    mainui_device_job_close(&ui->device_job);
+    ui->settings_page = (MainUISettingsPage){.open = true,
+                                             .kind = SET_WIFI,
+                                             .managed_device = true,
+                                             .wifi = true,
+                                             .network_count = 2,
+                                             .selected = 2};
+    ui->settings.values[SET_WIFI] = 1;
+    put_runtime(runtime, "system.json", "{\"wifi\": 0, \"changed\": \"elsewhere\"}\n");
+    ui->next_device_check = SDL_GetTicks();
+    /* The scan and the status poll are both due: no scan starts, which on
+     * the device would turn Wi-Fi on again. */
+    ui->next_wifi_scan = SDL_GetTicks();
+    mainui_poll_jobs(ui);
+    assert(!ui->device_job.thread || ui->device_job.operation != 4);
+    settle(ui);
+    assert(ui->settings.values[SET_WIFI] == 0 && !ui->settings_page.wifi);
+    assert(!ui->settings_page.network_count && !ui->settings_page.selected);
+    ui->next_wifi_scan = SDL_GetTicks();
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    mainui_poll_jobs(ui);
+    assert(!ui->device_job.thread);
+    assert(press(ui, SDLK_LEFT) && !ui->device_job.thread && saved_wifi(runtime) == 0);
+    /* Turned on, Wi-Fi shows ON while it joins a network, not Disconnected,
+     * for MAINUI_WIFI_JOIN_MS, then the status as read; once connected, its
+     * address. */
+    mainui_device_job_close(&ui->device_job);
+    ui->wifi_power_failed = false;
+    ui->settings.values[SET_WIFI] = 1;
+    ui->device_status.wifi = 0;
+    ui->device_status.address[0] = 0;
+    mainui_wifi_power_done(ui, 5, true);
+    ui->wifi_status_stale = false;
+    assert(status_is(ui, "ON"));
+    snprintf(ui->device_status.address, sizeof ui->device_status.address, "10.0.0.9");
+    ui->device_status.wifi = 1;
+    assert(status_is(ui, "10.0.0.9"));
+    /* Once a status read has shown it connected, a disconnect read soon
+     * after shows at once, within the 15 s. */
+    put_runtime(runtime, "system.json", "{\"wifi\": 1}\n");
+    put_runtime(runtime, "wifi-status.txt",
+                "wpa_state=COMPLETED\nssid=Home\nip_address=10.0.0.3\n");
+    ui->next_wifi_scan = SDL_GetTicks() + 60000;
+    ui->next_device_check = SDL_GetTicks();
+    mainui_poll_jobs(ui);
+    settle(ui);
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    mainui_poll_jobs(ui);
+    assert(status_is(ui, "10.0.0.3"));
+    put_runtime(runtime, "wifi-status.txt", "wpa_state=DISCONNECTED\n");
+    ui->next_device_check = SDL_GetTicks();
+    mainui_poll_jobs(ui);
+    settle(ui);
+    ui->next_device_check = SDL_GetTicks() + 60000;
+    mainui_poll_jobs(ui);
+    assert((Sint32)(ui->wifi_join_by - SDL_GetTicks()) > 0 && status_is(ui, "Disconnected"));
+    /* Never connected, it shows Disconnected once the 15 s are past. */
+    mainui_wifi_power_done(ui, 5, true);
+    ui->wifi_status_stale = false;
+    ui->device_status.wifi = 0;
+    ui->device_status.address[0] = 0;
+    assert(status_is(ui, "ON"));
+    ui->wifi_join_by = SDL_GetTicks() - 1;
+    assert(status_is(ui, "Disconnected"));
+    mainui_wifi_power_done(ui, 6, true);
+    ui->wifi_status_stale = false;
+    ui->settings.values[SET_WIFI] = 0;
+    assert(status_is(ui, "OFF"));
+    /* Nothing saved and no status: unknown. */
+    ui->wifi_power_failed = false;
+    ui->settings.values[SET_WIFI] = -1;
+    ui->device_status.wifi = -1;
+    assert(status_is(ui, "unknown"));
+    mainui_device_job_close(&ui->device_job);
+    const char *files[] = {"deviceModel", "wifi-status.txt", "system.json",
+                           "mainui-wifi-request.sh", "settings_changed"};
+    for (unsigned i = 0; i < sizeof files / sizeof *files; ++i) {
+        char path[128];
+        snprintf(path, sizeof path, "%s/%s", runtime, files[i]);
+        unlink(path);
+    }
+    assert(!rmdir(runtime));
     reset(ui);
 }
 
@@ -1286,6 +1559,7 @@ int mainui_suite_screen_events(void)
     releases_and_focus(ui);
     releases_after_sleep(ui);
     wifi_connecting(ui);
+    wifi_switch(ui);
     keymon_quiet_l1(ui);
     menu_combo(ui);
     menu_combo_orders(ui);
