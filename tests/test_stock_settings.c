@@ -439,6 +439,29 @@ static int order(const char *config, const char *sd)
     return 0;
 }
 
+/* main-menu.json under config allows no usable row (an empty list, every
+ * row false, or only Themes and Tweaks, whose apps sd lacks): every row
+ * shown, in the default order, Wi-Fi only on a model that has it. */
+static int fallback(const char *config, const char *sd)
+{
+    const MainUISettingKind all[] = {SET_SHUTDOWN, SET_BRIGHTNESS, SET_WIFI,     SET_SOUND,
+                                     SET_SLEEP,    SET_DISPLAY,    SET_LANGUAGE, SET_ABOUT};
+    const MainUISettingKind mini[] = {SET_SHUTDOWN, SET_BRIGHTNESS, SET_SOUND, SET_SLEEP,
+                                      SET_DISPLAY,  SET_LANGUAGE,   SET_ABOUT};
+    const int models[] = {0, 283, 354, 284};
+    for (unsigned i = 0; i < sizeof models / sizeof *models; ++i) {
+        MainUIStockSettings settings;
+        mainui_stock_settings_load(&settings, config, sd, models[i]);
+        bool original = models[i] == 283;
+        assert(settings.count == (original ? 7 : 8));
+        for (int row = 0; row < settings.count; ++row) {
+            assert(settings.rows[row] == (original ? mini : all)[row]);
+        }
+    }
+    puts("Settings with no usable row show every row, in the default order");
+    return 0;
+}
+
 static int defaults(const char *config, const char *sd)
 {
     char path[4096];
@@ -578,30 +601,19 @@ int main(int argc, char **argv)
     if (argc == 4 && !strcmp(argv[3], "order")) {
         return order(argv[1], argv[2]);
     }
+    if (argc == 4 && !strcmp(argv[3], "fallback")) {
+        return fallback(argv[1], argv[2]);
+    }
     if (argc == 4 && !strcmp(argv[3], "defaults")) {
         return defaults(argv[1], argv[2]);
     }
     if (argc == 4 && !strcmp(argv[3], "monitor")) {
         return monitor(argv[1], argv[2]);
     }
+    /* A fourth argument names a mode: an unknown one is a mistake. */
+    assert(argc == 3);
     MainUIStockSettings settings;
     mainui_stock_settings_load(&settings, argv[1], argv[2], 0);
-    if (argc == 4) {
-        assert(settings.count == 8);
-        assert(settings.rows[0] == SET_SHUTDOWN && settings.rows[7] == SET_ABOUT);
-        const int models[] = {283, 354, 284};
-        for (unsigned i = 0; i < sizeof models / sizeof *models; ++i) {
-            mainui_stock_settings_load(&settings, argv[1], argv[2], models[i]);
-            bool wifi = false;
-            for (int row = 0; row < settings.count; ++row) {
-                wifi |= settings.rows[row] == SET_WIFI;
-            }
-            assert(wifi == (models[i] != 283));
-            assert(settings.count == (models[i] == 283 ? 7 : 8));
-        }
-        puts("Empty Settings allowlist restores model-appropriate defaults");
-        return 0;
-    }
     assert(settings.count == 3);
     assert(settings.rows[0] == SET_DISPLAY && settings.rows[1] == SET_BRIGHTNESS &&
            settings.rows[2] == SET_ABOUT);

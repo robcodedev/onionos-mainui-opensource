@@ -104,4 +104,4 @@ print('Desktop checks passed: mapped buttons, Apps list, stock Settings navigati
 
 for value in [[], {key:False for key in ['shutdown','brightness','wifi','display','themes','tweaks','language','sound','sleep','about']}, ['themes','tweaks']]:
     (CONFIG/'main-menu.json').write_text(json.dumps({'settings':value}))
-    subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(SD),'defaults'],cwd=ROOT,check=True,timeout=20)
+    subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(SD),'fallback'],cwd=ROOT,check=True,timeout=20)
