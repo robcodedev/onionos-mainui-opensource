@@ -6,6 +6,7 @@
 #include "platform/system_config.h"
 #include "ui/artwork.h"
 #include "ui/drawing.h"
+#include "ui/modern_dialog.h"
 #include <dirent.h>
 #include <errno.h>
 #include <stdint.h>
@@ -708,6 +709,56 @@ static __attribute__((noinline)) void keyboard_field(MainUITheme *t, const cJSON
     t->keyboard_color_set = t->keyboard_color.unused == 0;
 }
 
+/* The "dialog" section: "style": "modern" opts in; any other or no style
+ * is classic. Missing or invalid colors take RedOnion's, buttonbackground
+ * the dialog's resolved background, and overlayopacity is a whole number
+ * of percent from 0 to 100, or 66. Read after the overrides, so a profile
+ * can change any field. The fonts' names are kept only for modern; their
+ * sizes, set by the caller, always. */
+static __attribute__((noinline)) void dialog_section(MainUITheme *t, const cJSON *root)
+{
+    const cJSON *dialog = cJSON_GetObjectItemCaseSensitive(root, "dialog");
+    const char *style = json_string(dialog, "style");
+    t->dialog.modern = style && !strcmp(style, "modern");
+    t->dialog.background = theme_color(dialog, "background", (SDL_Color){0x2e, 0x2e, 0x31, 0});
+    t->dialog.title = theme_color(dialog, "titlecolor", (SDL_Color){0xf4, 0xf4, 0xf5, 0});
+    t->dialog.text = theme_color(dialog, "textcolor", (SDL_Color){0xc8, 0xc8, 0xce, 0});
+    t->dialog.button = theme_color(dialog, "buttoncolor", (SDL_Color){0xf4, 0xf4, 0xf5, 0});
+    t->dialog.button_background = theme_color(dialog, "buttonbackground", t->dialog.background);
+    t->dialog.border = theme_color(dialog, "bordercolor", (SDL_Color){0xff, 0xff, 0xff, 0});
+    const cJSON *opacity = cJSON_GetObjectItemCaseSensitive(dialog, "overlayopacity");
+    t->dialog.overlay = cJSON_IsNumber(opacity) && opacity->valuedouble >= 0 &&
+                                opacity->valuedouble <= 100 &&
+                                opacity->valuedouble == (double)(int)opacity->valuedouble
+                            ? (int)opacity->valuedouble
+                            : 66;
+    /* The faces as the theme's title, list and hint fonts were opened. */
+    const cJSON *title = cJSON_GetObjectItemCaseSensitive(root, "title");
+    const char *list = json_string(cJSON_GetObjectItemCaseSensitive(root, "list"), "font");
+    const char *faces[] = {json_string(title, "font"), list ? list : json_string(title, "font"),
+                           json_string(cJSON_GetObjectItemCaseSensitive(root, "hint"), "font")};
+    for (int i = 0; t->dialog.modern && i < 3; i++) {
+        t->dialog.faces[i] = faces[i] ? strdup(faces[i]) : NULL;
+    }
+}
+
+TTF_Font *mainui_theme_dialog_font(MainUITheme *t, MainUIDialogFont role, int size)
+{
+    if (!t->dialog.modern) {
+        return NULL;
+    }
+    /* Opened while drawing: a failure is not a theme error to report. */
+    char error[sizeof t->error];
+    memcpy(error, t->error, sizeof error);
+    t->error[0] = 0;
+    TTF_Font *font = font_open(t, t->dialog.faces[role], size);
+    memcpy(t->error, error, sizeof error);
+    if (font && role == MAINUI_DIALOG_HINT_FONT) {
+        TTF_SetFontStyle(font, TTF_STYLE_ITALIC); /* As the theme's hint font. */
+    }
+    return font;
+}
+
 bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, const char *sd,
                           const MainUIConfig *config)
 {
@@ -857,6 +908,10 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     if (t->hint_font) {
         TTF_SetFontStyle(t->hint_font, TTF_STYLE_ITALIC);
     }
+    t->dialog.sizes[MAINUI_DIALOG_TITLE_FONT] = title_size;
+    t->dialog.sizes[MAINUI_DIALOG_LIST_FONT] = font_size;
+    t->dialog.sizes[MAINUI_DIALOG_HINT_FONT] = hint_size;
+    dialog_section(t, root);
     if (t->grid_font && !grid_face) {
         TTF_SetFontStyle(t->grid_font, TTF_STYLE_BOLD);
     }
@@ -1014,6 +1069,10 @@ void mainui_theme_close(MainUITheme *t)
     }
     if (t->popup_dim) {
         SDL_FreeSurface(t->popup_dim);
+    }
+    mainui_modern_dialog_free(t);
+    for (int i = 0; i < 3; i++) {
+        free(t->dialog.faces[i]);
     }
     for (int i = 0; i < 2; i++) {
         if (t->tiles[i]) {

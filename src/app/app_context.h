@@ -32,6 +32,11 @@ typedef struct {
     MainUITheme theme;
     MainUIDetails details;
     MainUICatalogJob catalog_job;
+    /* The modern Loading panel on the kept frame of the job with
+     * generation modern_loading_job: 0 not yet, 1 with its cancel box,
+     * 2 without. */
+    int modern_loading;
+    uint64_t modern_loading_job;
     MainUIDeviceJob device_job;
     MainUIAboutJob about_job;
     MainUILanguages languages;

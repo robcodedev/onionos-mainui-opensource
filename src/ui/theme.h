@@ -52,6 +52,12 @@ typedef struct {
     } lines[256];
 } MainUITitleLayout;
 
+typedef enum {
+    MAINUI_DIALOG_TITLE_FONT,
+    MAINUI_DIALOG_LIST_FONT,
+    MAINUI_DIALOG_HINT_FONT
+} MainUIDialogFont;
+
 /* Owns all loaded surfaces and fonts. Initialize with mainui_theme_open and
  * release exactly once with mainui_theme_close; both operate on the UI thread.
  * This initial preview loader does not yet implement the full theme contract.
@@ -114,6 +120,23 @@ typedef struct {
     SDL_Surface *expert_selection; /* skin/bg-ra-list-item.png */
     TTF_Font *expert_font;         /* Expert labels: grid.fontascii or list.font */
     SDL_Surface *popup_dim;        /* black at 0xAA alpha over 640x420 */
+
+    /* config.json's optional "dialog" section, after overrides: the style
+     * and, for a modern dialog only, its colors and the overlay's opacity
+     * (percent). Classic dialogs are drawn as before. */
+    struct {
+        bool modern;
+        SDL_Color background, title, text, button, button_background, border;
+        int overlay;
+        /* Modern only: title.font, list.font and hint.font (NULL: the
+         * default font) and their sizes, by MainUIDialogFont, to open them
+         * smaller for a long text. */
+        char *faces[3];
+        int sizes[3];
+    } dialog;
+    /* The modern renderer's fonts, icons, overlay and last dialog, made on
+     * first use (ui/modern_dialog.c); never with the classic style. */
+    struct MainUIModernDialog *modern_dialog;
     /* Set by the app for each frame drawn under the context menu, a
      * confirmation or a message: footers darken the background behind
      * their bar with popup_dim. */
@@ -185,6 +208,9 @@ bool mainui_theme_open_sd(MainUITheme *theme, const char *directory, const char 
                           const char *sd, const MainUIConfig *config);
 /* Resolve a configured font path; loading failure uses the built-in default. */
 bool mainui_theme_font_path(const MainUITheme *theme, const char *name, char out[4096]);
+/* A modern dialog's title, list or hint font at size, opened anew; the
+ * caller closes it. NULL with the classic style. */
+TTF_Font *mainui_theme_dialog_font(MainUITheme *theme, MainUIDialogFont role, int size);
 /* Return caller-owned profile/active/built-in artwork, or NULL. */
 SDL_Surface *mainui_theme_image(const MainUITheme *theme, const char *name);
 /* Return a caller-owned icon from its resolved path or built-in icon pack. */

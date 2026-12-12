@@ -164,6 +164,32 @@ Both keys are mainly used elsewhere (the footer's page count, the console grid),
 A message's title, text and hint are centred together in the image, at least 30 px from its top and 45 px from its bottom, with the text 50 px from its sides; a message whose text does not fit there, or a theme without the image, gets a plain dark panel instead.
 Behind the context menu, messages and confirmations the screen above the footer is darkened with black at 0xAA alpha, as in stock. Where the footer bar is see-through, such as rounded corners or a bar apart from the edges, the background behind it is darkened too; the bar and its hints are not.
 
+### Modern dialogs
+
+`"dialog": {"style": "modern"}` draws confirmations, messages and the Loading panel as RedOnion's apps draw their dialogs, with no new pictures. Any other style, or no `dialog`, keeps the classic dialogs above, unchanged. The section is shared with RedOnion, whose apps use its colors and opacity whatever the style.
+
+```json
+"dialog": {
+  "style": "modern",
+  "background": "#2E2E31",
+  "titlecolor": "#F4F4F5",
+  "textcolor": "#C8C8CE",
+  "buttoncolor": "#F4F4F5",
+  "buttonbackground": "#2E2E31",
+  "bordercolor": "#FFFFFF",
+  "overlayopacity": 66
+}
+```
+
+- **Colors:** every field is optional. A missing or invalid color, other than `#RRGGBB`, is the default shown; `buttonbackground` defaults to the dialog's `background`, as set. Classic dialogs do not use them.
+- **Overlay:** `overlayopacity`, a whole number from 0 (none) to 100 (black), darkens the whole screen, header and footer too, once under the dialog; otherwise 66. The context menu keeps its classic darkening.
+- **Overrides:** a profile's theme overrides may change any of these fields, as for other sections.
+- **Layout:** fixed, in the 640x480 screen: a panel 500 px wide with 16 px rounded corners and 24 px padding, centred. The title is in the title font, in capitals, on the left; the text in the title font below it (centred without a title), wrapped at spaces and inside a word longer than a line, up to five lines.
+- **Fitting:** the title and text are drawn smaller where needed, down to 70% and 60% of their size; a title still too long ends in "...", and so does a button's word.
+- **Buttons:** outlined 220x46 boxes with 10 px corners and a 2 px border, in the hint font, in capitals: B CANCEL on the left and A OK on the right. The A and B pictures, `skin/icon-A-54.png` and `skin/icon-B-54.png`, are scaled to fit 26 px high; without them a box shows its word alone. They show which key does what: nothing is selected, and A and B work as before.
+- **Messages** are as narrow as their text allows, from 240 px, with one box, A and B and CLOSE, as either closes them. Text longer than five lines is shown in the list font, up to nine lines; longer still, it is shown in the classic message.
+- **Loading** shows the translated Loading, with B CANCEL while the search or refresh can still be cancelled.
+
 Test unusually large fonts, borders, icons and preview art on the device: assets are cropped, not rearranged, when they do not fit.
 
 ## On-screen keyboard

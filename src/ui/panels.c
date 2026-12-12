@@ -2,6 +2,7 @@
 #include "ui/panels.h"
 #include "ui/drawing.h"
 #include "ui/menu_view.h"
+#include "ui/modern_dialog.h"
 #include <SDL_image.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -506,6 +507,12 @@ static bool draw_message_popup(SDL_Surface *screen, MainUITheme *theme, const ch
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
                          const char *body)
 {
+    /* Modern: one box, A and B, as either closes it; the classic panels
+     * below for a text too long even for a long note. */
+    MainUIDialog dialog = {MAINUI_DIALOG_MESSAGE, title, body, "CLOSE", NULL};
+    if (mainui_dialog_modern(theme) && mainui_draw_modern_dialog(screen, theme, &dialog)) {
+        return;
+    }
     if (draw_message_popup(screen, theme, title, body)) {
         return;
     }

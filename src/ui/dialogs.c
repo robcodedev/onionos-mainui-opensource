@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui/drawing.h"
+#include "ui/modern_dialog.h"
 #include "ui/panels.h"
 #include <SDL_image.h>
 #include <stdio.h>
@@ -178,6 +179,13 @@ void mainui_draw_media_context(SDL_Surface *screen, MainUITheme *theme,
 void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title_text,
                                    const char *body)
 {
+    if (mainui_dialog_modern(theme)) {
+        MainUIDialog dialog = {MAINUI_DIALOG_CONFIRM, title_text, body, mainui_translate(46, "OK"),
+                               mainui_translate(45, "CANCEL")};
+        if (mainui_draw_modern_dialog(screen, theme, &dialog)) {
+            return;
+        }
+    }
     /* The theme's popup art, loaded once (as for the loading panel). */
     if (!theme->loading_background_loaded) {
         theme->loading_background = mainui_theme_image(theme, "skin/pop-bg.png");
@@ -262,6 +270,13 @@ void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title
 
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling)
 {
+    if (mainui_dialog_modern(theme)) {
+        MainUIDialog dialog = {MAINUI_DIALOG_LOADING, NULL, mainui_translate(76, "Loading"), NULL,
+                               cancelling ? NULL : mainui_translate(45, "CANCEL")};
+        if (mainui_draw_modern_dialog(screen, theme, &dialog)) {
+            return;
+        }
+    }
     if (!theme->loading_background_loaded) {
         theme->loading_background = mainui_theme_image(theme, "skin/pop-bg.png");
         theme->loading_background_loaded = true;

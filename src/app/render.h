@@ -28,6 +28,11 @@ void mainui_prepare_frame(MainUIApp *ui);
 /* Show the whole of ui->screen at once, rotated on the device as a frame is:
  * for a panel drawn outside the frame loop. */
 void mainui_present_whole(MainUIApp *ui);
+/* A running catalog job's Loading panel, from 500 ms or once cancelled, on
+ * the frame kept while it runs: classic, drawn each time; modern, the frame
+ * darkened once per job and the panel drawn again only when its cancel box
+ * goes, or on each frame under the keyboard, which repaints it all. */
+void mainui_draw_job_loading(MainUIApp *ui);
 /* False skips the wait/dispatch phase. Snapshot completion or a fatal render
  * error also clears running; starting a catalog reload leaves it set. */
 bool mainui_draw_frame(MainUIApp *ui);

@@ -5,6 +5,7 @@
 #include "platform/framebuffer_probe.h"
 #include "platform/timing.h"
 #include "ui/drawing.h"
+#include "ui/modern_dialog.h"
 #include "ui/panels.h"
 #include "ui/search_label.h"
 #ifdef MAINUI_ONION
@@ -1058,15 +1059,22 @@ static bool recover_page(MainUIApp *ui, const MainUILaunchSource *source)
     return true;
 }
 
+/* A confirmation or message in the theme's modern style: it darkens the
+ * whole screen itself, at dialog.overlayopacity. */
+static bool modern_dialog_open(const MainUIApp *ui)
+{
+    return mainui_dialog_modern(&ui->theme) && (ui->confirmation >= 0 || *ui->message_title);
+}
+
 static bool compose_full_frame(MainUIApp *ui)
 {
     ui->systems_drawn = false;
     /* As the popup darkens the rows above the footer (below), the footer
      * darkens what shows through its bar. Not under the keyboard, which
      * covers the screen. */
-    ui->theme.footer_dimmed =
-        !ui->name_input.open && ((ui->context_open && ui->context.visible_count) ||
-                                 ui->confirmation >= 0 || *ui->message_title);
+    ui->theme.footer_dimmed = !ui->name_input.open && !modern_dialog_open(ui) &&
+                              ((ui->context_open && ui->context.visible_count) ||
+                               ui->confirmation >= 0 || *ui->message_title);
     if (ui->catalog_job.thread) {
         /* Retain the previous frame until the catalog result is ready. */
     }
@@ -1296,12 +1304,19 @@ static bool compose_full_frame(MainUIApp *ui)
     /* Stock's popup, message and dialog windows darken the screen above the
      * footer before drawing, once however many are open. A frame kept while a
      * catalog job runs is already darkened, so it is not darkened again. */
-    if (!ui->catalog_job.thread && ((ui->context_open && ui->context.visible_count) ||
-                                    ui->confirmation >= 0 || *ui->message_title)) {
+    bool modern = modern_dialog_open(ui);
+    if (!ui->catalog_job.thread && !modern &&
+        ((ui->context_open && ui->context.visible_count) || ui->confirmation >= 0 ||
+         *ui->message_title)) {
         mainui_dim_popup_background(ui->screen, &ui->theme);
     }
     if (ui->context_open) {
         mainui_draw_context(ui->screen, &ui->theme, &ui->context, ui->config.context_ellipsis);
+    }
+    /* A modern dialog darkens the whole screen once, a context menu under
+     * it too, which the classic darkening above then left alone. */
+    if (!ui->catalog_job.thread && modern) {
+        mainui_dialog_overlay(ui->screen, &ui->theme);
     }
     if (ui->confirmation == CONTEXT_DISPLAY_REPAIR) {
         mainui_draw_confirmation_text(ui->screen, &ui->theme, "Refresh display?",
@@ -1334,11 +1349,7 @@ static bool compose_full_frame(MainUIApp *ui)
     else {
         ui->logged_message[0] = 0;
     }
-    if (ui->catalog_job.thread && !atomic_load(&ui->catalog_job.done) &&
-        (SDL_GetTicks() - ui->catalog_job.started_at >= 500 ||
-         atomic_load(&ui->catalog_job.cancel))) {
-        mainui_draw_catalog_loading(ui->screen, &ui->theme, atomic_load(&ui->catalog_job.cancel));
-    }
+    mainui_draw_job_loading(ui);
     if (ui->snapshot && !ui->catalog_job.thread && !ui->device_job.thread &&
         !(ui->about_visible && ui->about_job.thread) &&
         (ui->launch_pending || (!ui->letter_jump.active && !ui->script_release &&
@@ -1351,6 +1362,39 @@ static bool compose_full_frame(MainUIApp *ui)
         return false;
     }
     return true;
+}
+
+void mainui_draw_job_loading(MainUIApp *ui)
+{
+    if (ui->catalog_job.thread && !atomic_load(&ui->catalog_job.done) &&
+        (SDL_GetTicks() - ui->catalog_job.started_at >= 500 ||
+         atomic_load(&ui->catalog_job.cancel))) {
+        bool cancel = atomic_load(&ui->catalog_job.cancel);
+        if (ui->modern_loading_job != ui->catalog_job.generation) {
+            ui->modern_loading = 0; /* Another job's kept frame. */
+            ui->modern_loading_job = ui->catalog_job.generation;
+        }
+        if (ui->name_input.open) {
+            /* The keyboard, still open while its Search runs, repaints the
+             * whole screen each frame: darken it and draw the panel again. */
+            ui->modern_loading = 0;
+        }
+        if (!mainui_dialog_modern(&ui->theme)) {
+            mainui_draw_catalog_loading(ui->screen, &ui->theme, cancel);
+        }
+        else if (ui->modern_loading != (cancel ? 2 : 1)) {
+            /* The kept frame is darkened once, and the panel drawn again
+             * only when its cancel box goes, never darkening it twice. */
+            if (!ui->modern_loading) {
+                mainui_dialog_overlay(ui->screen, &ui->theme);
+            }
+            mainui_draw_catalog_loading(ui->screen, &ui->theme, cancel);
+            ui->modern_loading = cancel ? 2 : 1;
+        }
+    }
+    if (!ui->catalog_job.thread) {
+        ui->modern_loading = 0;
+    }
 }
 
 bool mainui_carousel_hold_frame(const MainUIApp *ui)

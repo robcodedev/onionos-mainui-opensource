@@ -5,6 +5,7 @@
 #include "platform/audio.h"
 #include "platform/menu_button.h"
 #include "platform/system_config.h"
+#include "ui/modern_dialog.h"
 #include "ui/panels.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -247,6 +248,8 @@ void mainui_pdf_launch(MainUIApp *ui, const char *path)
      * is only drawn on the screen once, not kept anywhere: the first frame
      * after Green, drawn whole on a new screen, never shows it. */
     if (ui->screen) {
+        /* Drawn once: a modern dialog darkens the screen first. */
+        mainui_dialog_overlay(ui->screen, &ui->theme);
         mainui_draw_catalog_loading(ui->screen, &ui->theme, true);
         mainui_present_whole(ui);
     }
