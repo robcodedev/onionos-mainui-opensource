@@ -47,6 +47,10 @@ int mainui_wifi_signal_level(int dbm);
  * "charging" field is 2 or 3, as stock MainUI reads it (Onion's battery.h
  * takes only 3). */
 bool mainui_axp_charging(const char *line);
+/* Whether Wi-Fi was turned off: wlan0 is gone, or both `ifconfig wlan0
+ * down` and `axp_test wifioff` succeeded. A power-off that failed with
+ * wlan0 still there is no success, even if wlan0 went down. */
+bool mainui_wifi_off_done(bool down, bool powered_off, bool present);
 bool mainui_device_refresh(MainUIDeviceAdapter *, MainUICancel);
 bool mainui_device_wifi_enable(MainUIDeviceAdapter *, bool enabled, MainUICancel);
 bool mainui_device_scan(MainUIDeviceAdapter *, MainUICancel);

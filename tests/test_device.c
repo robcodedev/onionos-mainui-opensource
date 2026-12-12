@@ -194,6 +194,11 @@ int main(int argc, char **argv)
     assert(!mainui_axp_charging("{\"battery\":100, \"voltage\":4200, \"charging\":1}"));
     assert(!mainui_axp_charging("") && !mainui_axp_charging("axp_test: error") &&
            !mainui_axp_charging(NULL));
+    /* Wi-Fi off: done when wlan0 is gone, or when both commands worked;
+     * not when the power-off failed and wlan0 stayed, though it went down. */
+    assert(mainui_wifi_off_done(true, true, false) && mainui_wifi_off_done(false, false, false));
+    assert(mainui_wifi_off_done(true, true, true));
+    assert(!mainui_wifi_off_done(true, false, true) && !mainui_wifi_off_done(false, true, true));
     const char *root = argv[1];
     MainUIDeviceAdapter adapter;
     assert(mainui_device_adapter_open(&adapter, DEVICE_SIMULATED, root));

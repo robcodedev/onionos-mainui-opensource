@@ -412,6 +412,13 @@ int mainui_wifi_signal_level(int dbm)
     return dbm < -126 || dbm > 127 ? 0 : dbm >= -70 ? 3 : dbm >= -80 ? 2 : 1;
 }
 
+bool mainui_wifi_off_done(bool down, bool powered_off, bool present)
+{
+    /* Already gone, as after an earlier power-off, also counts: then
+     * ifconfig fails for want of wlan0. */
+    return !present || (down && powered_off);
+}
+
 bool mainui_axp_charging(const char *line)
 {
     int charging = 0;
@@ -825,7 +832,7 @@ bool mainui_device_wifi_enable(MainUIDeviceAdapter *adapter, bool enabled, MainU
         char *down[] = {"ifconfig", "wlan0", "down", NULL};
         bool ok = wifi_program(down, cancel);
         char *power[] = {"/customer/app/axp_test", "wifioff", NULL};
-        wifi_program(power, cancel);
+        bool powered_off = wifi_program(power, cancel);
         /* wlan0 outlives the power-off briefly while the chip detaches. An
          * On in that window took it for a chip still on and started
          * wpa_supplicant on the departing interface, which then never
@@ -835,7 +842,7 @@ bool mainui_device_wifi_enable(MainUIDeviceAdapter *adapter, bool enabled, MainU
              i < 60 && !mainui_cancelled(cancel) && !access("/sys/class/net/wlan0", F_OK); ++i) {
             poll(NULL, 0, 50);
         }
-        return ok;
+        return mainui_wifi_off_done(ok, powered_off, !access("/sys/class/net/wlan0", F_OK));
     }
     char reply[64];
     if (adapter->transport &&
