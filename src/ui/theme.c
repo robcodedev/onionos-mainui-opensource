@@ -68,7 +68,7 @@ static size_t image_bytes(const MainUITheme *t)
     for (int i = 0; i < SET_COUNT; ++i) {
         bytes += surface_bytes(t->settings_artwork.icons[i]);
     }
-    bytes += surface_bytes(t->header_badge);
+    bytes += surface_bytes(t->header_badge) + surface_bytes(t->header_console);
     for (int i = 0; i < MAINUI_HEADER_COUNT; ++i) {
         bytes += surface_bytes(t->header_icons[i]);
     }
@@ -334,6 +334,22 @@ SDL_Surface *mainui_theme_header_badge(MainUITheme *theme)
         theme->header_badge = header_art(theme, "skin/header-badge.png", 32);
     }
     return theme->header_badge;
+}
+
+SDL_Surface *mainui_theme_header_console(MainUITheme *theme, const char *name)
+{
+    if (!name || !*name || strlen(name) >= sizeof theme->header_console_name) {
+        return NULL;
+    }
+    if (strcmp(theme->header_console_name, name)) {
+        /* The last console's goes first, so it does not count against the
+         * budget; a missing picture is not looked for again. */
+        SDL_FreeSurface(theme->header_console);
+        theme->header_console = NULL;
+        snprintf(theme->header_console_name, sizeof theme->header_console_name, "%s", name);
+        theme->header_console = header_art(theme, name, 32);
+    }
+    return theme->header_console;
 }
 
 /* The patched popup loader searches smaller active-theme assets before using
@@ -940,6 +956,7 @@ void mainui_theme_close(MainUITheme *t)
 {
     SDL_FreeSurface(t->detail_default);
     SDL_FreeSurface(t->header_badge);
+    SDL_FreeSurface(t->header_console);
     for (int i = 0; i < MAINUI_HEADER_COUNT; i++) {
         SDL_FreeSurface(t->header_icons[i]);
     }

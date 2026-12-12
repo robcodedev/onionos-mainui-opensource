@@ -15,7 +15,7 @@ static void list_frame(SDL_Surface *screen, MainUITheme *theme, const char *pare
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     mainui_blit(screen, theme->background, 0, 0);
     if (theme->title_left) {
-        mainui_draw_page_header(screen, theme, parent, title, icon);
+        mainui_draw_page_header(screen, theme, parent, title, icon, NULL);
     }
     else {
         mainui_draw_header(screen, theme, title);

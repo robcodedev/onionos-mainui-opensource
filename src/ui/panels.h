@@ -14,9 +14,10 @@ void mainui_draw_header(SDL_Surface *screen, MainUITheme *theme, const char *tit
  * that fits whole. */
 bool mainui_fit_label(TTF_Font *font, const char *label, int room, char shown[512]);
 /* The header title.align "left" gives a page: its picture, then `parent`
- * (or none) and the title, from the left. */
+ * (or none) and the title, from the left. A console's own 32x32 `picture`,
+ * when not NULL, replaces the page's. */
 void mainui_draw_page_header(SDL_Surface *screen, MainUITheme *theme, const char *parent,
-                             const char *title, MainUIHeaderIcon icon);
+                             const char *title, MainUIHeaderIcon icon, SDL_Surface *picture);
 void mainui_draw_catalog_loading(SDL_Surface *screen, MainUITheme *theme, bool cancelling);
 void mainui_draw_confirmation(SDL_Surface *screen, MainUITheme *theme, int title_id, int body_id);
 void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, const char *title,

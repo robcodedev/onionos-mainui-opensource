@@ -575,7 +575,8 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
                                 page->kind == SET_DISPLAY ? MAINUI_HEADER_DISPLAY
                                 : page->kind == SET_WIFI  ? MAINUI_HEADER_WIFI
                                 : page->kind == SET_ABOUT ? MAINUI_HEADER_ABOUT
-                                                          : MAINUI_HEADER_NONE);
+                                                          : MAINUI_HEADER_NONE,
+                                NULL);
     }
     else {
         mainui_draw_header(screen, theme, mainui_stock_setting_label(page->kind));

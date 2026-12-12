@@ -275,7 +275,7 @@ static void chevron(SDL_Surface *screen, int x, int cy, Uint32 color)
  * the title, centred in the 60 px header, clipped 8 px before the status
  * icons. */
 void mainui_draw_page_header(SDL_Surface *screen, MainUITheme *theme, const char *parent,
-                             const char *title, MainUIHeaderIcon icon)
+                             const char *title, MainUIHeaderIcon icon, SDL_Surface *picture)
 {
     SDL_Rect clip = {0, 0, 640, 60};
     SDL_SetClipRect(screen, &clip);
@@ -289,10 +289,15 @@ void mainui_draw_page_header(SDL_Surface *screen, MainUITheme *theme, const char
         SDL_SetClipRect(screen, NULL);
         return;
     }
-    /* No picture without its symbol; a symbol without a badge stands alone. */
+    /* No picture without its symbol; a symbol without a badge stands alone.
+     * A console's 32x32 picture has no badge. */
     int x = 20;
-    SDL_Surface *symbol = mainui_theme_header_icon(theme, icon);
-    if (symbol && end >= 48) {
+    SDL_Surface *symbol = picture ? NULL : mainui_theme_header_icon(theme, icon);
+    if (picture && end >= 48) {
+        mainui_blit(screen, picture, 16, 14);
+        x = 60;
+    }
+    else if (symbol && end >= 48) {
         SDL_Surface *badge = mainui_theme_header_badge(theme);
         if (badge) {
             mainui_blit(screen, badge, 16, 14);

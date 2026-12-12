@@ -204,13 +204,34 @@ inside = header("EE", {"favorites": True})
 assert inside.getpixel((22, 20)) == ICON and xs(inside, PARENT)
 assert min(xs(inside, PARENT)) >= 60 and min(xs(inside, TITLE)) > max(xs(inside, PARENT))
 
+# A console's own 32x32 picture, without the badge: Emu/FC's is
+# skin/header/consoles/fc.png, in its list and its folders. Expert's are in
+# consoles/expert, as RApp's folder names can be Emu's: RApp/FC is another.
+CONSOLE, EXPERT = (40, 200, 90), (90, 40, 200)
+(SD / "RApp/FC").mkdir(parents=True)
+(SD / "RApp/FC/config.json").write_text(json.dumps(dict(
+    label="FC core", rompath="../../Roms/FC", launch="launch.sh", extlist="nes")))
+make_theme({"align": "left"})
+(THEME / "skin/header/consoles/expert").mkdir(parents=True)
+Image.new("RGB", (32, 32), CONSOLE).save(THEME / "skin/header/consoles/fc.png")
+for actions in ("EE", "EEDE"):
+    shot = header(actions, GAMES)
+    assert shot.getpixel((16, 14)) == CONSOLE and shot.getpixel((47, 45)) == CONSOLE, actions
+    assert shot.getpixel((15, 14)) != CONSOLE and shot.getpixel((48, 45)) != CONSOLE
+    assert not xs(shot, BADGE) and min(xs(shot, TITLE)) >= 60
+EXPERT_MENU = {"expert": True}
+shot = header("EE", EXPERT_MENU)
+assert not xs(shot, CONSOLE) and 20 <= min(xs(shot, TITLE)) < 30
+Image.new("RGB", (32, 32), EXPERT).save(THEME / "skin/header/consoles/expert/fc.png")
+assert header("EE", EXPERT_MENU).getpixel((16, 14)) == EXPERT
+# Another size is not used, and the list shows no picture.
+Image.new("RGB", (30, 30), CONSOLE).save(THEME / "skin/header/consoles/fc.png")
+shot = header("EE", GAMES)
+assert not xs(shot, CONSOLE) and 20 <= min(xs(shot, TITLE)) < 30
+
 # The Games and Expert consoles, as a grid, a carousel or a list, have the
 # left header too, with games.png or expert.png; centred, they are as before.
 VIEW = SD / ".tmp_update/config/console-view.json"
-EXPERT_MENU = {"expert": True}
-(SD / "RApp/FC").mkdir(parents=True, exist_ok=True)
-(SD / "RApp/FC/config.json").write_text(json.dumps(dict(
-    label="FC core", rompath="../../Roms/FC", launch="launch.sh", extlist="nes")))
 for view in ("grid", "carousel", "list"):
     for menu in (GAMES, EXPERT_MENU):
         VIEW.write_text(json.dumps({section: view for section in menu}))

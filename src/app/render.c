@@ -102,11 +102,13 @@ const char *mainui_catalog_heading(const MainUICatalog *catalog)
 /* A list's left-aligned header (title.align "left"): Favorites, Recents or
  * the console, and in a folder that name above the folder's own. Search
  * results have their title and Search's picture, but no parent: they can
- * come from many consoles. Display only: it changes no navigation. */
-static void list_page_header(MainUIApp *ui)
+ * come from many consoles. Display only: it changes no navigation.
+ * Not inlined: the frame it is drawn from is large already. */
+static __attribute__((noinline)) void list_page_header(MainUIApp *ui)
 {
     const char *parent = NULL, *title = "Games";
     MainUIHeaderIcon icon = MAINUI_HEADER_NONE;
+    SDL_Surface *picture = NULL;
     if (ui->search.results) {
         title = ui->search.title;
         icon = MAINUI_HEADER_SEARCH;
@@ -120,20 +122,33 @@ static void list_page_header(MainUIApp *ui)
         }
     }
     else if (ui->catalog) {
-        title = mainui_catalog_heading(ui->catalog);
-        if (ui->catalog->depth > 1) {
+        const MainUICatalog *catalog = ui->catalog;
+        title = mainui_catalog_heading(catalog);
+        if (catalog->depth > 1) {
             parent = title;
-            title = ui->catalog->pages[ui->catalog->depth].title;
+            title = catalog->pages[catalog->depth].title;
         }
         /* The consoles themselves, as a list: Games or Expert, as the grid
          * and carousel title them, and their picture. */
-        if (!ui->catalog->depth) {
-            bool expert = ui->catalog == ui->expert;
+        if (!catalog->depth) {
+            bool expert = catalog == ui->expert;
             title = mainui_menu_label(expert ? MAINUI_MENU_EXPERT : MAINUI_MENU_GAMES);
             icon = expert ? MAINUI_HEADER_EXPERT : MAINUI_HEADER_GAMES;
         }
+        /* The console's picture, named as in the theme's consoles folder:
+         * skin/header/consoles/sfc.png for Emu/SFC, and Expert's in its own
+         * folder, as RApp's names can be the same as Emu's. */
+        int console = catalog->pages[0].view.selected;
+        char name[MAINUI_PATH_MAX];
+        if (catalog->depth > 0 && console >= 0 && console < catalog->pages[0].count &&
+            mainui_console_thumb(name,
+                                 catalog == ui->expert ? "skin/header/consoles/expert"
+                                                       : "skin/header/consoles",
+                                 &catalog->pages[0].entries[console])) {
+            picture = mainui_theme_header_console(&ui->theme, name);
+        }
     }
-    mainui_draw_page_header(ui->screen, &ui->theme, parent, title, icon);
+    mainui_draw_page_header(ui->screen, &ui->theme, parent, title, icon, picture);
 }
 
 /* Pagination keeps physical rows; counters exclude folders as in the patcher. */

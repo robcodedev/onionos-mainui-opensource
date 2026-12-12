@@ -139,6 +139,11 @@ typedef struct {
      * kept with the theme; NULL when missing or not of their exact size. */
     SDL_Surface *header_badge, *header_icons[MAINUI_HEADER_COUNT];
     bool header_badge_loaded, header_icon_loaded[MAINUI_HEADER_COUNT];
+    /* The open console's header picture (32x32), and the name it was
+     * decoded from: kept while that console's list and folders are shown,
+     * replaced by the next console's. */
+    SDL_Surface *header_console;
+    char header_console_name[320];
     int icon_margin;
     /* A non-English language is saved: prefer wqy-microhei.ttc as fallback font.
      * Read when the theme is opened; a language change that needs another
@@ -177,6 +182,10 @@ const MainUISettingsArtwork *mainui_theme_settings_artwork(MainUITheme *theme);
  * theme's. NULL when missing, unreadable or of another size. */
 SDL_Surface *mainui_theme_header_icon(MainUITheme *theme, MainUIHeaderIcon icon);
 SDL_Surface *mainui_theme_header_badge(MainUITheme *theme);
+/* A console's own header picture, `name` relative to the theme (such as
+ * skin/header/consoles/sfc.png), exactly 32x32, drawn without a badge; from
+ * the profile's skin or the theme as above. Decoded once per console. */
+SDL_Surface *mainui_theme_header_console(MainUITheme *theme, const char *name);
 SDL_Surface *mainui_theme_text(MainUITheme *, TTF_Font *, const char *, SDL_Color);
 SDL_Surface *mainui_theme_popup_background(MainUITheme *theme, int rows);
 SDL_Surface *mainui_theme_popup_selection(MainUITheme *theme);

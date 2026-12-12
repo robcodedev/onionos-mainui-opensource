@@ -37,7 +37,7 @@ static void frame(MainUITheme *theme, SDL_Surface *screen, bool expert, int page
     const char *title = mainui_menu_label(expert ? MAINUI_MENU_EXPERT : MAINUI_MENU_GAMES);
     if (theme->title_left) {
         mainui_draw_page_header(screen, theme, NULL, title,
-                                expert ? MAINUI_HEADER_EXPERT : MAINUI_HEADER_GAMES);
+                                expert ? MAINUI_HEADER_EXPERT : MAINUI_HEADER_GAMES, NULL);
     }
     else {
         mainui_draw_header(screen, theme, title);
