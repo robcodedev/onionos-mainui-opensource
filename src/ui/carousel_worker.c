@@ -165,9 +165,27 @@ static SDL_Surface *smaller(SDL_Surface *source, int scale)
     return out;
 }
 
+/* A console list's row picture: the first of its paths that opens, as it
+ * is; never scaled. */
+static SDL_Surface *miniature(const MainUICarouselJob *job)
+{
+    SDL_Surface *image = NULL;
+    for (int i = 0; i < job->thumb_count && !image; i++) {
+        image = software_file(job->thumbs[i]);
+    }
+    mainui_artwork_blend(image);
+    return image;
+}
+
 void mainui_carousel_decode(const MainUICarouselJob *job, MainUICarouselDecoded *out)
 {
     *out = (MainUICarouselDecoded){0};
+    if (job->miniature) {
+        struct timespec begun = mainui_timing_start();
+        out->icon = miniature(job);
+        mainui_timing_finish("miniature-load-ms", begun);
+        return;
+    }
     struct timespec start = mainui_timing_start();
     /* The first that opens: a missing or unreadable one is passed over. */
     for (int i = 0; i < job->thumb_count && !out->icon; i++) {
@@ -217,6 +235,10 @@ void mainui_carousel_decode(const MainUICarouselJob *job, MainUICarouselDecoded 
 static int decoder(void *context)
 {
     MainUICarouselWorker *worker = context;
+    if (worker->gate) {
+        SDL_mutexP(worker->gate);
+        SDL_mutexV(worker->gate);
+    }
     mainui_carousel_decode(&worker->job, &worker->decoded);
     atomic_store_explicit(&worker->done, true, memory_order_release);
     SDL_Event event = {.type = SDL_USEREVENT};

@@ -88,9 +88,25 @@ static void free_carousel_slot(MainUICarouselSlot *slot)
     *slot = (MainUICarouselSlot){.index = -1};
 }
 
+static void clear_miniatures(MainUIMenuView *view)
+{
+    MainUIMiniatures *mini = view->miniatures;
+    if (!mini) {
+        return;
+    }
+    for (int i = 0; i < MAINUI_MINIATURES; i++) {
+        if (mini->cache[i].picture) {
+            SDL_FreeSurface(mini->cache[i].picture);
+        }
+    }
+    free(mini);
+    view->miniatures = NULL;
+}
+
 static void clear_carousel(MainUIMenuView *view)
 {
     mainui_carousel_worker_close(&view->carousel_worker);
+    clear_miniatures(view);
     for (int i = 0; i < MAINUI_CAROUSEL_CACHE_SIZE; i++) {
         free_carousel_slot(&view->carousel_cache[i]);
         view->carousel_age[i] = 0;
@@ -135,6 +151,11 @@ size_t mainui_menu_view_bytes(const MainUIMenuView *view)
         }
     }
     bytes += surface_bytes(view->carousel_tile[0]) + surface_bytes(view->carousel_tile[1]);
+    if (view->miniatures) {
+        for (int i = 0; i < MAINUI_MINIATURES; i++) {
+            bytes += surface_bytes(view->miniatures->cache[i].picture);
+        }
+    }
     for (int i = 0; i < MAINUI_CAROUSEL_CACHE_SIZE; i++) {
         bytes += surface_bytes(view->carousel_cache[i].icon) +
                  surface_bytes(view->carousel_cache[i].label) +
@@ -778,13 +799,156 @@ static void carousel_selected_text(MainUIMenuView *view, MainUICatalog *catalog,
     }
 }
 
+/* Console index of the console page itself, whatever page is open above it
+ * (a console's games, read ahead for the way back). */
+static MainUIEntry *console_entry(MainUICatalog *catalog, int index)
+{
+    const MainUICatalogPage *page = &catalog->pages[0];
+    return index >= 0 && index < page->loaded ? &page->entries[index] : NULL;
+}
+
+/* A row picture's key: the console's config.json, the theme's consoles
+ * folder and the thumbs folder, never its name or place in the list, so
+ * renaming or reordering consoles keeps their pictures. 0 for none: no such
+ * console, or neither folder. */
+static uint64_t miniature_key(const MainUIMenuView *view, MainUICatalog *catalog, int index,
+                              const char *thumbs)
+{
+    MainUIEntry *entry = console_entry(catalog, index);
+    thumbs = thumbs ? thumbs : "";
+    if (!entry || !entry->config || (!*view->theme->consoles && !*thumbs)) {
+        return 0;
+    }
+    uint64_t hash = hash_string(UINT64_C(14695981039346656037), "miniature");
+    hash = hash_string(hash, view->theme->consoles);
+    hash = hash_string(hash, thumbs);
+    hash = hash_string(hash, entry->config);
+    return hash ? hash : 1;
+}
+
+/* Its job, in the carousel's order: the theme's consoles/small/<console>.png,
+ * <thumbs>/small/<console>.png, then each one's small/_default.png. */
+static bool miniature_job(const MainUIMenuView *view, MainUICatalog *catalog, int index,
+                          const char *thumbs, MainUICarouselJob *job)
+{
+    MainUIEntry *entry = console_entry(catalog, index);
+    job->key = miniature_key(view, catalog, index, thumbs);
+    if (!job->key) {
+        return false;
+    }
+    const char *roots[2] = {view->theme->consoles, thumbs ? thumbs : ""};
+    char *small[2] = {job->fallback, job->icon};
+    bool usable[2];
+    for (int i = 0; i < 2; i++) {
+        int n = *roots[i] ? snprintf(small[i], MAINUI_PATH_MAX, "%s/small", roots[i]) : -1;
+        usable[i] = n > 0 && n < MAINUI_PATH_MAX;
+    }
+    job->thumb_count = 0;
+    for (int i = 0; i < 2; i++) {
+        if (usable[i] && mainui_console_thumb(job->thumbs[job->thumb_count], small[i], entry)) {
+            job->thumb_count++;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        int n = usable[i] ? snprintf(job->thumbs[job->thumb_count], MAINUI_PATH_MAX,
+                                     "%s/_default.png", small[i])
+                          : -1;
+        if (n > 0 && n < MAINUI_PATH_MAX) {
+            job->thumb_count++;
+        }
+    }
+    job->miniature = 1;
+    job->height = job->size = job->scale = job->opacity = job->crop_width = job->crop_height = 0;
+    job->icon[0] = job->selected[0] = job->fallback[0] = 0;
+    return job->thumb_count > 0;
+}
+
+static bool miniature_shown(const MainUIMiniatures *mini, uint64_t key)
+{
+    for (int i = 0; i < mini->rows; i++) {
+        if (mini->row_key[i] == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The entry of key, made when create, the least recently used one not
+ * shown nor being decoded making way. */
+static MainUIMiniature *miniature_cached(MainUIMenuView *view, uint64_t key, bool create)
+{
+    MainUIMiniatures *mini = view->miniatures;
+    if (!mini || !key) {
+        return NULL;
+    }
+    for (int i = 0; i < MAINUI_MINIATURES; i++) {
+        if (mini->cache[i].key == key) {
+            mini->cache[i].age = ++mini->clock;
+            return &mini->cache[i];
+        }
+    }
+    if (!create) {
+        return NULL;
+    }
+    MainUIMiniature *victim = NULL;
+    for (int i = 0; i < MAINUI_MINIATURES; i++) {
+        MainUIMiniature *item = &mini->cache[i];
+        if (!item->key) {
+            victim = item;
+            break;
+        }
+        bool busy = view->carousel_worker.thread && view->carousel_worker.job.miniature &&
+                    view->carousel_worker.job.key == item->key;
+        if (!busy && !miniature_shown(mini, item->key) && (!victim || item->age < victim->age)) {
+            victim = item;
+        }
+    }
+    if (!victim) {
+        return NULL;
+    }
+    if (victim->picture) {
+        SDL_FreeSurface(victim->picture);
+    }
+    if (victim->attempted) {
+        mainui_count_add("miniature-cache-evict", 1);
+    }
+    *victim = (MainUIMiniature){.key = key, .age = ++mini->clock};
+    return victim;
+}
+
+/* A decoded picture into its entry, within the menu artwork budget; one that
+ * does not fit is dropped and the row keeps the folder icon. */
+static void miniature_store(MainUIMenuView *view, uint64_t key, SDL_Surface *picture)
+{
+    MainUIMiniature *item = miniature_cached(view, key, false);
+    if (!item || item->attempted ||
+        (picture && over_budget(mainui_menu_view_bytes(view), surface_bytes(picture)))) {
+        if (picture) {
+            SDL_FreeSurface(picture);
+        }
+        if (item) {
+            item->attempted = true;
+        }
+        return;
+    }
+    item->picture = picture;
+    item->attempted = true;
+}
+
 /* Transfer finished worker surfaces on the UI thread. This also completes a
- * decode performed while Games was closed; its key remains reusable. */
+ * decode performed while Games was closed; its key remains reusable. A row
+ * picture goes to the console list's own cache. */
 static void carousel_reap(MainUIMenuView *view)
 {
     MainUICarouselJob *job = &view->carousel_scratch;
     MainUICarouselDecoded decoded;
     if (!mainui_carousel_worker_take(&view->carousel_worker, job, &decoded)) {
+        return;
+    }
+    if (job->miniature) {
+        miniature_store(view, job->key, decoded.icon);
+        decoded.icon = NULL;
+        mainui_carousel_decoded_free(&decoded);
         return;
     }
     MainUICarouselSlot *slot = carousel_cached(view, job->key, -1, false);
@@ -902,7 +1066,10 @@ bool mainui_menu_carousel_service(MainUIMenuView *view, MainUICatalog *catalog,
     }
     uint64_t key = view->carousel_worker.job.key;
     bool visible = false;
-    for (int i = 0; i < MAINUI_CAROUSEL_SLOTS; i++) {
+    if (view->carousel_worker.job.miniature) {
+        visible = view->miniatures && miniature_shown(view->miniatures, key);
+    }
+    for (int i = 0; i < MAINUI_CAROUSEL_SLOTS && !view->carousel_worker.job.miniature; i++) {
         if (view->carousel[i].index >= 0 && view->carousel[i].key == key) {
             visible = true;
             break;
@@ -916,6 +1083,151 @@ bool mainui_menu_carousel_service(MainUIMenuView *view, MainUICatalog *catalog,
         (void)carousel_queue(view, catalog, position, console, view->carousel_height, false);
     }
     return visible;
+}
+
+/* Read the picture of catalog row index, unless tried: false when the worker
+ * took it, so nothing more can start now. */
+static bool miniature_read(MainUIMenuView *view, MainUICatalog *catalog, int index,
+                           const char *thumbs, uint64_t key, bool synchronous)
+{
+    MainUIMiniature *item = miniature_cached(view, key, true);
+    MainUICarouselJob *job = &view->carousel_scratch;
+    /* The one the worker reads is read here too for a snapshot, which must
+     * not wait for it; the worker's copy is then dropped. */
+    if (!item || item->attempted ||
+        (!synchronous && view->carousel_worker.thread && view->carousel_worker.job.miniature &&
+         view->carousel_worker.job.key == key)) {
+        return true;
+    }
+    if (!miniature_job(view, catalog, index, thumbs, job)) {
+        item->attempted = true;
+        return true;
+    }
+    if (synchronous) {
+        MainUICarouselDecoded decoded;
+        mainui_carousel_decode(job, &decoded);
+        miniature_store(view, key, decoded.icon);
+        return true;
+    }
+    if (mainui_carousel_worker_start(&view->carousel_worker, job)) {
+        mainui_count_add("miniature-image-loads", 1);
+        return false;
+    }
+    /* No thread: the row keeps the folder icon. */
+    item->attempted = true;
+    return true;
+}
+
+void mainui_menu_miniatures_prepare(MainUIMenuView *view, MainUICatalog *catalog,
+                                    const MainUIViewport *position, const char *thumbs, int rows,
+                                    bool synchronous)
+{
+    /* A finished read is not taken here: only mainui_menu_carousel_service
+     * hands it over, so every one is held for the rest of its page alike. */
+    if (!view->miniatures) {
+        view->miniatures = calloc(1, sizeof *view->miniatures);
+        if (!view->miniatures) {
+            return;
+        }
+        view->miniatures->start = -1;
+    }
+    MainUIMiniatures *mini = view->miniatures;
+    rows = rows < MAINUI_MINIATURE_ROWS ? rows : MAINUI_MINIATURE_ROWS;
+    if (position->total - position->start < rows) {
+        rows = position->total - position->start;
+    }
+    rows = rows > 0 ? rows : 0;
+    unsigned generation = mainui_catalog_entries_generation();
+    /* The generation first: once freed, the saved entries pointer is not
+     * compared. */
+    if (mini->generation != generation || mini->entries != catalog->pages[0].entries ||
+        mini->start != position->start || mini->rows != rows || mini->total != position->total) {
+        mini->entries = catalog->pages[0].entries;
+        mini->generation = generation;
+        mini->start = position->start;
+        mini->total = position->total;
+        mini->rows = rows;
+        mini->settled = false;
+        mini->asked_at = SDL_GetTicks();
+        for (int i = 0; i < rows; i++) {
+            mini->row_key[i] = miniature_key(view, catalog, position->start + i, thumbs);
+        }
+    }
+    if (mini->settled || (view->carousel_worker.thread && !synchronous)) {
+        return;
+    }
+    /* The selected row first, then the others outward from it. */
+    int selected = position->selected - position->start;
+    selected = selected < 0 ? 0 : selected >= rows ? rows - 1 : selected;
+    for (int step = 0; step < 2 * rows; step++) {
+        int row = selected + (step % 2 ? (step + 1) / 2 : -(step / 2));
+        if (row >= 0 && row < rows && mini->row_key[row] &&
+            !miniature_read(view, catalog, position->start + row, thumbs, mini->row_key[row],
+                            synchronous)) {
+            return;
+        }
+    }
+    if (synchronous) {
+        return;
+    }
+    /* Then past the page, below and above in turn, round the ends as Up and
+     * Down wrap (past the last console the first, above the first the last),
+     * while all of them and the page fit in the cache, so scrolling, and
+     * wrapping, finds them read. */
+    int total = position->total, others = total - rows;
+    int ahead = others < MAINUI_MINIATURES - 1 - rows ? others : MAINUI_MINIATURES - 1 - rows;
+    for (int n = 0; n < ahead; n++) {
+        /* Below: start + rows + k; above: start - 1 - k, for k = n / 2. */
+        int k = n / 2;
+        int index = n % 2 == 0 ? position->start + rows + k : position->start - 1 - k;
+        /* No row twice: at most the others, below's and above's meeting. */
+        index = ((index % total) + total) % total;
+        uint64_t key = miniature_key(view, catalog, index, thumbs);
+        if (key && !miniature_read(view, catalog, index, thumbs, key, false)) {
+            return;
+        }
+    }
+    mini->settled = true;
+}
+
+SDL_Surface *mainui_menu_miniature(const MainUIMenuView *view, int row)
+{
+    const MainUIMiniatures *mini = view->miniatures;
+    if (!mini || row < 0 || row >= mini->rows || !mini->row_key[row]) {
+        return NULL;
+    }
+    for (int i = 0; i < MAINUI_MINIATURES; i++) {
+        if (mini->cache[i].key == mini->row_key[row]) {
+            return mini->cache[i].picture;
+        }
+    }
+    return NULL;
+}
+
+Uint32 mainui_menu_miniatures_due(const MainUIMenuView *view)
+{
+    return view->miniatures ? view->miniatures->asked_at + MAINUI_MINIATURE_WAIT_MS : 0;
+}
+
+bool mainui_menu_miniatures_pending(const MainUIMenuView *view)
+{
+    const MainUIMiniatures *mini = view->miniatures;
+    for (int row = 0; mini && row < mini->rows; row++) {
+        bool tried = !mini->row_key[row];
+        for (int i = 0; i < MAINUI_MINIATURES && !tried; i++) {
+            tried = mini->cache[i].key == mini->row_key[row] && mini->cache[i].attempted;
+        }
+        if (!tried) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool mainui_menu_miniatures_waiting(const MainUIMenuView *view, Uint32 now)
+{
+    return view->miniatures && now - view->miniatures->asked_at < MAINUI_MINIATURE_WAIT_MS &&
+           mainui_menu_miniatures_pending(view);
 }
 
 static void carousel_slots(MainUIMenuView *view, MainUICatalog *catalog,

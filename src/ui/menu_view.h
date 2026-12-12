@@ -19,6 +19,34 @@ typedef struct {
 
 #define MAINUI_CAROUSEL_SLOTS 5
 #define MAINUI_CAROUSEL_CACHE_SIZE 16
+#define MAINUI_MINIATURES 64
+#define MAINUI_MINIATURE_ROWS 20
+
+/* A console list's row picture ("list": {"row_icon": "console"}), from the
+ * theme's consoles/small folder as it is; attempted with none: the row shows
+ * the folder icon. */
+typedef struct {
+    uint64_t key;
+    SDL_Surface *picture;
+    bool attempted;
+    Uint32 age;
+} MainUIMiniature;
+
+typedef struct {
+    MainUIMiniature cache[MAINUI_MINIATURES];
+    Uint32 clock;
+    /* The visible rows' keys, for the page at start of entries, while no
+     * catalog's entries were freed (generation): a rebuilt catalog can reuse
+     * the old one's address. */
+    const MainUIEntry *entries;
+    unsigned generation;
+    int start, rows, total;
+    uint64_t row_key[MAINUI_MINIATURE_ROWS];
+    /* Every row of the page, and those read ahead of it, was tried. */
+    bool settled;
+    /* When the page's pictures were first asked for. */
+    Uint32 asked_at;
+} MainUIMiniatures;
 
 /* Owns decoded icons/text for one visible console page. The theme and catalog
  * are borrowed and must outlive the view. All access stays on the UI thread.
@@ -74,6 +102,8 @@ typedef struct {
     SDL_Surface *carousel_tile[2];
     const SDL_Surface *carousel_tile_source[2];
     int carousel_tile_scale[2];
+    /* Allocated when a console list first shows row pictures. */
+    MainUIMiniatures *miniatures;
     /* The plain selection's background, kept while its size and colour stay. */
     SDL_Surface *selection;
     SDL_Color selection_colour;
@@ -105,10 +135,36 @@ void mainui_menu_draw_carousel(MainUIMenuView *view, SDL_Surface *screen, MainUI
                                Uint32 now, int pinned);
 /* Reap a completed async image and continue off-screen prefetch without
  * requiring a full-frame composition. handled is true only on completion;
- * return true when the completed icon belongs to a currently visible slot. */
+ * return true when the completed icon belongs to a currently visible slot,
+ * or, for a console list's row picture, to a visible row. */
 bool mainui_menu_carousel_service(MainUIMenuView *view, MainUICatalog *catalog,
                                   const MainUIViewport *position, const MainUIConsoleView *console,
                                   bool *handled);
+/* The console list's row pictures for the page at position->start, rows of
+ * them, in the carousel's order: the theme's consoles/small/<console>.png,
+ * <thumbs>/small/<console>.png, then each one's small/_default.png; read as
+ * they are, never scaled. Keyed by each console's config.json and those
+ * folders, never its name, so renaming or reordering keeps them. The
+ * selected row's is read first, then the others outward from it, then rows
+ * past the page, up to 32, one at a time on the carousel's worker.
+ * synchronous (snapshots) reads the page's here instead. Nothing is read
+ * from the SD card on this thread otherwise, and a finished read is handed
+ * over only by mainui_menu_carousel_service. */
+void mainui_menu_miniatures_prepare(MainUIMenuView *view, MainUICatalog *catalog,
+                                    const MainUIViewport *position, const char *thumbs, int rows,
+                                    bool synchronous);
+/* The picture of visible row row, as prepared, or NULL for the folder icon.
+ * Never reads. */
+SDL_Surface *mainui_menu_miniature(const MainUIMenuView *view, int row);
+/* A visible row's picture is still to be read. */
+bool mainui_menu_miniatures_pending(const MainUIMenuView *view);
+/* One is, and they were asked for less than MAINUI_MINIATURE_WAIT_MS ago:
+ * the page is drawn again once all are in, or then. */
+bool mainui_menu_miniatures_waiting(const MainUIMenuView *view, Uint32 now);
+/* When the page's pictures are drawn at the latest: MAINUI_MINIATURE_WAIT_MS
+ * after they were first asked for. */
+Uint32 mainui_menu_miniatures_due(const MainUIMenuView *view);
+#define MAINUI_MINIATURE_WAIT_MS 150
 /* A slide is under way: draw again at the title's pace. */
 bool mainui_menu_carousel_sliding(const MainUIMenuView *view);
 /* Load the icons and labels of the console page at position->start, once per

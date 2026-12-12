@@ -229,6 +229,16 @@ typedef struct {
     Uint32 active_at, presented_at;
     Uint32 last_screen_present_at; /* Every present, including partial video/row updates. */
     bool carousel_frame_pending;   /* A change waiting for the next carousel frame deadline. */
+    /* A console list row picture read but not yet drawn, held for the rest
+     * of the page's until miniature_redraw_at. */
+    bool miniature_redraw;
+    Uint32 miniature_redraw_at;
+    /* The console list with its pictures was on the last presented frame;
+     * else, entering it, frames are held from list_hold_since while its
+     * visible pictures are read (mainui_list_hold_frame). */
+    bool list_pictures_shown;
+    bool list_holding;
+    Uint32 list_hold_since;
     int presented_battery, presented_wifi_signal;
     bool presented_charging;
     bool presented_wifi_online, presented_hotspot;

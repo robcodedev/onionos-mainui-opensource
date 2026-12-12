@@ -612,7 +612,10 @@ static bool list_partial(const MainUIApp *ui, Uint32 now)
                  (ui->library && ui->library->current >= 0 && ui->library->visible_count == 1 &&
                   ui->library->visible[0] == INT_MIN);
     /* A fullscreen video repaints the whole frame, as the gallery does. */
-    return idle_unchanged(ui, now, MARQUEE_REPAINT_MS) && list && !empty &&
+    /* While the console list's first frame is held (mainui_list_hold_frame),
+     * the screen still shows the previous one: a partial frame would put a
+     * row of the new list over it. */
+    return idle_unchanged(ui, now, MARQUEE_REPAINT_MS) && list && !empty && !ui->list_holding &&
            !mainui_list_video_fullscreen(&ui->list_video) &&
            ui->presented_video == (ui->list_video.frame != NULL);
 }
@@ -690,6 +693,11 @@ static SDL_Rect intersect(SDL_Rect a, SDL_Rect b)
                       (Uint16)(bottom > top ? bottom - top : 0)};
 }
 
+int mainui_console_slot(const MainUIApp *ui)
+{
+    return ui->theme.folder ? ui->theme.folder->w : 48;
+}
+
 /* One list row, clipped to its own rectangle and to bound when given. Shared
  * by full and partial frames so both compose the row identically. */
 static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *bound)
@@ -715,16 +723,27 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
         }
     }
     SDL_Surface *row_icon = ui->folder_rows[i] ? ui->theme.folder : ui->theme.icon;
+    bool consoles = mainui_console_mode(ui) == MAINUI_CONSOLE_LIST;
     /* "list": {"folder_icon": false}: listed consoles' names start at the
      * margin, as rows without an icon do. */
-    if (ui->console_view.hide_folder_icon && mainui_console_mode(ui) == MAINUI_CONSOLE_LIST) {
+    if (ui->console_view.hide_folder_icon && consoles) {
         row_icon = NULL;
+    }
+    /* "row_icon": "console": each console's own small picture, drawn as it
+     * is in a slot as wide as the folder icon, so the names line up with
+     * folder rows and each other; the folder icon while it is read and for
+     * a console with none. */
+    int slot = 0;
+    if (consoles && ui->console_view.row_icon == MAINUI_ROW_ICON_CONSOLE) {
+        slot = mainui_console_slot(ui);
+        SDL_Surface *picture = mainui_menu_miniature(&ui->menu_view, i);
+        row_icon = picture ? picture : ui->theme.folder;
     }
     /* Transparent ui->theme spacers still have a meaningful width.
     * Reserving a synthetic 71px slot indented Silky by 70px. */
-    int icon_width = row_icon ? row_icon->w : 0;
+    int icon_width = slot ? slot : row_icon ? row_icon->w : 0;
     int icon_x = list_origin + (ui->theme.icon_margin >= 0 ? ui->theme.icon_margin : 5);
-    int text_x = row_icon ? icon_x + icon_width + gap : list_origin + outer;
+    int text_x = row_icon || slot ? icon_x + icon_width + gap : list_origin + outer;
     int available = list_width - outer - text_x;
     if (ui->favorite_rows[i] && (!ui->library || ui->library->recent || ui->search.results) &&
         ui->theme.favorite && !ui->folder_rows[i]) {
@@ -754,6 +773,8 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
         available = activation_width;
     }
     if (row_icon) {
+        /* Centred in its slot and row, the part past either cut off: a
+         * folder icon, as wide as the slot, as always. */
         SDL_Rect source = {0, 0, (Uint16)icon_width, (Uint16)ui->config.row_height};
         if (source.w > row_icon->w) {
             source.w = (Uint16)row_icon->w;
@@ -761,9 +782,10 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
         if (source.h > row_icon->h) {
             source.h = (Uint16)row_icon->h;
         }
+        source.x = (Sint16)((row_icon->w - source.w) / 2);
         source.y = (Sint16)((row_icon->h - source.h) / 2);
-        SDL_Rect dest = {(Sint16)icon_x, (Sint16)(y + (ui->config.row_height - source.h) / 2), 0,
-                         0};
+        SDL_Rect dest = {(Sint16)(icon_x + (icon_width - source.w) / 2),
+                         (Sint16)(y + (ui->config.row_height - source.h) / 2), 0, 0};
         SDL_BlitSurface(row_icon, &source, ui->screen, &dest);
     }
     SDL_Surface *label = !selected && ui->highlighted[i] ? ui->highlighted[i] : ui->labels[i];
@@ -1285,6 +1307,11 @@ static bool compose_full_frame(MainUIApp *ui)
                                       : ui->preview_sync_once ? 80
                                                               : 0);
         ui->preview_sync_once = false;
+        /* Snapshots load the visible row pictures now; MainUI on its worker. */
+        if (consoles && ui->console_view.row_icon == MAINUI_ROW_ICON_CONSOLE) {
+            mainui_menu_miniatures_prepare(&ui->menu_view, ui->catalog, &ui->view,
+                                           ui->console_view.thumbs, ui->config.rows, ui->snapshot);
+        }
         Uint32 elapsed = list_elapsed(ui);
         for (int i = 0; i < ui->config.rows && ui->view.start + i < ui->view.total; i++) {
             draw_list_row(ui, i, elapsed, NULL);
@@ -1411,14 +1438,55 @@ bool mainui_carousel_hold_frame(const MainUIApp *ui)
            !ui->context_open && ui->confirmation < 0 && !ui->name_input.open && !*ui->message_title;
 }
 
+/* The console list shown with its row pictures ("row_icon": "console"). */
+static bool pictures_listed(const MainUIApp *ui)
+{
+    return mainui_console_mode(ui) == MAINUI_CONSOLE_LIST &&
+           ui->console_view.row_icon == MAINUI_ROW_ICON_CONSOLE && ui->view.total > 0;
+}
+
+bool mainui_list_hold_frame(MainUIApp *ui)
+{
+    /* As the carousel on entry: the previous screen stays until the visible
+     * rows' pictures are read, for at most MAINUI_MINIATURE_WAIT_MS, so the
+     * list does not show folder icons first. Only entering it, not while
+     * scrolling it, and only while nothing is open over it; never for the
+     * first frame or snapshots. */
+    if (!pictures_listed(ui) || ui->list_pictures_shown || !ui->presented_at || ui->snapshot ||
+        ui->context_open || ui->confirmation >= 0 || ui->name_input.open || *ui->message_title ||
+        !mainui_menu_miniatures_pending(&ui->menu_view)) {
+        return false;
+    }
+    Uint32 now = SDL_GetTicks();
+    if (!ui->list_holding) {
+        ui->list_holding = true;
+        ui->list_hold_since = now;
+    }
+    if (now - ui->list_hold_since >= MAINUI_MINIATURE_WAIT_MS) {
+        mainui_count_add("miniature-entry-timeouts", 1);
+        return false;
+    }
+    /* Drawn by the deadline, even if no read finishes (loop.c). */
+    ui->miniature_redraw = true;
+    ui->miniature_redraw_at = ui->list_hold_since + MAINUI_MINIATURE_WAIT_MS;
+    return true;
+}
+
 static bool draw_full_frame(MainUIApp *ui)
 {
     if (!compose_full_frame(ui)) {
         return false;
     }
-    if (mainui_carousel_hold_frame(ui)) {
+    if (mainui_carousel_hold_frame(ui) || mainui_list_hold_frame(ui)) {
         return true;
     }
+    bool listed = pictures_listed(ui);
+    if (listed && !ui->list_pictures_shown && mainui_menu_miniatures_pending(&ui->menu_view)) {
+        /* Entered with a picture still to come: its folder icon shows. */
+        mainui_count_add("miniature-entry-placeholders", 1);
+    }
+    ui->list_pictures_shown = listed;
+    ui->list_holding = false;
     ui->presented_at = SDL_GetTicks();
     ui->presented_battery = ui->theme.battery_percent;
     ui->presented_charging = ui->theme.battery_charging;

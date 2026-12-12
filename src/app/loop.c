@@ -370,6 +370,39 @@ bool mainui_reap_jobs(MainUIApp *ui)
             ui->idle_tick = false;
         }
     }
+    /* A console list's row picture: the next one read, then the page drawn
+     * again once all its pictures are in, or at MAINUI_MINIATURE_WAIT_MS
+     * after they were asked for, even with no other read finishing then
+     * (mainui_wait_interval wakes for it); not input, so no sound and no
+     * new marquee. */
+    bool pictures = ui->console_view.row_icon == MAINUI_ROW_ICON_CONSOLE;
+    bool listed = pictures && ui->catalog && !ui->catalog->depth && !ui->library && !ui->home &&
+                  !ui->apps && mainui_console_mode(ui) == MAINUI_CONSOLE_LIST;
+    if (handled && listed) {
+        mainui_menu_miniatures_prepare(&ui->menu_view, ui->catalog, &ui->view,
+                                       ui->console_view.thumbs, ui->config.rows, false);
+        Uint32 due = mainui_menu_miniatures_due(&ui->menu_view);
+        if (visible && (!ui->miniature_redraw || (Sint32)(due - ui->miniature_redraw_at) < 0)) {
+            ui->miniature_redraw_at = due;
+        }
+        ui->miniature_redraw = ui->miniature_redraw || visible;
+        ui->carousel_offscreen = true;
+    }
+    if (ui->miniature_redraw && (!listed || !mainui_menu_miniatures_pending(&ui->menu_view) ||
+                                 (Sint32)(SDL_GetTicks() - ui->miniature_redraw_at) >= 0)) {
+        /* Off the list, its own frame shows them. */
+        ui->miniature_redraw = false;
+        if (listed) {
+            ui->carousel_offscreen = false;
+            ui->idle_tick = false;
+            if (!handled && mainui_menu_miniatures_pending(&ui->menu_view)) {
+                /* At the deadline itself, with a read still under way. */
+                Uint32 asked = ui->miniature_redraw_at - MAINUI_MINIATURE_WAIT_MS;
+                mainui_count_add("miniature-late-draws", 1);
+                mainui_count_add("miniature-late-ms", (int)(SDL_GetTicks() - asked));
+            }
+        }
+    }
     if (ui->launch_pending && !ui->snapshot) {
         mainui_mark(MAINUI_MARK_HANDOFF);
         return false;
@@ -617,6 +650,14 @@ int mainui_wait_interval(const MainUIApp *ui, Uint32 now)
     due = mainui_list_video_due(&ui->list_video, now);
     if (due >= 0 && due < interval) {
         interval = due > 0 ? due : 1;
+    }
+    /* Console list row pictures held for the rest of the page: drawn by
+     * their deadline even if no other read finishes. */
+    if (ui->miniature_redraw) {
+        Sint32 until = (Sint32)(ui->miniature_redraw_at - now);
+        if (until < interval) {
+            interval = until > 0 ? until : 1;
+        }
     }
     if (ui->catalog_job.thread) {
         Uint32 elapsed = now - ui->catalog_job.started_at;

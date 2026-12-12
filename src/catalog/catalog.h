@@ -156,6 +156,9 @@ MainUIEntry *mainui_catalog_entry(MainUICatalog *catalog, int index);
 cJSON *mainui_catalog_record(MainUICatalog *catalog, int index);
 bool mainui_catalog_back(MainUICatalog *catalog);
 void mainui_catalog_close(MainUICatalog *catalog);
+/* Changes whenever any catalog's entries are freed, so a later catalog may
+ * reuse their address: a view keyed by that address looks again. */
+unsigned mainui_catalog_entries_generation(void);
 /* Resolve device SD paths or paths relative to base into a bounded host path.
  * Lexically normalizes . and ..; does not resolve symlinks. */
 bool mainui_catalog_path(char out[MAINUI_PATH_MAX], const char *sd, const char *base,

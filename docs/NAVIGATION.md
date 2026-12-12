@@ -94,7 +94,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
     "wrap": true
   },
   "grid": { "navigation": "linear", "wrap": true },
-  "list": { "folder_icon": true, "thumbs": true }
+  "list": { "row_icon": "folder", "thumbs": true }
 }
 ```
 
@@ -120,7 +120,8 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 | `carousel.wrap` | carousel | `false`: nothing left of the first console or right of the last, and Right, Left, R2 and L2 stop there | `true`: the row goes round, the last consoles left of the first, and the reverse |
 | `grid.navigation` | grid | `"stock"`: Right and Left page at a row's ends, and Up and Down go round the page's column, below | `"linear"` |
 | `grid.wrap` | grid | `false`: Right and Left stop at the first and last console, and with stock navigation Up and Down at the column's ends | `true` |
-| `list.folder_icon` | list | `false` hides the folder icon | shown |
+| `list.row_icon` | list | before each name: `"folder"` the theme's folder icon, `"console"` the console's small picture from the theme's `consoles/small` or `<thumbs>/small` folder, `"none"` nothing | `"folder"`, or `"none"` with `folder_icon` set to `false` |
+| `list.folder_icon` | list | `false` hides the folder icon; the older way of `"row_icon": "none"`, which `row_icon` overrides | shown |
 | `list.thumbs` | list | `false`: no console covers in the list, though the carousel still shows its pictures | shown with `thumbs` |
 
 Any other value is taken as missing; numbers outside their range are kept to it.
@@ -150,6 +151,12 @@ The list shows the consoles as a game list does its games, with the theme's rows
 A selected name too long for its row scrolls as titles do in game lists (`.romListTitleScroll`). With `thumbs`, the selected console's thumbnail shows where a game's cover does, read and kept as covers are, unless `list.thumbs` is `false`.
 Up and Down move to the next and previous console, wrapping round at the ends; Left and Right, R and L and R2 and L2 move a page.
 The counter at the bottom right gives the selected console's number of games, such as `(762)`, as for a folder, once the console has a ROM list cache, and nothing without one.
+With `"row_icon": "console"`, each console shows its own small picture before its name, in place of the folder icon, from the first of these that opens, as the carousel orders its pictures: the theme's `consoles/small/<name>.png`, `<thumbs>/small/<name>.png`, the theme's `consoles/small/_default.png`, `<thumbs>/small/_default.png`; else the folder icon.
+`<name>` is the console's folder in lower case (`sfc.png` for `Emu/SFC`), and `<thumbs>` the `thumbs` folder: without one, only the theme's are read. Nothing else is read for a row: not the large pictures or the console's icon.
+A picture is drawn as it is, never scaled, like the folder icon: centred in a slot as wide as the theme's folder icon (48 px without one) and in its row, the part past either cut off. Every row keeps that slot, so the names line up with folder rows and each other. The pictures are made at the right size from masters, not by MainUI: see [THEMES.md](THEMES.md).
+They are read in the background, the selected console's first, then the rows outward from it, then those below and above the page in turn, round the ends as Up and Down wrap (on the last page, the first consoles); until a row's is in, it shows the folder icon. Pictures read in the background are shown together: the page is drawn again once all its visible ones are in, or 150 ms after they were asked for, whichever comes first, even if a read is still under way then.
+Up to 64 are kept, by console, so renaming or reordering one keeps its picture. Entering the console list, as after B from a game list, MainUI keeps the previous screen until the visible pictures are read, for at most 150 ms, as the carousel does on entry, so the list never shows folder icons first; not while scrolling it, or with a menu or message open over it.
+
 Onion's own entries in a list, whose names start with `~` (`~Filter`, `~Refresh roms`, `~Import games`), are not counted as games, here or in the carousel and the list.
 
 In both, A opens the console, B goes back, and every other button acts as in the grid.

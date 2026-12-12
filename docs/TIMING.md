@@ -28,6 +28,9 @@ After workers stop, teardown emits one block to stdout, including peak RSS from 
 - scan-ms: cumulative directory enumeration and sorting time, including discovery, fallback and scans nested inside cache builds. These totals overlap and must not be added together. Each operation is rounded down to milliseconds, so very short operations can report zero.
 - discover-ms: cumulative time reading the console, app and Expert folders with their config.json files: at startup for Games, and each time Games, Expert or Apps is opened. A slow first entry after boot with a large discover-ms points to slow card reads.
 - icon-ms: cumulative time loading and decoding console and app icons for the Games and Expert grids and the Apps list (not home icons or theme images). A slow first entry with a large icon-ms points to large icons or slow icon reads.
+- miniature-image-loads, miniature-load-ms, miniature-cache-evict: a console list's row pictures (`"row_icon": "console"`): pictures started on the worker, its time reading them, and pictures dropped from the 64 kept.
+- miniature-late-draws and miniature-late-ms: pages drawn by their 150 ms deadline itself, a read still under way, and how long after the pictures were asked for.
+- miniature-entry-placeholders and miniature-entry-timeouts: the console list shown on entry with a picture still to come, and entries that waited the full 150 ms for its pictures.
 - -1 means unavailable or an unreached boundary, not zero elapsed time.
 
 Snapshot-only runs do not flip a frame or reach the launch handoff mark, so those boundaries remain unavailable. Reports also cover early setup failures where possible. Ordinary exits omit the launch line.

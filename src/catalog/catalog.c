@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -155,6 +156,14 @@ void mainui_entry_close(MainUIEntry *entry)
     *entry = (MainUIEntry){0};
 }
 
+/* Counts every release of a page's entries, on any thread. */
+static atomic_uint entries_freed;
+
+unsigned mainui_catalog_entries_generation(void)
+{
+    return atomic_load(&entries_freed);
+}
+
 static void close_page(MainUICatalogPage *page)
 {
     for (int i = 0; i < page->loaded; i++) {
@@ -162,6 +171,7 @@ static void close_page(MainUICatalogPage *page)
     }
     mainui_cache_close(page->cache);
     free(page->entries);
+    atomic_fetch_add(&entries_freed, 1);
     *page = (MainUICatalogPage){0};
 }
 
@@ -791,6 +801,7 @@ MainUIEntry *mainui_catalog_entry(MainUICatalog *catalog, int index)
             mainui_entry_close(&page->entries[i]);
         }
         free(page->entries);
+        atomic_fetch_add(&entries_freed, 1);
         page->entries = entries;
         page->loaded = loaded;
         page->offset = offset;
@@ -1622,6 +1633,7 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
              * failure never replaces the cache. */
             bool damaged = next->entries && mainui_cache_damaged(next->cache);
             free(next->entries);
+            atomic_fetch_add(&entries_freed, 1);
             next->entries = NULL;
             mainui_cache_close(next->cache);
             next->cache = NULL;

@@ -61,7 +61,14 @@ static const char *const names[] = {"frames",
                                     "carousel-vsync-ms",
                                     "carousel-vsync-fail",
                                     "carousel-vsync-slow",
-                                    "cache-windows"};
+                                    "cache-windows",
+                                    "miniature-image-loads",
+                                    "miniature-load-ms",
+                                    "miniature-cache-evict",
+                                    "miniature-late-draws",
+                                    "miniature-late-ms",
+                                    "miniature-entry-placeholders",
+                                    "miniature-entry-timeouts"};
 static atomic_long counters[sizeof names / sizeof *names];
 static char exchange[4096], boot_id[64];
 static int64_t away_ms = -1;

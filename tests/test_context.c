@@ -101,6 +101,39 @@ static void console_views(void)
         mainui_console_view_parse(&view, "{\"labels\": false, \"folder_icon\": false, "
                                          "\"carousel\": {\"labels\": 0}, \"count\": \"false\"}") &&
         !view.hide_labels && !view.hide_count && !view.hide_folder_icon && !view.hide_list_thumbs);
+
+    /* "row_icon": "folder", "console" or "none", over "folder_icon"; anything
+     * else leaves what "folder_icon" gives, and neither touches "thumbs". */
+    static const struct {
+        const char *list;
+        int row_icon;
+    } icons[] = {
+        {"{}", MAINUI_ROW_ICON_FOLDER},
+        {"{\"folder_icon\": true}", MAINUI_ROW_ICON_FOLDER},
+        {"{\"folder_icon\": false}", MAINUI_ROW_ICON_NONE},
+        {"{\"row_icon\": \"console\"}", MAINUI_ROW_ICON_CONSOLE},
+        {"{\"row_icon\": \"none\"}", MAINUI_ROW_ICON_NONE},
+        {"{\"row_icon\": \"folder\"}", MAINUI_ROW_ICON_FOLDER},
+        {"{\"folder_icon\": false, \"row_icon\": \"console\"}", MAINUI_ROW_ICON_CONSOLE},
+        {"{\"folder_icon\": false, \"row_icon\": \"folder\"}", MAINUI_ROW_ICON_FOLDER},
+        {"{\"folder_icon\": true, \"row_icon\": \"none\"}", MAINUI_ROW_ICON_NONE},
+        {"{\"folder_icon\": false, \"row_icon\": \"Console\"}", MAINUI_ROW_ICON_NONE},
+        {"{\"row_icon\": \"pictures\"}", MAINUI_ROW_ICON_FOLDER},
+        {"{\"row_icon\": true}", MAINUI_ROW_ICON_FOLDER},
+        {"{\"folder_icon\": false, \"row_icon\": 1}", MAINUI_ROW_ICON_NONE},
+        {"{\"row_icon\": \"console\", \"thumbs\": false}", MAINUI_ROW_ICON_CONSOLE},
+    };
+
+    for (size_t i = 0; i < sizeof icons / sizeof *icons; i++) {
+        char text[160];
+        snprintf(text, sizeof text, "{\"thumbs\": \"T\", \"list\": %s}", icons[i].list);
+        assert(mainui_console_view_parse(&view, text) && view.row_icon == icons[i].row_icon &&
+               view.hide_folder_icon == (icons[i].row_icon == MAINUI_ROW_ICON_NONE) &&
+               view.hide_list_thumbs == (i == sizeof icons / sizeof *icons - 1) &&
+               !strcmp(view.thumbs, "T"));
+    }
+    assert(mainui_console_view_parse(&view, "{\"row_icon\": \"console\"}") &&
+           view.row_icon == MAINUI_ROW_ICON_FOLDER);
     /* The selection: false or "" for none, a colour, or else the default. */
     assert(mainui_console_view_parse(&view, "{\"carousel\": {\"selection\": false}}") &&
            view.selection == MAINUI_CONSOLE_SELECTION_NONE);

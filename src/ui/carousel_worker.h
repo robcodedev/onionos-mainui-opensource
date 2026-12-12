@@ -20,6 +20,9 @@ typedef struct {
     /* size: the selected picture's percent of its usual size; scale: the
      * neighbours' percent of the selected's. */
     int height, size, scale, opacity, crop_width, crop_height;
+    /* A console list's row picture instead: the first of thumbs that opens,
+     * as it is, in decoded->icon, or NULL. 0 for the carousel's pictures. */
+    int miniature;
     uint64_t key;
 } MainUICarouselJob;
 
@@ -34,6 +37,7 @@ typedef struct {
     MainUICarouselJob job;         /* Immutable until the worker is joined. */
     MainUICarouselDecoded decoded; /* Worker writes; UI reads only after done. */
     bool refuse;                   /* tests: start fails, as when no thread can be created */
+    SDL_mutex *gate;               /* tests: held, a job waits for it before decoding */
 } MainUICarouselWorker;
 
 /* The worker reads only copied paths and produces software surfaces. */

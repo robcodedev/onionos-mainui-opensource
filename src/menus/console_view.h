@@ -12,7 +12,7 @@
  *   {"games": "list", "expert": "carousel", "thumbs": "/mnt/SDCARD/Thumbs",
  *    "count": true, "menu": ["refresh_all", "refresh"],
  *    "carousel": {"labels": true, "selection": "#FFFFFF38"},
- *    "list": {"folder_icon": true}}
+ *    "list": {"folder_icon": true, "row_icon": "console"}}
  *
  * "grid", the default, is the grid as before; "carousel" a horizontal row,
  * the selected console centred; "list" a list like a game list. "thumbs" is
@@ -42,7 +42,11 @@ typedef struct {
     int selection;
     SDL_Color selection_colour;
     Uint8 selection_alpha;
-    bool hide_folder_icon; /* "list": {"folder_icon": false} */
+    /* "list": {"row_icon": ...}: what a listed console shows before its
+     * name, MAINUI_ROW_ICON_*. "folder_icon": false starts it at none; a
+     * "row_icon" of "folder", "console" or "none" overrides that. */
+    int row_icon;
+    bool hide_folder_icon; /* row_icon is MAINUI_ROW_ICON_NONE */
     /* "list": {"thumbs": false}: no console cover in the list, neither a
      * thumbnail, _default.png nor the theme icon; the carousel keeps them. */
     bool hide_list_thumbs;
@@ -65,6 +69,12 @@ typedef struct {
 } MainUIConsoleView;
 
 enum {
+    MAINUI_ROW_ICON_FOLDER,  /* the theme's folder icon, as before */
+    MAINUI_ROW_ICON_CONSOLE, /* the console's own picture, small */
+    MAINUI_ROW_ICON_NONE
+};
+
+enum {
     MAINUI_CONSOLE_SELECTION_DEFAULT,
     MAINUI_CONSOLE_SELECTION_NONE,
     MAINUI_CONSOLE_SELECTION_COLOUR
@@ -76,7 +86,8 @@ void mainui_console_view_defaults(MainUIConsoleView *view);
  * is not a JSON object returns false. Both, a missing key and any value but
  * "carousel" or "list" give the grid; a "thumbs" that is not a non-empty
  * string, no thumbnails; only false hides what "count", "labels",
- * "folder_icon" and the list's "thumbs" show; a "selection" that is not false, "" or a colour as
+ * "folder_icon" and the list's "thumbs" show; a "row_icon" other than
+ * "folder", "console" or "none" is ignored; a "selection" that is not false, "" or a colour as
  * above is the default; numbers are kept within their ranges, and anything
  * else is the default. */
 bool mainui_console_view_parse(MainUIConsoleView *view, const char *text);

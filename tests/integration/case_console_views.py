@@ -9,9 +9,12 @@ cover, its number of games as the counter. Left and Right move,
 wrapping round; A opens the console and B goes back, as in the grid. Without
 the file, with a file that is not a JSON object, or with any value but
 "carousel", the grid is drawn exactly as before."""
+import errno
 import json
 import os
 from pathlib import Path
+import re
+import signal
 import subprocess
 import tempfile
 import time
@@ -670,3 +673,330 @@ refreshed = capture("SE", setting='{"games": "carousel"}').crop(CAROUSEL_COUNT).
 assert refreshed != counted
 assert refreshed == capture(setting='{"games": "carousel"}').crop(CAROUSEL_COUNT).tobytes()
 print("carousel.scale makes the selected picture smaller and its neighbours with it")
+
+# "list": {"row_icon": "console"}: each listed console's own small picture,
+# the theme's consoles/small/<name>.png, then <thumbs>/small/<name>.png, then
+# each one's _default.png, drawn as it is in a slot as wide as the folder
+# icon. Its own cards: forty consoles, Expert's two of RApp.
+MINI = OUT / "pictures"
+MINI_CONFIG = MINI / ".tmp_update/config"
+MINI_CONFIG.mkdir(parents=True)
+(MINI_CONFIG / "main-menu.json").write_text(json.dumps({"menu": {
+    "games": True, "expert": True, "favorites": True, "settings": True}}))
+(MINI / "Thumbs").mkdir()
+WIDE, TALL, BROAD, BIG, HALF, OTHER = ((230, 40, 40), (40, 210, 40), (40, 40, 230),
+                                       (220, 200, 30), (30, 200, 210), (200, 30, 200))
+
+
+def mini_console(folder, label, root="Emu", **more):
+    (MINI / root / folder).mkdir(parents=True, exist_ok=True)
+    (MINI / "Roms" / folder).mkdir(parents=True, exist_ok=True)
+    (MINI / root / folder / "config.json").write_text(json.dumps(dict(dict(
+        label=label, rompath=f"../../Roms/{folder}", extlist="nes"), **more)))
+
+
+for i in range(40):
+    mini_console(f"M{i:02d}", f"Mini {i:02d}")
+mini_console("M07", "Mini 07 " + "Long Console Name " * 4)
+mini_console("M08", "Mini משחקים")  # right to left
+for i in range(2):
+    mini_console(f"R{i}", f"Expert {i}", root="RApp")
+
+
+def pictured_theme(folder_size=None):
+    """The stock theme with consoles/small pictures; with folder_size, a
+    transparent folder icon that size, so "folder" lays the names out exactly
+    where "console" does."""
+    theme = OUT / f"pictured-{folder_size}"
+    if theme.exists():
+        return theme
+    (theme / "skin").mkdir(parents=True)
+    for item in ONION_THEME.iterdir():
+        if item.name != "skin":
+            (theme / item.name).symlink_to(item)
+    for item in (ONION_THEME / "skin").iterdir():
+        if item.name != "icon-folder.png" or not folder_size:
+            (theme / "skin" / item.name).symlink_to(item)
+    if folder_size:
+        Image.new("RGBA", (folder_size, folder_size), (0, 0, 0, 0)).save(
+            theme / "skin/icon-folder.png")
+    small = theme / "consoles/small"
+    small.mkdir(parents=True)
+    Image.new("RGB", (40, 30), WIDE).save(small / "m00.png")
+    Image.new("RGB", (30, 80), TALL).save(small / "m01.png")  # taller than a row: cut
+    Image.new("RGB", (70, 20), BROAD).save(small / "m02.png")  # wider than the slot: cut
+    (small / "m03.png").write_bytes(b"not a picture")  # broken: the folder icon
+    # M04: only the large carousel picture and a thumbs one, never read here.
+    Image.new("RGB", (120, 90), BIG).save(theme / "consoles/m04.png")
+    Image.new("RGB", (120, 90), BIG).save(MINI / "Thumbs/m04.png")
+    half = Image.new("RGBA", (40, 40), (0, 0, 0, 0))  # transparent on its left
+    half.paste(Image.new("RGBA", (20, 40), HALF + (255,)), (20, 0))
+    half.save(small / "m05.png")
+    for i in range(9, 40):
+        Image.new("RGB", (12, 12), OTHER).save(small / f"m{i:02d}.png")
+    for i, colour in enumerate((WIDE, BROAD)):
+        Image.new("RGB", (48, 48), colour).save(small / f"r{i}.png")
+    return theme
+
+
+def mini(row_icon, actions="", theme=None, rows=None, more="", start="--systems", thumbs=True):
+    theme = theme or pictured_theme()
+    (MINI_CONFIG / ".romListRows").unlink(missing_ok=True)
+    if rows:
+        (MINI_CONFIG / ".romListRows").write_text(str(rows))
+    setting = '{"games": "list", "expert": "list"%s%s%s}' % (
+        ', "thumbs": "/mnt/SDCARD/Thumbs"' if thumbs else "", more,
+        "" if row_icon is None else ', "list": ' + row_icon)
+    if start:
+        return run(MINI, setting, actions, theme=theme)
+    (MINI_CONFIG / "console-view.json").write_text(setting)  # from Home: Expert
+    target = OUT / "run.bmp"
+    subprocess.run([os.environ.get("MAINUI_TEST_EXE", str(BUILD / "MainUI-dev")),
+                    "--sd-root", str(MINI), "--theme", str(theme), "--config-dir",
+                    str(MINI_CONFIG), "--snapshot", str(target), "--input", actions],
+                   cwd=ROOT, check=True, timeout=30, capture_output=True)
+    (MINI / "appconfigs/romwinidx.json").unlink(missing_ok=True)
+    return Image.open(target).convert("RGB")
+
+
+def found(image, colour, right=80):
+    """Where colour is in the rows' slot: (x, y, width, height)."""
+    spots = [(x, y) for y in range(60, 420) for x in range(right)
+             if image.getpixel((x, y)) == colour]
+    if not spots:
+        return None
+    xs, ys = [x for x, _ in spots], [y for _, y in spots]
+    return min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+
+
+CONSOLE, FOLDER = '{"row_icon": "console"}', '{"row_icon": "folder"}'
+pictured_rows = mini(CONSOLE)
+folder_rows = mini(FOLDER)
+# Six rows of 60 and the stock 60 px folder icon: a 60 px slot from x = 5,
+# each picture as it is, centred, cut to the slot and the row.
+assert found(pictured_rows, WIDE) == (15, 75, 40, 30), found(pictured_rows, WIDE)
+assert found(pictured_rows, TALL) == (20, 120, 30, 60), found(pictured_rows, TALL)
+assert found(pictured_rows, BROAD) == (5, 200, 60, 20), found(pictured_rows, BROAD)
+assert found(pictured_rows, HALF) == (35, 370, 20, 40), found(pictured_rows, HALF)
+assert found(pictured_rows, BIG) is None  # the large pictures are never read for a row
+# The broken (M03) and the missing (M04): as with the folder icon. Where M05
+# is transparent, the row shows through, as through a transparent folder icon.
+for row, right in ((3, 65), (4, 65)):
+    box = (5, 60 + 60 * row, right, 120 + 60 * row)
+    assert pictured_rows.crop(box).tobytes() == folder_rows.crop(box).tobytes(), row
+box = (5, 360, 35, 420)
+assert (mini(CONSOLE, theme=pictured_theme(60)).crop(box).tobytes()
+        == mini(FOLDER, theme=pictured_theme(60)).crop(box).tobytes())
+for row in (3, 4):  # and the folder icon there
+    box = (5, 60 + 60 * row, 65, 120 + 60 * row)
+    assert ImageChops.difference(folder_rows.crop(box), Image.new("RGB", (60, 60))).getbbox()
+# Everything but the slot as with folder icons: the names where they were.
+box = ImageChops.difference(pictured_rows, folder_rows).getbbox()
+assert box and box[0] >= 5 and box[2] <= 65, box
+# RedOnion's way: a theme without a consoles folder, the pictures in the
+# thumbs folder's small folder. Its own come after the theme's own and
+# before either's _default.png; without a thumbs folder, the theme's alone.
+(MINI / "Thumbs/small").mkdir()
+Image.new("RGB", (40, 30), TALL).save(MINI / "Thumbs/small/m00.png")
+Image.new("RGB", (36, 36), BIG).save(MINI / "Thumbs/small/m06.png")
+thumbs_only = mini(CONSOLE, theme=ONION_THEME)
+assert found(thumbs_only, TALL) == (15, 75, 40, 30), found(thumbs_only, TALL)
+assert found(mini(CONSOLE), TALL) == found(pictured_rows, TALL)  # the theme's m00 first
+assert found(mini(CONSOLE, "DDDDDD"), BIG) == (17, 372, 36, 36), found(mini(CONSOLE, "DDDDDD"), BIG)
+assert found(mini(CONSOLE, "DDDDDD", thumbs=False), BIG) is None
+# With neither: the folder icons, exactly.
+assert (bytes_of(mini(CONSOLE, theme=ONION_THEME, thumbs=False))
+        == bytes_of(mini(FOLDER, theme=ONION_THEME, thumbs=False)))
+# Its names at the same x on every row, for any number of rows, selected or
+# not, long, right to left, with or without the cover on the right: all but
+# the slot drawn as with a folder icon of the slot's width.
+for rows, slot in ((6, 48), (10, 32), (14, 21), (20, 14)):
+    theme = pictured_theme(slot)
+    for actions in ("", "DDDDDDD", "DDDDDDDD"):
+        for more in ("", ', "count": false'):
+            for row_icon in ("", ', "thumbs": false'):
+                pictured = mini('{"row_icon": "console"%s}' % row_icon, actions, theme, rows,
+                                more)
+                plain = mini('{"row_icon": "folder"%s}' % row_icon, actions, theme, rows, more)
+                box = ImageChops.difference(pictured, plain).getbbox()
+                assert box and box[0] >= 5 and box[2] <= 5 + slot, (rows, actions, box)
+# No "row_icon", "folder" or anything else: the folder icon as before; "none"
+# and "folder_icon": false alike, each over the other.
+plain_rows = mini(None)
+assert bytes_of(folder_rows) == bytes_of(plain_rows)
+for row_icon in ('{"folder_icon": true}', '{"row_icon": "Console"}', '{"row_icon": true}',
+                 '{"folder_icon": false, "row_icon": "folder"}'):
+    assert bytes_of(mini(row_icon)) == bytes_of(plain_rows), row_icon
+no_icon = mini('{"folder_icon": false}')
+assert bytes_of(no_icon) != bytes_of(plain_rows)
+for row_icon in ('{"row_icon": "none"}', '{"folder_icon": true, "row_icon": "none"}',
+                 '{"folder_icon": false, "row_icon": 1}'):
+    assert bytes_of(mini(row_icon)) == bytes_of(no_icon), row_icon
+assert bytes_of(mini('{"folder_icon": false, "row_icon": "console"}')) == bytes_of(pictured_rows)
+# Only for listed consoles: a console's games and the carousel keep theirs.
+assert bytes_of(mini(CONSOLE, "E")) == bytes_of(mini(None, "E"))
+carousel_setting = '{"games": "carousel", "thumbs": "/mnt/SDCARD/Thumbs", "list": %s}'
+assert (bytes_of(run(MINI, carousel_setting % CONSOLE, theme=pictured_theme()))
+        == bytes_of(run(MINI, carousel_setting % "{}", theme=pictured_theme())))
+# Expert alike, with its own consoles' pictures.
+expert_rows = mini(CONSOLE, "RE", start=None)
+assert found(expert_rows, WIDE) == (11, 66, 48, 48), found(expert_rows, WIDE)
+assert found(expert_rows, BROAD) == (11, 126, 48, 48), found(expert_rows, BROAD)
+# Renamed or reordered, a console keeps its picture: it is the console's, by
+# its folder, not its row's.
+config = json.loads((MINI / "Emu/M02/config.json").read_text())
+(MINI / "Emu/M02/config.json").write_text(json.dumps(dict(config, label="A first", order=0)))
+moved = mini(CONSOLE)
+assert found(moved, BROAD)[1] == 80 and found(moved, WIDE)[1] == 135, (found(moved, BROAD),
+                                                                      found(moved, WIDE))
+(MINI / "Emu/M02/config.json").write_text(json.dumps(config))
+# From Home into Games, the rows as of Games directly: Home reads nothing
+# ahead for a snapshot, and a snapshot never waits for the worker. (Only the
+# game counter at the bottom can differ, read by then from Home.)
+rows_box = (0, 60, 640, 420)
+assert (mini(CONSOLE, "E", start=None).crop(rows_box).tobytes()
+        == pictured_rows.crop(rows_box).tobytes())
+# Live: Up to the last page, whose selected picture is read and its
+# neighbour's stalls (a FIFO that opens only when written to). With no more
+# input and no other read finishing, the page is still drawn by its 150 ms
+# deadline, not at the next idle tick. The selected one is always held for
+# it: a frame drawn meanwhile does not take a finished read.
+stalled = OUT / "stalled"
+(stalled / "skin").mkdir(parents=True)
+for item in ONION_THEME.iterdir():
+    if item.name != "skin":
+        (stalled / item.name).symlink_to(item)
+for item in (ONION_THEME / "skin").iterdir():
+    (stalled / "skin" / item.name).symlink_to(item)
+(stalled / "consoles/small").mkdir(parents=True)
+Image.new("RGB", (40, 30), WIDE).save(stalled / "consoles/small/m39.png")
+os.mkfifo(stalled / "consoles/small/m38.png")
+(MINI_CONFIG / "console-view.json").write_text('{"games": "list", "list": %s}' % CONSOLE)
+fifo = stalled / "consoles/small/m38.png"
+
+
+def release(process):
+    """Let the stalled read end: a writer opened and closed at once gives it
+    end of file. Never blocks: with no reader yet, try again until MainUI
+    has exited or 5 s have passed."""
+    deadline = time.monotonic() + 5
+    while process.poll() is None and time.monotonic() < deadline:
+        try:
+            os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+            return
+        except OSError as error:
+            if error.errno != errno.ENXIO:
+                raise
+        time.sleep(0.05)
+
+
+process = subprocess.Popen(
+    [str(BUILD / "MainUI-dev"), "--sd-root", str(MINI), "--theme", str(stalled), "--config-dir",
+     str(MINI_CONFIG), "--handoff-dir", str(OUT), "--systems", "--input", "U"], cwd=ROOT,
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+try:
+    for line in process.stderr:
+        if line.startswith("[input] done"):
+            break
+    time.sleep(1)  # the deadline draw happens meanwhile, if at all
+finally:
+    release(process)
+    if process.poll() is None:
+        process.send_signal(signal.SIGTERM)
+    try:
+        log, errors = process.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        log, errors = process.communicate()
+        raise AssertionError("MainUI did not stop: " + errors[-2000:])
+assert process.returncode == 0, errors[-2000:]
+late = int(re.search(r"miniature-late-draws (\d+)", log).group(1))
+late_ms = int(re.search(r"miniature-late-ms (\d+)", log).group(1))
+assert late == 1 and 150 <= late_ms <= 400, (
+    late, late_ms, re.findall(r"miniature-[a-z-]+ -?\d+", log), errors[-1000:])
+# Back from a game, MainUI reopens inside a console's games. B then shows the
+# console list only once its pictures are read (or after 150 ms), as the
+# carousel shows its first frame: never with folder icons in their place.
+# Stopped inside Mini 00's games (the screen saved, as for the GameSwitcher),
+# then started again there, and B.
+(MINI / "Roms/M00/Game.nes").write_bytes(b"rom")
+returned = OUT / "returned"
+returned.mkdir()
+(MINI_CONFIG / "console-view.json").write_text(
+    '{"games": "list", "thumbs": "/mnt/SDCARD/Thumbs", "list": %s}' % CONSOLE)
+
+
+def stopped(*arguments, keys=None):
+    """Run until the keys are done, then a second, then stop as keymon
+    would: the screen saved. The run's counters and messages."""
+    process = subprocess.Popen(
+        [str(BUILD / "MainUI-dev"), "--sd-root", str(MINI), "--theme", str(pictured_theme()),
+         "--config-dir", str(MINI_CONFIG), "--handoff-dir", str(returned), *arguments]
+        + (["--input", keys] if keys else []), cwd=ROOT, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True)
+    try:
+        if keys:
+            for line in process.stderr:
+                if line.startswith("[input] done"):
+                    break
+        time.sleep(1)
+    finally:
+        process.send_signal(signal.SIGTERM)
+        try:
+            log, errors = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            log, errors = process.communicate()
+    assert process.returncode == 0 and "[return] stopped: the screen is saved" in errors, \
+        errors[-2000:]
+    return log, errors
+
+
+def counter(log, name):
+    return int(re.search(name + r" (\d+)", log).group(1))
+
+
+stopped(keys="EE")  # Home, Games, Mini 00's games
+assert "M00" in (returned / "mainui-screen.json").read_text()
+log, errors = stopped(keys="B")  # started again inside them, then B
+assert counter(log, "miniature-image-loads") > 0, log[-1000:]
+assert counter(log, "miniature-entry-placeholders") == 0, re.findall(r"miniature-[a-z-]+ \d+", log)
+assert counter(log, "miniature-entry-timeouts") == 0, re.findall(r"miniature-[a-z-]+ \d+", log)
+(MINI / "Roms/M00/Game.nes").unlink()
+# Live, with the worker: down past all eighty (forty more for this, over
+# the 64 kept) and back, leaving for a console's games and back, then
+# stopped while pictures still load; and from Home into Games. Every partial
+# frame equals a full frame, and at most 64 pictures are kept.
+for i in range(40, 80):
+    mini_console(f"M{i:02d}", f"Mini {i:02d}")
+(MINI_CONFIG / "console-view.json").write_text(
+    '{"games": "list", "thumbs": "/mnt/SDCARD/Thumbs", "list": %s}' % CONSOLE)
+(MINI_CONFIG / ".romListRows").write_text("20")
+for keys, start in (("D" * 79 + "U" * 79 + "EB" + "DDDD", "--systems"), ("EBDE", "--systems"),
+                    ("E", None)):
+    process = subprocess.Popen(
+        [str(BUILD / "MainUI-dev"), "--sd-root", str(MINI), "--theme", str(pictured_theme()),
+         "--config-dir", str(MINI_CONFIG), "--handoff-dir", str(OUT)] + ([start] if start else [])
+        + ["--input", keys], cwd=ROOT, env=dict(os.environ, MAINUI_VERIFY_PARTIAL="1"),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    for line in process.stderr:
+        if line.startswith("[input] done"):
+            break
+    time.sleep(1 if keys.startswith("D") else 0)
+    process.send_signal(signal.SIGTERM)
+    log, errors = process.communicate(timeout=30)
+    assert process.returncode == 0 and "differs" not in errors, errors[-2000:]
+    loads = int(re.search(r"miniature-image-loads (\d+)", log).group(1))
+    assert loads > 0 or not keys.startswith("D"), log[-1000:]
+    if keys.startswith("D"):
+        evicted = int(re.search(r"miniature-cache-evict (\d+)", log).group(1))
+        assert evicted > 0 and loads <= 82 + evicted, (loads, evicted)
+(MINI_CONFIG / ".romListRows").unlink()
+# Which picture, kept how long, read in which order: the fixture, on the
+# cache itself.
+with tempfile.TemporaryDirectory(prefix="console-pictures-", dir=BUILD) as directory:
+    subprocess.run([str(BUILD / "fixture-console_pictures"), str(ONION_THEME), directory],
+                   cwd=ROOT, check=True, timeout=60)
+print("listed consoles show the theme's or the thumbs folder's small pictures before "
+      "their names with \"row_icon\": \"console\", their names lined up; read in the "
+      "background, kept by console")

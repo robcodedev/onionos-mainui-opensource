@@ -21,6 +21,13 @@ const char *mainui_catalog_heading(const MainUICatalog *catalog);
 /* How the console page in front shows its consoles (MAINUI_CONSOLE_*), or -1
  * when no console page is. */
 int mainui_console_mode(const MainUIApp *ui);
+/* The slot of a listed console's picture ("row_icon": "console"): as wide
+ * as the theme's folder icon, else 48. */
+int mainui_console_slot(const MainUIApp *ui);
+/* Entering the console list with row pictures, the frame just composed is
+ * not shown while its visible pictures are read, for at most
+ * MAINUI_MINIATURE_WAIT_MS, as the carousel holds its first frame. */
+bool mainui_list_hold_frame(MainUIApp *ui);
 /* The carousel's first pictures are not ready and nothing is open over it:
  * the frame is not presented, keeping the one before. */
 bool mainui_carousel_hold_frame(const MainUIApp *ui);

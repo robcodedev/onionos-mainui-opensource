@@ -121,7 +121,19 @@ bool mainui_console_view_parse(MainUIConsoleView *view, const char *text)
     view->grid_stock = cJSON_IsString(navigation) && !strcmp(navigation->valuestring, "stock");
     view->grid_no_wrap = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(grid, "wrap"));
     const cJSON *list = cJSON_GetObjectItemCaseSensitive(root, "list");
-    view->hide_folder_icon = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(list, "folder_icon"));
+    view->row_icon = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(list, "folder_icon"))
+                         ? MAINUI_ROW_ICON_NONE
+                         : MAINUI_ROW_ICON_FOLDER;
+    const cJSON *row_icon = cJSON_GetObjectItemCaseSensitive(list, "row_icon");
+    if (cJSON_IsString(row_icon)) {
+        static const char *const names[] = {"folder", "console", "none"};
+        for (int i = 0; i < 3; i++) {
+            if (!strcmp(row_icon->valuestring, names[i])) {
+                view->row_icon = i;
+            }
+        }
+    }
+    view->hide_folder_icon = view->row_icon == MAINUI_ROW_ICON_NONE;
     view->hide_list_thumbs = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(list, "thumbs"));
     cJSON_Delete(root);
     return true;
