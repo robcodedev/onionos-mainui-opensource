@@ -261,6 +261,12 @@ bool mainui_browser_delete(MainUICatalog *catalog, MainUIViewport *view, int row
     if (!catalog || !catalog->depth) {
         return false;
     }
+    if (mainui_catalog_external_results(catalog)) {
+        /* Its database is another program's, and its games other consoles'. */
+        snprintf(catalog->error, sizeof catalog->error, "Games cannot be deleted from this list.");
+        *unchanged = true;
+        return false;
+    }
     MainUIFileLock *lock = mainui_file_lock(catalog->pages[catalog->depth].cache_file);
     if (!lock) {
         snprintf(catalog->error, sizeof catalog->error, "Another catalog writer is active");

@@ -1008,10 +1008,11 @@ static bool recover_page(MainUIApp *ui, const MainUILaunchSource *source)
 {
     MainUICatalog *catalog = ui->catalog;
     int step = ui->page_recovery + 1;
-    /* Search's results come from its own database: after the reload, only
-     * running Search again can repair them. */
+    /* Search's results and other external databases are their writers':
+     * after the reload, only the program that writes them can repair them. */
     bool search = mainui_catalog_search_results(catalog);
-    if (search && step > 1) {
+    bool external = mainui_catalog_external_results(catalog);
+    if (external && step > 1) {
         step = 4;
     }
     if (step == 2 && !mainui_catalog_page_damaged(catalog)) {
@@ -1049,10 +1050,11 @@ static bool recover_page(MainUIApp *ui, const MainUILaunchSource *source)
     ui->cached_start = -1;
     snprintf(ui->message_title, sizeof ui->message_title, "Catalog unavailable");
     snprintf(ui->message_body, sizeof ui->message_body, "%s",
-             search    ? "Cannot read Search results. Run Search again."
-             : pending ? "This list cannot be read while a ROM deletion is unfinished. Use "
-                         "Refresh roms to rebuild it."
-                       : "This list cannot be read.");
+             search     ? "Cannot read Search results. Run Search again."
+             : external ? "Cannot read game collection. Refresh it externally."
+             : pending  ? "This list cannot be read while a ROM deletion is unfinished. Use "
+                          "Refresh roms to rebuild it."
+                        : "This list cannot be read.");
     return true;
 }
 

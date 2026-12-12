@@ -71,6 +71,11 @@ bool mainui_search_open(MainUISearch *search, MainUICatalog *catalog, const Main
         snprintf(search->error, sizeof search->error, "Search requires an open console.");
         return false;
     }
+    if (mainui_catalog_external_results(catalog)) {
+        /* Its games belong to other consoles; this Search finds one console's. */
+        snprintf(search->error, sizeof search->error, "Search is not available in this list.");
+        return false;
+    }
     MainUICatalogPage *root = &catalog->pages[1];
     int system = catalog->pages[0].view.selected;
     if (system < 0 || system >= catalog->pages[0].count) {

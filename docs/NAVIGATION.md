@@ -229,7 +229,8 @@ A video closed this way does not play again until another game has been selected
 }
 ```
 
-A menu shows the rows listed for its section, in that order, that the selection offers, as without the file: a folder in a ROM list offers only Search and Refresh roms, the Search console offers no Refresh roms, and a Favorites folder offers no Sort or Remove Favorite.
+A menu shows the rows listed for its section, in that order, that the selection offers, as without the file: a folder in a ROM list offers only Search and Refresh roms, and a Favorites folder offers no Sort or Remove Favorite.
+The Search console, and any console listing an [external database](CATALOG_CACHE.md#external-game-databases), offers only Launch and Favorite on a game and nothing on a folder: their games belong to other consoles and their lists to another program, so they cannot be deleted, searched in place or refreshed there.
 `favorite` is Add to favorites or Remove Favorite, and `move` is Move here while a Favorite is being moved. A row left out is hidden; an empty list means that section has no menu, and Select or Menu does nothing there.
 
 A missing section keeps its default menu. Unknown and repeated IDs are skipped. A missing file gives the default menus, and so does a file that is not a JSON object, which the log notes once (`[menu] ... game-menu.json is not a JSON object`).

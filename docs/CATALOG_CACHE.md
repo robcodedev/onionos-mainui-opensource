@@ -119,6 +119,7 @@ Each game's `path` is `<launcher>launch.sh:<ROM>`, as in Search's results: the l
 A game runs with its own console's launcher, never the collection's: a row without `launch.sh:` is listed but does not start, and Search's actions (`search`, `clear`, `setstate:`) are actions only in Search. Each console's `config.json` is read once while among the last eight used, as an A-to-Z list alternates consoles from row to row.
 
 MainUI only reads these databases. It never builds, repairs, rebuilds, removes or scans one, and never recovers a ROM deletion into it: Refresh all roms passes over them as done, a missing one shows "Game collection unavailable.", and one that cannot be read "Cannot read game collection. Refresh it externally." (Search keeps its own messages). Their files are never listed as ROMs.
+Leaving and reopening a collection restores the row number and viewport saved in `romwinidx.json`, like any console's, under its configured `rompath`; a collection regenerated meanwhile may have another game at that row. Search's results keep none, as before.
 
 ## Console-list refresh and detail lookup
 

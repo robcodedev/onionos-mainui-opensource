@@ -188,11 +188,13 @@ search_popup = capture('synthetic-search-global-popup', 'ES')
 assert search_grid.tobytes() != search_popup.tobytes()
 assert search_popup.tobytes() == capture('synthetic-search-global-wrap', 'ESD').tobytes()
 assert search_grid.tobytes() == capture('synthetic-search-popup-back', 'ESB').tobytes()
+# Search's results are its database: a folder there has no popup, and a ROM's
+# holds Launch and Favorite only, no Delete ROM, Search or Refresh: two Down
+# presses wrap to Launch.
 search_folder = capture('synthetic-search-folder', 'EE')
-assert search_folder.tobytes() != capture('synthetic-search-folder-popup', 'EES').tobytes()
-assert capture('synthetic-search-folder-popup', 'EES').tobytes() == capture('synthetic-search-folder-wrap', 'EESD').tobytes()
-# On a ROM, four Down presses wrap to Launch: Search is present, Refresh is absent.
-assert capture('synthetic-search-rom-popup', 'EEDS').tobytes() == capture(
-    'synthetic-search-rom-popup-wrap', 'EEDSDDDD').tobytes()
+assert search_folder.tobytes() == capture('synthetic-search-folder-popup', 'EES').tobytes()
+rom_popup = capture('synthetic-search-rom-popup', 'EEDS')
+assert rom_popup.tobytes() != capture('synthetic-search-rom-popup-down', 'EEDSD').tobytes()
+assert rom_popup.tobytes() == capture('synthetic-search-rom-popup-wrap', 'EEDSDD').tobytes()
 assert cache.read_bytes() == fc_before
 print('Selected-console grid refresh, empty rebuild and synthetic Search suppression passed')

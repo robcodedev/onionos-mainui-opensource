@@ -855,8 +855,8 @@ static bool screen_context_open_key(MainUIApp *ui, SDLKey key)
         ui->catalog && ui->catalog->depth ? ui->catalog->pages[0].view.selected : ui->view.selected;
     bool refreshable = ui->catalog && system_index >= 0 &&
                        system_index < ui->catalog->pages[0].count &&
-                       !mainui_catalog_search_system(ui->catalog, system_index);
-    /* Search is an emulated console, not a ROM collection to refresh. */
+                       !mainui_catalog_external_system(ui->catalog, system_index);
+    /* Search, or another external database, is not a ROM folder to refresh. */
     if (ui->apps) {
         ui->context_record = mainui_catalog_record(ui->apps, ui->apps_view.selected);
         mainui_context_rows(&ui->context, app_actions, ui->context_record ? 2 : 0);
@@ -894,7 +894,12 @@ static bool screen_context_open_key(MainUIApp *ui, SDLKey key)
             ui->context_record = mainui_catalog_record(
                 ui->catalog, mainui_browser_index(ui->catalog, ui->view.selected));
         }
-        if (ui->context_record) {
+        if (ui->catalog && mainui_catalog_external_results(ui->catalog)) {
+            /* Its games are other consoles' ROMs, listed by another program:
+             * neither deleted from here nor searched in place. */
+            mainui_context_rows(&ui->context, app_actions, ui->context_record ? 2 : 0);
+        }
+        else if (ui->context_record) {
             mainui_context_rows(&ui->context, rom_actions, refreshable ? 5 : 4);
         }
         else {
