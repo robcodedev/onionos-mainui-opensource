@@ -192,7 +192,7 @@ On the on-screen keyboard it still works, X typing a space and Y erasing. The ot
 The main menu's context menu shows Search, Tweaks and Themes only while their app (`App/Search`, `App/Tweaks`, `App/ThemeSwitcher`) is installed, also when `.tmp_update/config/main-menu.json` lists them, as Settings shows Tweaks and Themes. Installed again, they come back without changing that file.
 
 Apps are listed in the order the SD card lists their folders, as in stock, not by name: on FAT that is usually the order the folders were created in, so Quick Guide may come first.
-An empty file named `.appsort` in `.tmp_update/config` sorts them by name instead, with the same case rule as the other lists. Consoles and ROMs are sorted by name (see [CATALOG_CACHE.md](CATALOG_CACHE.md#differences-from-stock)).
+An empty file named `.appsort` in `.tmp_update/config` sorts them by name instead, with the same case rule as the other lists. Consoles and ROMs are sorted by name (see [CATALOG_CACHE.md](CATALOG_CACHE.md#differences-from-stock)); consoles can be given their own order with `"order"` in their `config.json`, described there under Console order.
 
 The window scrolls only as far as needed to keep the selected row on screen. A row that is already visible never moves the window.
 

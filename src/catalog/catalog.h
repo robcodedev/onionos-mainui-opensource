@@ -20,19 +20,30 @@ typedef struct {
     /* Owned exact cache spelling; saved identity is independent of host paths. */
     char *stored_path, *stored_image;
     char *icon, *icon_selected, *description, *launch;
-    bool directory, shortname;
+    /* Raw config spelling is part of stock saved-record identity. */
+    char *raw_rompath, *raw_imgpath;
+    char *config;
+    /* The flags and the console order share one 32-bit word: every list row
+     * is one, so this keeps a row the size of its pointers. */
+    bool directory : 1, shortname : 1;
     /* hidebios in the console's config.json: its scanned ROM lists leave out
      * files whose names start with "[BIOS]", as stock does. */
-    bool hide_bios;
+    bool hide_bios : 1;
     /* A console whose ROM list is a database another program writes, in
      * Search's format: "externalcache": 1 in its config.json, or Search's own
      * App/Search/data. MainUI reads it and never builds, repairs, scans or
      * removes it. */
-    bool external;
-    /* Raw config spelling is part of stock saved-record identity. */
-    char *raw_rompath, *raw_imgpath;
-    char *config;
+    bool external : 1;
+    /* A console's "order" in its config.json, a whole number from 0 to
+     * MAINUI_ORDER_MAX, plus one; 0 without one. With one, it comes before
+     * consoles without, lowest first, ties and the rest by name. Only console
+     * pages are sorted by it. */
+    unsigned order : 28;
 } MainUIEntry;
+
+#define MAINUI_ORDER_MAX ((1u << 28) - 2)
+/* Fifteen pointers and the word above: no bigger, on the device or a host. */
+_Static_assert(sizeof(MainUIEntry) == 16 * sizeof(void *), "MainUIEntry grew");
 
 typedef struct {
     MainUIEntry *entries;

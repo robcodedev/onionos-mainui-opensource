@@ -11,6 +11,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -408,6 +409,14 @@ static bool visit(MainUICatalogPage *page, const char *sd, const char *name, boo
             entry->shortname = cJSON_IsNumber(shortname) && shortname->valueint != 0;
             const cJSON *hidebios = cJSON_GetObjectItemCaseSensitive(json, "hidebios");
             entry->hide_bios = cJSON_IsNumber(hidebios) && hidebios->valueint != 0;
+            /* A whole number from 0 to MAINUI_ORDER_MAX; anything else is
+             * no order. */
+            const cJSON *order = cJSON_GetObjectItemCaseSensitive(json, "order");
+            entry->order = cJSON_IsNumber(order) && order->valuedouble >= 0 &&
+                                   order->valuedouble <= MAINUI_ORDER_MAX &&
+                                   order->valuedouble == (double)(unsigned)order->valuedouble
+                               ? (unsigned)order->valuedouble + 1
+                               : 0;
             /* Exactly 1; anything else is an ordinary console. Search's own
              * folder needs no setting, as before. */
             const cJSON *external = cJSON_GetObjectItemCaseSensitive(json, "externalcache");
@@ -474,6 +483,30 @@ static int order(const void *a, const void *b, bool sensitive)
 static int order_nocase(const void *a, const void *b)
 {
     return order(a, b, false);
+}
+
+/* Games' and Expert's consoles: those with an "order" first, lowest first,
+ * then as any list, by name. ROM lists never use this. */
+static int console_order(const void *a, const void *b, bool sensitive)
+{
+    const MainUIEntry *x = a, *y = b;
+    if (!x->order != !y->order) {
+        return x->order ? -1 : 1;
+    }
+    if (x->order != y->order) {
+        return x->order < y->order ? -1 : 1;
+    }
+    return order(a, b, sensitive);
+}
+
+static int console_nocase(const void *a, const void *b)
+{
+    return console_order(a, b, false);
+}
+
+static int console_case(const void *a, const void *b)
+{
+    return console_order(a, b, true);
 }
 
 static int order_case(const void *a, const void *b)
@@ -581,7 +614,8 @@ static bool scan_directory(MainUICatalogPage *page, const char *sd, int mode, bo
      * it appends each app as readdir() returns it and never sorts them. */
     if (ok && page->count > 1 && mode != 2) {
         qsort(page->entries, (size_t)page->count, sizeof *page->entries,
-              sensitive ? order_case : order_nocase);
+              mode ? (sensitive ? console_case : console_nocase)
+                   : (sensitive ? order_case : order_nocase));
     }
     free(scratch);
     return ok;

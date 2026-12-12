@@ -31,6 +31,23 @@ int main(int argc, char **argv)
     assert(mainui_catalog_path(path, ".", "a/b", "../../../c"));
     assert(!strcmp(path, "../c"));
     MainUICatalog *c = calloc(1, sizeof *c);
+    if (argc == 3 && !strcmp(argv[2], "order")) {
+        /* The consoles of Games, then Expert, as listed: one label a line. */
+        MainUICatalog *expert = calloc(1, sizeof *expert);
+        assert(c && expert && mainui_catalog_open(c, sd, false) &&
+               mainui_catalog_expert(expert, sd, false));
+        for (int i = 0; i < c->pages[0].count; i++) {
+            printf("games:%s\n", c->pages[0].entries[i].label);
+        }
+        for (int i = 0; i < expert->pages[0].count; i++) {
+            printf("expert:%s\n", expert->pages[0].entries[i].label);
+        }
+        mainui_catalog_close(c);
+        mainui_catalog_close(expert);
+        free(c);
+        free(expert);
+        return 0;
+    }
     assert(c && mainui_catalog_open(c, sd, false));
     if (argc == 3 && !strncmp(argv[2], "external", 8)) {
         /* "externalcache": 1 makes a console list an external database in
