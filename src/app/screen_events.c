@@ -1095,13 +1095,15 @@ bool mainui_screen_list_key(MainUIApp *ui, SDLKey key)
         }
         else if (mainui_console_mode(ui) == MAINUI_CONSOLE_LIST) {
             /* Listed, as a game list: Up and Down one console, wrapping;
-             * Left and Right, R and L and R2 and L2 a page. */
+             * Left and Right, R2 and L2 a page. L and R jump by first
+             * letter, and L2 with Up and R2 with Down go to the ends, in
+             * dispatch_key(). */
             int rows = ui->config.rows;
-            int delta = key == SDLK_UP                                                       ? -1
-                        : key == SDLK_DOWN                                                   ? 1
-                        : key == SDLK_LEFT || key == SDLK_PAGEUP || key == SDLK_TAB          ? -rows
-                        : key == SDLK_RIGHT || key == SDLK_PAGEDOWN || key == SDLK_BACKSPACE ? rows
-                                                                                             : 0;
+            int delta = key == SDLK_UP                               ? -1
+                        : key == SDLK_DOWN                           ? 1
+                        : key == SDLK_LEFT || key == SDLK_TAB        ? -rows
+                        : key == SDLK_RIGHT || key == SDLK_BACKSPACE ? rows
+                                                                     : 0;
             if (delta) {
                 mainui_viewport_move(&ui->view, rows, delta, delta == 1 || delta == -1);
             }
@@ -1835,7 +1837,12 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         }
         return;
     }
-    if (game_list && (key == SDLK_PAGEUP || key == SDLK_PAGEDOWN)) {
+    /* The consoles listed take a game list's L and R letter jump, by their
+     * names in the order shown, and its L2 with Up and R2 with Down. */
+    bool console_list = !ui->settings_open && !ui->language_open && !ui->context_open &&
+                        ui->confirmation < 0 && !*ui->message_title &&
+                        mainui_console_mode(ui) == MAINUI_CONSOLE_LIST;
+    if ((game_list || console_list) && (key == SDLK_PAGEUP || key == SDLK_PAGEDOWN)) {
         if (!ui->letter_jump.active) {
             mainui_letter_jump_begin(&ui->letter_jump, ui->view.selected, ui->view.total,
                                      key == SDLK_PAGEUP ? -1 : 1, mainui_list_label_at,
@@ -1844,7 +1851,7 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         return;
     }
     ui->letter_jump.active = false;
-    if (game_list &&
+    if ((game_list || console_list) &&
         ((key == SDLK_HOME && ui->held[SDLK_UP]) || (key == SDLK_END && ui->held[SDLK_DOWN]))) {
         /* Modifier first, one jump per shoulder press; keyup releases the latch. */
         if (!was_held) {

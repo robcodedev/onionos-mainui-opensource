@@ -391,6 +391,15 @@ void mainui_prepare_frame(MainUIApp *ui)
     if (mainui_console_mode(ui) == MAINUI_CONSOLE_LIST) {
         mainui_viewport_refit(&ui->view, ui->view.total, ui->config.rows, ui->view.selected);
     }
+    /* A letter jump done in this frame moves before the view is saved, so B
+     * as the next event, before another frame, keeps the row jumped to. */
+    ui->list_labels = (MainUIListLabels){ui->catalog, ui->library, ui->list};
+    int destination;
+    if (mainui_letter_jump_step(&ui->letter_jump, mainui_list_label_at, &ui->list_labels,
+                                &destination)) {
+        mainui_viewport_move(&ui->view, ui->config.rows, destination - ui->view.selected, false);
+        ui->selected_at = SDL_GetTicks();
+    }
     if (!ui->home && !ui->library && ui->catalog) {
         if (ui->catalog == ui->games) {
             ui->games_view = ui->view;
@@ -401,13 +410,6 @@ void mainui_prepare_frame(MainUIApp *ui)
         remember_console(ui);
     }
     remember_screen(ui);
-    ui->list_labels = (MainUIListLabels){ui->catalog, ui->library, ui->list};
-    int destination;
-    if (mainui_letter_jump_step(&ui->letter_jump, mainui_list_label_at, &ui->list_labels,
-                                &destination)) {
-        mainui_viewport_move(&ui->view, ui->config.rows, destination - ui->view.selected, false);
-        ui->selected_at = SDL_GetTicks();
-    }
     /* Changes to the active selection produce one sample, independent of repaint
      * frequency and marquee timer ticks. Initial presentation is silent. */
     int section = 4;
