@@ -146,10 +146,17 @@ capture("add-favorite", "EEDSDE")
 assert json.loads((SD / "Roms/favourite.json").read_text())["rompath"] == record["rompath"]
 
 write(SD / "App/Example/config.json", json.dumps(dict(label="Example", description="App description", launch="launch.sh")))
+# Twin draws as Example does, so the first row is the same whichever comes
+# first; with Down, that row is unselected and its description in grid.color.
+write(SD / "App/Twin/config.json", json.dumps(dict(label="Example", description="App description", launch="launch.sh")))
 menu(["apps"])
-apps = capture("apps", "E")
-assert apps.getpixel((639, 240)) == DIVIDER
+apps = capture("apps", "ED")
 assert has_color(apps, DESCRIPTION, (0, 100, 640, 150))
+# Selected, a description is in list.color, as its name: not grid.color.
+selected = capture("apps-selected", "E")
+assert selected.getpixel((639, 240)) == DIVIDER
+assert not has_color(selected, DESCRIPTION, (0, 100, 640, 150))
+assert has_color(selected, DESCRIPTION, (0, 190, 640, 240))
 # Binary 0x20090..0x203dc: fixed icon lane, text x111, row top 62, desc y107,
 # as a stock screenshot confirms.
 icon_color = (203, 71, 9)
@@ -157,7 +164,10 @@ icon_path = SD / "App/Example/icon.png"
 Image.new("RGB", (64, 64), icon_color).save(icon_path)
 write(SD / "App/Example/config.json", json.dumps(dict(
     label="Example", description="App description", launch="launch.sh", icon="icon.png")))
-with_icon = capture("apps-fixed-icon", "E")
+write(SD / "App/Twin/config.json", json.dumps(dict(
+    label="Example", description="App description", launch="launch.sh",
+    icon="../Example/icon.png")))
+with_icon = capture("apps-fixed-icon", "ED")
 assert with_icon.getpixel((20, 75)) == icon_color
 assert with_icon.getpixel((83, 138)) == icon_color
 assert with_icon.getpixel((83, 139)) != icon_color
@@ -166,7 +176,7 @@ assert not has_color(with_icon, DESCRIPTION, (0, 60, 111, 150))
 assert has_color(with_icon, DESCRIPTION, (111, 107, 640, 150))
 # Both oversized dimensions use the stock centered 71px source crop at row top.
 Image.new("RGB", (120, 120), icon_color).save(icon_path)
-oversized = capture("apps-cropped-icon", "E")
+oversized = capture("apps-cropped-icon", "ED")
 assert oversized.getpixel((20, 62)) == icon_color
 assert oversized.getpixel((20, 61)) != icon_color
 assert oversized.getpixel((90, 132)) == icon_color

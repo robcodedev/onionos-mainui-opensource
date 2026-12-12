@@ -85,3 +85,35 @@ for setting in ("100,200", "100,200,bounce"):
     assert "differs" not in errors, errors
     assert "an Apps description frame matches" in errors, errors
 print("The selected app's long description scrolls, and only its row is redrawn")
+
+# The selected app's description is in the list color, which its name uses
+# on the highlight, still or scrolling; other rows keep grid.color.
+LIST, GRID, GRID_SELECTED = (0, 255, 0), (255, 0, 0), (0, 0, 255)
+THEME = OUT / "theme"
+THEME.mkdir()
+config = json.loads((ONION_THEME / "config.json").read_text())
+config.setdefault("list", {})["color"] = "#00FF00"
+config.setdefault("grid", {}).update(color="#FF0000", selectedcolor="#0000FF")
+(THEME / "config.json").write_text(json.dumps(config))
+
+
+def colors(image, top):
+    """The description's colors in the row starting at top."""
+    return {image.getpixel((x, y)) for x in range(640) for y in range(top + 45, top + 80)}
+
+
+for setting in (None, "100,200"):
+    SCROLL.unlink(missing_ok=True)
+    if setting:
+        SCROLL.write_text(setting)
+    target = OUT / "colors.bmp"
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(THEME),
+                    "--fallback", str(ONION_THEME), "--input", "E", "--elapsed", "1500",
+                    "--snapshot", str(target)], cwd=ROOT, check=True, timeout=30,
+                   capture_output=True)
+    with Image.open(target) as image:
+        image = image.convert("RGB")
+    selected, other = colors(image, 62), colors(image, 152)
+    assert LIST in selected and GRID not in selected and GRID_SELECTED not in selected, setting
+    assert GRID in other and LIST not in other, setting
+print("The selected app's description is in the list color")

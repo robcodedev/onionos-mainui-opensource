@@ -220,15 +220,15 @@ static void mark_icons(MainUITheme *theme, MainUICatalog *apps, const MainUIView
 }
 
 /* The selected app's description, wider than its lane: it scrolls as a
- * long ROM-list title does, after the delay, rolling round or bouncing. */
+ * long ROM-list title does, after the delay, rolling round or bouncing. It
+ * is in the list color, as the selected description is. */
 static void scroll_description(SDL_Surface *screen, MainUITheme *theme, const char *description,
                                int x, int y, int width, const SDL_Rect *bound,
                                MainUIAppsScroll *scroll)
 {
-    SDL_Surface *text =
-        mainui_theme_text(theme, theme->menu_font, description, theme->grid_color[0]);
+    SDL_Surface *text = mainui_theme_text(theme, theme->menu_font, description, theme->color);
     if (!text || width <= 0 || text->w <= width) {
-        mainui_label(screen, theme->menu_font, theme->grid_color[0], description, x, y + 45);
+        mainui_label(screen, theme->menu_font, theme->color, description, x, y + 45);
         return;
     }
     scroll->animate = true;
@@ -316,7 +316,11 @@ static void app_row(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps
         scroll_description(screen, theme, app->description, x, y, end - x, bound, scroll);
     }
     else if (description) {
-        mainui_label(screen, theme->menu_font, theme->grid_color[0], app->description, x, y + 45);
+        /* grid.color on other rows; on the highlight, the list color that
+         * the app's name already uses there, so it stays readable. */
+        mainui_label(screen, theme->menu_font,
+                     i == view->selected ? theme->color : theme->grid_color[0], app->description, x,
+                     y + 45);
     }
 }
 

@@ -235,6 +235,10 @@ Without it the list is `["ARCADE"]` (see [Cores and save states](#cores-and-save
 `layout`, `"overlay"`, shows Saved Games' pictures over the whole screen with their labels on boxes the picture shows through; anything else is `"framed"`, the default, which fits them between the theme's title bar and a footer of their own.
 The file is read when MainUI starts and never written. Confirmations still ask as before. The main menu's context menu (`main-menu.json`) and Apps are not affected; the console page's menu is set with `menu` in [`console-view.json`](#carousel-and-list).
 
+## Descriptions in Apps
+
+An app's description, below its name, is in the theme's `grid.color`, as stock draws it, except on the selected row: there it is in `list.color`, as the app's name is, so it stays readable on the theme's highlight, whatever its color. A long one scrolls there ([Lists](#lists)).
+
 ## Favorites in Apps
 
 An app that is a Favorite shows the theme's Favorite mark, `skin/ic-favorite-mark.png` at its own size, at the right of its row in Apps, centred in the row. With that image in the theme, every row's name and description stop short of it, so adding or removing a Favorite moves nothing; a theme without it shows no mark, and Apps is as before.
