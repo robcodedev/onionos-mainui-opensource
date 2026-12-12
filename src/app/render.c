@@ -103,8 +103,8 @@ const char *mainui_catalog_heading(const MainUICatalog *catalog)
  * the console, and in a folder that name above the folder's own. Search
  * results have their title and Search's picture, but no parent: they can
  * come from many consoles. Display only: it changes no navigation.
- * Not inlined: the frame it is drawn from is large already. */
-static __attribute__((noinline)) void list_page_header(MainUIApp *ui)
+ * Game Info and Saved Games take the list's title as their parent. */
+static void list_header(MainUIApp *ui, MainUIPageParent *above, const char **shown)
 {
     const char *parent = NULL, *title = "Games";
     MainUIHeaderIcon icon = MAINUI_HEADER_NONE;
@@ -148,7 +148,34 @@ static __attribute__((noinline)) void list_page_header(MainUIApp *ui)
             picture = mainui_theme_header_console(&ui->theme, name);
         }
     }
-    mainui_draw_page_header(ui->screen, &ui->theme, parent, title, icon, picture);
+    *above = (MainUIPageParent){parent, icon, picture};
+    *shown = title;
+}
+
+/* Not inlined: the frame it is drawn from is large already. */
+static __attribute__((noinline)) void list_page_header(MainUIApp *ui)
+{
+    MainUIPageParent list;
+    const char *title;
+    list_header(ui, &list, &title);
+    mainui_draw_page_header(ui->screen, &ui->theme, list.parent, title, list.icon, list.picture);
+}
+
+/* Game Info's parent is the list it is in, with that list's picture, and
+ * Saved Games' is Game Info, with the same picture, or the list itself. */
+static __attribute__((noinline)) void details_parents(MainUIApp *ui)
+{
+    if (!ui->theme.title_left) {
+        return;
+    }
+    MainUIPageParent list;
+    const char *title;
+    list_header(ui, &list, &title);
+    ui->details.header = (MainUIPageParent){title, list.icon, list.picture};
+    /* Saved Games opened by Left in the list has the list as its parent. */
+    ui->details.media.header =
+        (MainUIPageParent){ui->details.media.from_list ? title : mainui_translate(84, "GAME INFO"),
+                           list.icon, list.picture};
 }
 
 /* Pagination keeps physical rows; counters exclude folders as in the patcher. */
@@ -1003,6 +1030,7 @@ static bool compose_full_frame(MainUIApp *ui)
         /* Retain the previous frame until the catalog result is ready. */
     }
     else if (ui->details.media.open) {
+        details_parents(ui);
         /* A popup entered from Game Info uses that screen as its backdrop. */
         if (mainui_media_over_details(&ui->details.media)) {
             mainui_details_progress(&ui->details, ui->snapshot ? MAINUI_PREVIEW_WAIT_FOREVER : 0);
@@ -1019,6 +1047,7 @@ static bool compose_full_frame(MainUIApp *ui)
                     (ui->screen->h - frame->h) / 2);
     }
     else if (ui->details.open) {
+        details_parents(ui);
         mainui_details_progress(&ui->details, ui->snapshot ? MAINUI_PREVIEW_WAIT_FOREVER : 0);
         mainui_details_draw(&ui->details, &ui->theme, ui->screen);
     }

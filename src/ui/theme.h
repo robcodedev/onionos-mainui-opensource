@@ -30,6 +30,15 @@ typedef enum {
     MAINUI_HEADER_COUNT
 } MainUIHeaderIcon;
 
+/* A page's parent in a left-aligned header (title.align "left"): its name,
+ * and the page picture or the console's picture shown before it, as set by
+ * the app for screens drawn without it, such as Game Info. */
+typedef struct {
+    const char *parent;
+    MainUIHeaderIcon icon;
+    SDL_Surface *picture;
+} MainUIPageParent;
+
 /* A title's line breaks, as offsets into it; the lines' surfaces are kept in
  * the theme's text cache. used is 0 for an empty slot. */
 typedef struct {

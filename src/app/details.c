@@ -579,7 +579,14 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
 {
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
     mainui_blit(screen, theme->background, 0, 0);
-    mainui_draw_header(screen, theme, mainui_translate(84, "GAME INFO"));
+    if (theme->title_left) {
+        mainui_draw_page_header(screen, theme, details->header.parent,
+                                mainui_translate(84, "GAME INFO"), details->header.icon,
+                                details->header.picture);
+    }
+    else {
+        mainui_draw_header(screen, theme, mainui_translate(84, "GAME INFO"));
+    }
     mainui_draw_detail_counter(screen, theme, details->ordinal);
     if (details->favorite && theme->favorite) {
         int x = 634 - theme->favorite->w;

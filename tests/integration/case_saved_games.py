@@ -63,7 +63,7 @@ def read(name):
 
 
 def shot(actions, menu=None, handoff=True, blocked=False, left=True, auto=True,
-         layout="overlay", system="SNES", flag=None, occupied=False):
+         layout="overlay", system="SNES", flag=None, occupied=False, theme=ONION_THEME):
     """With left and auto, game-menu.json turns on Left's Saved Games and the
     Auto Save among them, both off by default; layout sets saved_games's
     layout: overlay for the checks of the full-screen pictures, None for the
@@ -85,8 +85,8 @@ def shot(actions, menu=None, handoff=True, blocked=False, left=True, auto=True,
         (HANDOFF / "force_auto_load_state").write_text(flag)
     if occupied:  # a return left by an earlier launch, unreadable
         (HANDOFF / "mainui-return.json").mkdir()
-    command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
-               "--config-dir", str(CONFIG), "--system", system, "--input", actions,
+    command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(theme),
+               "--fallback", str(ONION_THEME), "--config-dir", str(CONFIG), "--system", system, "--input", actions,
                "--snapshot", str(OUT / "shot.bmp")]
     command += ["--handoff-dir", str(HANDOFF)] if handoff else []
     subprocess.run(command, cwd=ROOT, check=True, timeout=30, capture_output=True)
@@ -382,5 +382,34 @@ for path in STATES.glob("Alpha.state[0-9]*"):
 assert centre(shot("L")) == AUTO and shot("LL") == shot("L") and shot("LR") == shot("")
 # Without show_auto it has none: Left is as it was.
 assert shot("L", auto=False) == shot("", auto=False)
+
+# With title.align "left", Game Info has its list as parent, with the
+# list's picture (here the console's), and Saved Games has Game Info, or
+# the list when Left opened it there. Centred, both are as before.
+LEFT = OUT / "left-theme"
+(LEFT / "skin/header/consoles").mkdir(parents=True)
+config = json.loads((ONION_THEME / "config.json").read_text())
+config["title"].update(align="left", color="#00FFFF")
+config["list"]["valuecolor"] = "#FF00FF"
+(LEFT / "config.json").write_text(json.dumps(config))
+CONSOLE, PARENT, TITLE = (250, 250, 10), (255, 0, 255), (0, 255, 255)
+Image.new("RGB", (32, 32), CONSOLE).save(LEFT / "skin/header/consoles/sfc.png")
+
+
+def parent_width(image):
+    columns = [x for x in range(640) for y in range(60) if image.getpixel((x, y)) == PARENT]
+    return max(columns) - min(columns) if columns else 0
+
+
+centred_info = shot("R").crop((0, 0, 640, 60))
+details = shot("R", theme=LEFT)
+assert details.getpixel((20, 20)) == CONSOLE and parent_width(details) > 0
+assert details.crop((0, 0, 640, 60)).tobytes() != centred_info.tobytes()
+assert any(details.getpixel((x, y)) == TITLE for x in range(640) for y in range(60))
+from_info, from_list = shot("RSA", theme=LEFT), shot("L", theme=LEFT)
+assert from_info.getpixel((20, 20)) == CONSOLE and from_list.getpixel((20, 20)) == CONSOLE
+# "GAME INFO" is wider than the list's "SNES".
+assert parent_width(from_info) > parent_width(from_list) > 0
+assert parent_width(from_list) == parent_width(details)
 shutil.rmtree(OUT)
 print("A resumes a state into Auto as resume_mode says, then launches the game")

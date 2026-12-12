@@ -135,7 +135,8 @@ typedef struct {
      * moving past it never opens a decoder; any move cancels it. */
     bool video_pending;
     Uint32 video_at;
-    char library_dir[4096]; /* Onion's FFmpeg: <sd>/.tmp_update/lib/parasyte */
+    char library_dir[4096];  /* Onion's FFmpeg: <sd>/.tmp_update/lib/parasyte */
+    MainUIPageParent header; /* Saved Games' left header: Game Info */
 } MainUIMediaViewer;
 
 /* The game's media in gallery order, without reading file contents. A

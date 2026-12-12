@@ -75,7 +75,8 @@ Tweaks' overrides in the profile (`Saves/CurrentProfile/theme/config.json`) can 
 }
 ```
 
-- **Where:** Settings, Display, Wi-Fi, About device, Change language, Apps, Favorites and its folders, Recents, Games and Expert's consoles (as a grid, carousel or list), and their ROM lists and folders. The main menu, Game Info, its media, Saved Games, popups and the keyboard keep their own headers.
+- **Where:** Settings, Display, Wi-Fi, About device, Change language, Apps, Favorites and its folders, Recents, Games and Expert's consoles (as a grid, carousel or list), their ROM lists and folders, Game Info and Saved Games.
+- **Parents:** Game Info has its list as parent, with the list's picture, and Saved Games has Game Info, or the list when Left opened it there. The main menu, Game Info's gallery, maps, walkthrough and manual, popups and the keyboard keep their own headers.
 - **Text:** the parent page in the title font at 70% of `title.size` (25 gives 18), then a chevron, then the page's title in the title font and color 22 px after the parent, all on one baseline, as RedOnion's apps draw it. The chevron is drawn, not a character, so every font gets it upright: 6x10 px, its tip 13 px after the parent, centred 35% of the parent font's ascent above the baseline.
   The parent and chevron are in `list.valuecolor` when the theme sets it, the same grey as unselected Settings values, otherwise in the title color; the hint font plays no part.
   Settings' pages have Settings as parent. A folder has its Favorites or console as parent and shows its own name, not the folders above it. Search results have Search's picture and their title, with no parent, as they can come from many consoles.

@@ -1026,7 +1026,14 @@ static void draw_save(MainUIMediaViewer *viewer, MainUITheme *theme, SDL_Surface
     /* Use the same themed title bar as Game Info and other MainUI screens.
      * Draw it after the preview so its background and status icons are not
      * covered by full-screen save-state screenshots. */
-    mainui_draw_header(screen, theme, mainui_translate(416, "Saved Games"));
+    if (theme->title_left) {
+        mainui_draw_page_header(screen, theme, viewer->header.parent,
+                                mainui_translate(416, "Saved Games"), viewer->header.icon,
+                                viewer->header.picture);
+    }
+    else {
+        mainui_draw_header(screen, theme, mainui_translate(416, "Saved Games"));
+    }
     char counter[32];
     snprintf(counter, sizeof counter, "%d/%d", viewer->save_index + 1, viewer->saves->count);
     if (viewer->save_framed) {

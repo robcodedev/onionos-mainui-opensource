@@ -32,6 +32,7 @@ typedef struct {
     char host_rom[MAINUI_PATH_MAX], rom_root[MAINUI_PATH_MAX];
     char launch[MAINUI_PATH_MAX]; /* the game's launcher, a host path, "" for none */
     MainUIMediaViewer media;
+    MainUIPageParent header; /* Game Info's left header: the list it is in */
 } MainUIDetails;
 
 bool mainui_details_open(MainUIDetails *details, MainUICatalog *catalog,
