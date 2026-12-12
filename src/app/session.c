@@ -18,6 +18,20 @@ static const char *string(const cJSON *object, const char *key)
     return cJSON_IsString(value) ? value->valuestring : "";
 }
 
+/* Row `row` is the saved selection: its path (or launcher at the console
+ * grid), its virtual-folder key and, in an external list, the launcher of
+ * a row that has its own. */
+static bool selected_row(MainUICatalog *catalog, int row, bool by_launch, const char *resolved,
+                         const char *selected_key, const char *launch)
+{
+    MainUIEntry *entry = mainui_catalog_entry(catalog, mainui_browser_index(catalog, row));
+    const char *value = entry ? (by_launch ? entry->launch : entry->path) : NULL;
+    return value && !strcmp(value, resolved) &&
+           (!*selected_key ||
+            (entry->directory && entry->cache_key && !strcmp(entry->cache_key, selected_key))) &&
+           (!*launch || !entry->launch || !strcmp(entry->launch, launch));
+}
+
 static bool integer(const cJSON *object, const char *key, int *out)
 {
     const cJSON *value = cJSON_GetObjectItemCaseSensitive(object, key);
@@ -168,7 +182,9 @@ cJSON *mainui_session_snapshot(MainUIMenuSection section, MainUICatalog *catalog
                     selected->stored_path && !*selected->stored_path && selected->cache_key) {
                     ok = cJSON_AddStringToObject(root, "selected_key", selected->cache_key) != NULL;
                 }
-                if (!catalog->depth && selected->launch) {
+                /* An external list can hold one ROM under two consoles. */
+                if ((!catalog->depth || mainui_catalog_external_results(catalog)) &&
+                    selected->launch) {
                     ok = ok &&
                          cJSON_AddStringToObject(root, "selected_launch",
                                                  portable(path, catalog->sd, selected->launch));
@@ -409,28 +425,28 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
             bool by_launch = !*string(record, "rompath") && !pending.catalog->depth &&
                              *string(resume, "selected_launch");
             const char *selected_key = string(resume, "selected_key");
-            if (*identity && mainui_catalog_path(resolved, sd, sd, identity)) {
+            /* In an external list the launcher tells apart one ROM listed
+             * under two consoles. */
+            const char *launcher =
+                pending.catalog->depth && mainui_catalog_external_results(pending.catalog)
+                    ? *string(record, "rompath") ? string(record, "launch")
+                                                 : string(resume, "selected_launch")
+                    : "";
+            /* On the heap: this function's stack is already large. */
+            char *launch = calloc(1, MAINUI_PATH_MAX);
+            if (launch && *identity && mainui_catalog_path(resolved, sd, sd, identity) &&
+                (!*launcher || mainui_catalog_path(launch, sd, sd, launcher))) {
                 int found = -1;
                 int candidate = selected_view.selected;
-                if (candidate >= 0 && candidate < mainui_browser_count(pending.catalog)) {
-                    MainUIEntry *entry = mainui_catalog_entry(
-                        pending.catalog, mainui_browser_index(pending.catalog, candidate));
-                    const char *value = entry ? (by_launch ? entry->launch : entry->path) : NULL;
-                    if (value && !strcmp(value, resolved) &&
-                        (!*selected_key || (entry->directory && entry->cache_key &&
-                                            !strcmp(entry->cache_key, selected_key)))) {
-                        found = candidate;
-                    }
+                if (candidate >= 0 && candidate < mainui_browser_count(pending.catalog) &&
+                    selected_row(pending.catalog, candidate, by_launch, resolved, selected_key,
+                                 launch)) {
+                    found = candidate;
                 }
                 for (int row = 0; found < 0 && row < mainui_browser_count(pending.catalog); row++) {
-                    MainUIEntry *entry = mainui_catalog_entry(
-                        pending.catalog, mainui_browser_index(pending.catalog, row));
-                    if (entry && (by_launch ? entry->launch : entry->path) &&
-                        !strcmp(by_launch ? entry->launch : entry->path, resolved) &&
-                        (!*selected_key || (entry->directory && entry->cache_key &&
-                                            !strcmp(entry->cache_key, selected_key)))) {
+                    if (selected_row(pending.catalog, row, by_launch, resolved, selected_key,
+                                     launch)) {
                         found = row;
-                        break;
                     }
                 }
                 /* Older handoffs have no virtual-folder key. If multiple
@@ -448,6 +464,7 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
                                          false);
                 }
             }
+            free(launch);
             /* A ROM or app list may have shrunk while away; the console grid
              * is aligned by mainui_browser_grid_restore() below instead. */
             if (pending.catalog->depth || section == MAINUI_MENU_APPS) {

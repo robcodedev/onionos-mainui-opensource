@@ -19,7 +19,8 @@ HANDOFF = OUT / "handoff"
 HANDOFF.mkdir()
 (SD / ".tmp_update/config").mkdir(parents=True)
 (SD / ".tmp_update/config/main-menu.json").write_text(json.dumps({"menu": dict(games=True)}))
-for folder, label, extension in (("GBA", "Game Boy Advance", "gba"), ("SFC", "SNES", "sfc")):
+for folder, label, extension in (("GBA", "Game Boy Advance", "gba"), ("SFC", "SNES", "sfc"),
+                                 ("GBA2", "Game Boy Advance 2", "gba")):
     (SD / "Emu" / folder).mkdir(parents=True)
     (SD / "Emu" / folder / "config.json").write_text(json.dumps(dict(
         label=label, rompath=f"../../Roms/{folder}", imgpath=f"../../Roms/{folder}/Imgs",
@@ -42,7 +43,8 @@ with sqlite3.connect(LIBRARY / "Library_cache6.db") as db:
     db.executemany("INSERT INTO Library_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) "
                    "VALUES (?,?,'',0,'.','','')",
                    [("Beta", "/mnt/SDCARD/Emu/SFC/launch.sh:Beta.sfc"),
-                    ("Alpha", "/mnt/SDCARD/Emu/GBA/launch.sh:" + ALPHA)])
+                    ("Alpha", "/mnt/SDCARD/Emu/GBA/launch.sh:" + ALPHA),
+                    ("Alpha 2", "/mnt/SDCARD/Emu/GBA2/launch.sh:" + ALPHA)])
 RECENT = SD / "Roms/recentlist.json"
 
 
@@ -51,9 +53,10 @@ def library():
             for entry in LIBRARY.iterdir()}
 
 
-def run(actions, system="All games"):
-    for entry in HANDOFF.iterdir():
-        entry.unlink()
+def run(actions, system="All games", fresh=True):
+    if fresh:
+        for entry in HANDOFF.iterdir():
+            entry.unlink()
     unlink_if_exists(RECENT)
     command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
                "--input", actions, "--snapshot", str(OUT / "shot.bmp"), "--handoff-dir",
@@ -73,7 +76,7 @@ for key in "AY":
     assert f'"/mnt/SDCARD/Emu/GBA/launch.sh" "{ALPHA}"' in command, command
     recent = json.loads(RECENT.read_text().splitlines()[0])
     assert recent["rompath"] == ALPHA and recent["launch"] == "/mnt/SDCARD/Emu/GBA/launch.sh"
-command = run("DA")
+command = run("DDA")
 assert '"/mnt/SDCARD/Emu/SFC/launch.sh" "/mnt/SDCARD/Roms/SFC/Beta.sfc"' in command, command
 # The game popup holds Start and Favorite only: two Downs come back to
 # Start, where Delete ROM was the third row.
@@ -84,4 +87,17 @@ run("ERE", system=None)
 assert (SD / "Roms/GBA/GBA_cache6.db").exists()
 run("ESE", system=None)
 assert not (SD / "Roms/GBA/GBA_cache6.db").exists() and library() == before
+# The same ROM under two consoles: the return selects the game launched,
+# by its launcher, after a row was added ahead of both.
+assert "Emu/GBA2/launch.sh" in run("DA")
+(HANDOFF / "cmd_to_run.sh").unlink()
+with sqlite3.connect(LIBRARY / "Library_cache6.db") as db:
+    db.execute("INSERT INTO Library_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) "
+               "VALUES ('Aardvark','/mnt/SDCARD/Emu/GBA/launch.sh:Aardvark.gba','',0,'.','','')")
+run("", system=None, fresh=False)
+returned = (OUT / "shot.bmp").read_bytes()
+run("DD")
+assert returned == (OUT / "shot.bmp").read_bytes(), "The return selected the other console's game"
+with sqlite3.connect(LIBRARY / "Library_cache6.db") as db:
+    db.execute("DELETE FROM Library_roms WHERE disp = 'Aardvark'")
 print("External databases launch with each game's console and stay as they are")
