@@ -82,6 +82,17 @@ static void field(char *out, size_t size, const char *text, const char *key)
     }
 }
 
+/* text without the spaces, tabs and line breaks around it, in place. */
+static void trim(char *text)
+{
+    size_t start = strspn(text, " \t\r\n\v\f"), length = strlen(text + start);
+    while (length && strchr(" \t\r\n\v\f", text[start + length - 1])) {
+        --length;
+    }
+    memmove(text, text + start, length);
+    text[length] = 0;
+}
+
 static atomic_uint serial;
 
 static bool unix_command(void *unused, const char *command, char *reply, size_t capacity,
@@ -675,6 +686,7 @@ MainUIDeviceStatus mainui_device_status(const MainUIDeviceAdapter *adapter)
             }
             field(status.ssid, sizeof status.ssid, text, "ssid=");
             field(status.address, sizeof status.address, text, "ip_address=");
+            trim(status.address); /* Only spaces: no address, so Connected. */
         }
         free(text);
     }

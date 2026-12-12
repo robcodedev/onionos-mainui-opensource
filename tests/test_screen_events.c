@@ -534,6 +534,22 @@ static void wifi_switch(MainUIApp *ui)
     settle(ui);
     ui->next_device_check = SDL_GetTicks() + 60000;
     assert(mainui_poll_jobs(ui) && !ui->wifi_status_stale && status_is(ui, "10.0.0.2"));
+    /* An address of only spaces is none: Connected. Spaces around one go. */
+    const char *addresses[][2] = {{"   \r", "Connected"},
+                                  {"", "Connected"},
+                                  {" 10.0.0.4 ", "10.0.0.4"},
+                                  {"10.0.0.2", "10.0.0.2"}};
+    for (unsigned i = 0; i < sizeof addresses / sizeof *addresses; ++i) {
+        char reply[128];
+        snprintf(reply, sizeof reply, "wpa_state=COMPLETED\nssid=Home\nip_address=%s\n",
+                 addresses[i][0]);
+        put_runtime(runtime, "wifi-status.txt", reply);
+        ui->next_device_check = SDL_GetTicks();
+        assert(mainui_poll_jobs(ui));
+        settle(ui);
+        ui->next_device_check = SDL_GetTicks() + 60000;
+        assert(mainui_poll_jobs(ui) && status_is(ui, addresses[i][1]));
+    }
     /* Turning it off failed: Settings says so, the row shows the status as
      * it is, and Left asks again though off is saved. */
     ui->settings.values[SET_WIFI] = 0;
