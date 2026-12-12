@@ -60,7 +60,7 @@ To install on a device, follow the [SD-card installation instructions](docs/BUIL
 
 ![New About device screen](./docs/screen-about.png)
 
-New "About device" screen with model name, max resolution and OS version now visible. Its Website row shows the first line of `.tmp_update/onionVersion/website.txt`, so a build can name its own site, or `www.lomiyoo.com` without that file.
+New "About device" screen: OS version and, under it, Open MainUI's version first, then model name, firmware version, storage, max resolution, memory, CPU, model number, serial number and website; a value too long for its row ends in "...". Its Website row shows the first line of `.tmp_update/onionVersion/website.txt`, so a build can name its own site, or `www.lomiyoo.com` without that file.
 
 ## Licence
 

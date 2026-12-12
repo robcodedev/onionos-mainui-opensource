@@ -221,11 +221,15 @@ about = capture("about", "EDDDDE")
 assert about.getpixel((639, 360)) == DIVIDER
 last = capture("about-last", "EDDDDE" + "D" * 6)
 assert about.tobytes() != last.tobytes()
-assert about.tobytes() == capture("about-wrap", "EDDDDE" + "D" * 10).tobytes()
+# Eleven rows: from the last, Website, Down wraps to the first.
+end = capture("about-end", "EDDDDE" + "D" * 10)
+assert about.tobytes() == capture("about-wrap", "EDDDDE" + "D" * 11).tobytes()
+# Serial number, the tenth row, is the fifth shown at the end.
 write(RUNTIME / "serial-number.txt", "Changed serial")
-changed = capture("about-serial", "EDDDDE")
-assert pixels(about, (0, 242, 640, 302)) != pixels(changed, (0, 242, 640, 302))
-assert pixels(about, (0, 302, 640, 420)) == pixels(changed, (0, 302, 640, 420))
+changed = capture("about-serial", "EDDDDE" + "D" * 10)
+assert pixels(end, (0, 302, 640, 362)) != pixels(changed, (0, 302, 640, 362))
+assert pixels(end, (0, 60, 640, 302)) == pixels(changed, (0, 60, 640, 302))
+assert pixels(end, (0, 362, 640, 420)) == pixels(changed, (0, 362, 640, 420))
 menu(["games"])
 style["total"] = {"color": "#03f5fd"}
 style["currentpage"] = {"color": "#fc03ed"}

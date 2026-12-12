@@ -15,6 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef MAINUI_VERSION
+#define MAINUI_VERSION "0-dev"
+#endif
+
 static const char *display_keys[] = {"lumination", "hue", "saturation", "contrast"};
 
 static void read_line(char *out, size_t size, const char *directory, const char *name)
@@ -145,15 +149,8 @@ void mainui_settings_page_open(MainUISettingsPage *page, MainUISettingKind kind,
     page->wifi = cJSON_IsNumber(wifi) && wifi->valuedouble == 1;
     cJSON_Delete(root);
     if (kind == SET_ABOUT) {
+        /* Whole: About shortens what does not fit when drawing it. */
         read_line(page->version, sizeof page->version, sd, ".tmp_update/onionVersion/version.txt");
-        size_t version_end = strlen(page->version);
-        if (version_end > 20) {
-            version_end = 20;
-            while (version_end && ((unsigned char)page->version[version_end] & 0xc0) == 0x80) {
-                --version_end;
-            }
-        }
-        page->version[version_end] = 0;
         /* A build can name its own site; stock's otherwise. */
         read_line(page->website, sizeof page->website, sd, ".tmp_update/onionVersion/website.txt");
         if (!strcmp(page->website, "Unknown")) {
@@ -346,7 +343,7 @@ static bool apply_display(MainUISettingsPage *page)
 }
 
 /* About's rows: the stock six and four device and Onion details. */
-#define ABOUT_ROWS 10
+#define ABOUT_ROWS 11
 
 /* The page's rows: Wi-Fi's power switch, then its networks while it is on. */
 static int page_rows(const MainUISettingsPage *page)
@@ -518,16 +515,20 @@ static void draw_status(SDL_Surface *screen, MainUITheme *theme, const char *tex
     }
 }
 
-/* About extends the stock six-row viewport with device and Onion details. */
+/* About extends the stock six-row viewport with device and Onion details,
+ * and Open MainUI's own version under the OS's, a name with no translation
+ * (id 0). */
 static void draw_about(const MainUISettingsPage *page, SDL_Surface *screen, MainUITheme *theme)
 {
-    const int ids[] = {59, 408, 409, 60, 61, 410, 62, 64, 66, 155};
-    const char *labels[] = {"Model number",       "Model name", "Max resolution", "Serial number",
-                            "Firmware version",   "OS version", "CPU frequency",  "Memory size",
-                            "Used/total storage", "Website"};
-    const char *values[] = {
-        page->model,   page->device_name, page->max_resolution, page->serial,  page->firmware,
-        page->version, page->cpu,         page->memory,         page->storage, page->website};
+    /* The versions first, then the device; not stock's order. */
+    const int ids[] = {410, 0, 408, 61, 66, 409, 64, 62, 59, 60, 155};
+    const char *labels[] = {
+        "OS version",         "Open MainUI",    "Model name",  "Firmware version",
+        "Used/total storage", "Max resolution", "Memory size", "CPU frequency",
+        "Model number",       "Serial number",  "Website"};
+    const char *values[] = {page->version, MAINUI_VERSION,       page->device_name, page->firmware,
+                            page->storage, page->max_resolution, page->memory,      page->cpu,
+                            page->model,   page->serial,         page->website};
     const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
     /* DeviceInfoMenu 0x2ac38 uses the same div-line-h asset (0x1821c8). */
     SDL_Rect content = {0, 60, 640, 360};
@@ -544,10 +545,17 @@ static void draw_about(const MainUISettingsPage *page, SDL_Surface *screen, Main
             mainui_blit(screen, art->selection, 0, y);
         }
         int label_width = 0, value_width = 0;
-        const char *label = mainui_translate(ids[i], labels[i]);
+        const char *label = ids[i] ? mainui_translate(ids[i], labels[i]) : labels[i];
         TTF_SizeUTF8(theme->menu_font, label, &label_width, NULL);
         const char *value =
             !strcmp(values[i], "Unknown") ? mainui_translate(74, "unknown") : values[i];
+        /* Whole where it fits right of its label, 20 px apart, else
+         * shortened to end in "..." at a character boundary. */
+        char shown[512];
+        int room = 620 - (20 + label_width + 20);
+        if (room > 0 && mainui_fit_label(theme->menu_font, value, room, shown)) {
+            value = shown;
+        }
         TTF_SizeUTF8(theme->menu_font, value, &value_width, NULL);
         int text_y = y + (60 - TTF_FontHeight(theme->menu_font)) / 2;
         mainui_label(screen, theme->menu_font, theme->color, label, 20, text_y);
