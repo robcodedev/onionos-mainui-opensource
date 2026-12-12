@@ -11,6 +11,11 @@
 #include <string.h>
 static const char *keys[] = {"shutdown", "brightness", "wifi",  "display", "themes",
                              "tweaks",   "language",   "sound", "sleep",   "about"};
+/* The default order, not stock's: Shutdown, then the quick settings, About
+ * device last. A "settings" list in main-menu.json sets its own. */
+static const MainUISettingKind default_order[SET_COUNT] = {
+    SET_SHUTDOWN, SET_BRIGHTNESS, SET_WIFI,   SET_SOUND,    SET_SLEEP,
+    SET_DISPLAY,  SET_TWEAKS,     SET_THEMES, SET_LANGUAGE, SET_ABOUT};
 
 const char *mainui_stock_setting_label(MainUISettingKind kind)
 {
@@ -123,8 +128,8 @@ void mainui_stock_settings_load(MainUIStockSettings *settings, const char *direc
     }
     else {
         for (int i = 0; i < SET_COUNT; i++) {
-            if (!seen[i]) {
-                order[count++] = i;
+            if (!seen[default_order[i]]) {
+                order[count++] = default_order[i];
             }
         }
     }
@@ -141,7 +146,8 @@ void mainui_stock_settings_load(MainUIStockSettings *settings, const char *direc
     }
     /* An unusable allowlist must not strand the user in an empty Settings page. */
     if (!settings->count) {
-        for (int i = 0; i < SET_COUNT; i++) {
+        for (int n = 0; n < SET_COUNT; n++) {
+            MainUISettingKind i = default_order[n];
             if ((i != SET_WIFI || wifi) &&
                 (i != SET_THEMES || exists(sd, "App/ThemeSwitcher/launch.sh")) &&
                 (i != SET_TWEAKS || exists(sd, "App/Tweaks/launch.sh"))) {

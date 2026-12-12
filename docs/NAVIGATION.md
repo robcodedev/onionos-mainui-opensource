@@ -379,6 +379,10 @@ Folders remember where you were. Back returns to the row and window you entered 
 
 This also holds when the folders were reordered outside MainUI while a game ran: Back selects the folder you came from at its new row.
 
+## Settings order
+
+Settings lists its rows in Open MainUI's order, not stock's: Shutdown, Brightness, Wi-Fi, Menu sound, Sleep timer, Display, Tweaks, Themes, Change language and About device. A `"settings"` list in `.tmp_update/config/main-menu.json` keeps its own order; in the object form, the rows it names come first, in its order, and the others follow in this one.
+
 ## Wi-Fi in Settings
 
 On the Mini+ and Mini Flip, Settings' Wi-Fi row shows a value between arrows, as Brightness does: the address once connected, `Connected` without one, `Disconnected`, `OFF`, or `unknown` when nothing says. While Wi-Fi turns on or off it shows `ON...` or `OFF...`, then `ON` until the connection's status is read.

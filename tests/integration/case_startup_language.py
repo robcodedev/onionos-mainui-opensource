@@ -59,7 +59,7 @@ def title(language, inputs, name):
 
 at_startup = title("dup.lang", "RRRE", "dup-startup")
 # Settings, Change language row, open the list (Dup is selected), choose it again.
-after_select = title("dup.lang", "RRREDDDDEE", "dup-selected")
+after_select = title("dup.lang", "RRREDDDDDDEE", "dup-selected")
 assert at_startup == after_select
 assert at_startup != english
 
@@ -92,8 +92,8 @@ def run(inputs, name, theme_dir=theme):
     return subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=30)
 
 
-# Settings (RRRE), Change language row (DDDD), open (E), next language (D), choose (E).
-result = run("RRREDDDDEDE", "restart")
+# Settings (RRRE), Change language row (DDDDDD), open (E), next language (D), choose (E).
+result = run("RRREDDDDDDEDE", "restart")
 assert result.returncode == 0, result.stderr
 chosen = json.loads((restart_sd / "system.json").read_text())["language"]
 assert not chosen.startswith("en.lang"), chosen
@@ -111,7 +111,7 @@ assert Image.open(OUT / "resumed.bmp").tobytes() == Image.open(OUT / "settings-d
 
 # No restart when the theme's own fonts load: the change applies in place.
 (restart_sd / "system.json").write_text(json.dumps({"language": "en.lang"}))
-result = run("RRREDDDDEDE", "no-restart", ONION_THEME)
+result = run("RRREDDDDDDEDE", "no-restart", ONION_THEME)
 assert result.returncode == 0, result.stderr
 assert not (handoff / "mainui-return.json").exists()
 
@@ -133,7 +133,7 @@ def change(previous):
     unlink_if_exists(handoff / "console-position.json")  # each run starts on Home
     result = subprocess.run(
         [str(BUILD / "MainUI-dev"), "--sd-root", str(restart_sd), "--theme", str(ONION_THEME),
-         "--fallback", str(shaped), "--handoff-dir", str(handoff), "--input", "RRREDDDDEDE",
+         "--fallback", str(shaped), "--handoff-dir", str(handoff), "--input", "RRREDDDDDDEDE",
          "--snapshot", str(OUT / ("shaped-" + previous + ".bmp"))],
         cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr

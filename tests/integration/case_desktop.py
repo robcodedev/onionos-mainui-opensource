@@ -60,7 +60,8 @@ assert home == capture('apps-home','REBL')
 settings = capture('settings','RRE')
 assert settings != home
 before = {p:p.read_bytes() for p in CONFIG.iterdir() if p.is_file()}
-assert settings == capture('settings-no-preview-adjustment','RRER')
+# Right on a row without a value (About device, last) changes nothing.
+assert capture('settings-about','RREU') == capture('settings-no-preview-adjustment','RREUR')
 assert settings != capture('settings-down','RRED')
 assert home == capture('settings-home','RREBLL')
 assert before == {p:p.read_bytes() for p in CONFIG.iterdir() if p.is_file()}
@@ -75,6 +76,13 @@ subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(DUPLICATES
 DAMAGED = OUT/'damaged-sd'
 DAMAGED.mkdir(exist_ok=True)
 subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(DAMAGED),'damaged'],cwd=ROOT,check=True,timeout=20)
+ORDER = OUT/'order-sd'
+for app in ('ThemeSwitcher', 'Tweaks'):
+    (ORDER/'App'/app).mkdir(parents=True, exist_ok=True)
+    (ORDER/'App'/app/'launch.sh').write_text('#!/bin/sh\n')
+ORDER_CONFIG = OUT/'order-config'
+ORDER_CONFIG.mkdir(exist_ok=True)
+subprocess.run([str(BUILD / "fixture-stock_settings"),str(ORDER_CONFIG),str(ORDER),'order'],cwd=ROOT,check=True,timeout=20)
 DEFAULTS = OUT/'defaults-sd'
 DEFAULTS.mkdir(exist_ok=True)
 subprocess.run([str(BUILD / "fixture-stock_settings"),str(CONFIG),str(DEFAULTS),'defaults'],cwd=ROOT,check=True,timeout=20)

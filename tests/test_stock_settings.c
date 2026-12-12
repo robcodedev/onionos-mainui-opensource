@@ -389,6 +389,56 @@ static int monitor(const char *config, const char *sd)
 
 /* A value missing from system.json, or not a number, shows stock's default:
  * brightness 7, Menu sound 8, no sleep. */
+/* main-menu.json's "settings" as text, then the rows it gives. */
+static void rows_for(const char *config, const char *sd, const char *json, int model,
+                     const MainUISettingKind *expected, int count)
+{
+    char path[4096];
+    snprintf(path, sizeof path, "%s/main-menu.json", config);
+    if (json) {
+        FILE *file = fopen(path, "wb");
+        assert(file && fputs(json, file) >= 0 && fclose(file) == 0);
+    }
+    else {
+        remove(path);
+    }
+    MainUIStockSettings settings;
+    mainui_stock_settings_load(&settings, config, sd, model);
+    assert(settings.count == count);
+    for (int i = 0; i < count; i++) {
+        assert(settings.rows[i] == expected[i]);
+    }
+}
+
+/* Open MainUI's order, not stock's: Shutdown, Brightness, Wi-Fi, Menu
+ * sound, Sleep timer, Display, Tweaks, Themes, Change language, About device.
+ * A list keeps its own order; an object's rows come first, the rest after
+ * in the default order. sd has Themes' and Tweaks' launchers. */
+static int order(const char *config, const char *sd)
+{
+    const MainUISettingKind all[] = {SET_SHUTDOWN, SET_BRIGHTNESS, SET_WIFI,   SET_SOUND,
+                                     SET_SLEEP,    SET_DISPLAY,    SET_TWEAKS, SET_THEMES,
+                                     SET_LANGUAGE, SET_ABOUT};
+    rows_for(config, sd, NULL, 354, all, 10);
+    rows_for(config, sd, "{\"settings\":{}}", 354, all, 10);
+    /* The original Mini has no Wi-Fi. */
+    const MainUISettingKind mini[] = {SET_SHUTDOWN, SET_BRIGHTNESS, SET_SOUND,
+                                      SET_SLEEP,    SET_DISPLAY,    SET_TWEAKS,
+                                      SET_THEMES,   SET_LANGUAGE,   SET_ABOUT};
+    rows_for(config, sd, NULL, 283, mini, 9);
+    const MainUISettingKind listed[] = {SET_ABOUT, SET_SHUTDOWN, SET_BRIGHTNESS};
+    rows_for(config, sd, "{\"settings\":[\"about\",\"shutdown\",\"brightness\"]}", 354, listed, 3);
+    const MainUISettingKind object[] = {SET_DISPLAY, SET_SHUTDOWN, SET_BRIGHTNESS,
+                                        SET_WIFI,    SET_SOUND,    SET_SLEEP,
+                                        SET_TWEAKS,  SET_THEMES,   SET_LANGUAGE};
+    rows_for(config, sd, "{\"settings\":{\"display\":true,\"shutdown\":true,\"about\":false}}", 354,
+             object, 9);
+    /* Nothing allowed: every row, in the default order. */
+    rows_for(config, sd, "{\"settings\":[]}", 354, all, 10);
+    puts("Settings in Open MainUI's order; a list keeps its own");
+    return 0;
+}
+
 static int defaults(const char *config, const char *sd)
 {
     char path[4096];
@@ -524,6 +574,9 @@ int main(int argc, char **argv)
     }
     if (argc == 4 && !strcmp(argv[3], "icons")) {
         return icons(argv[2]);
+    }
+    if (argc == 4 && !strcmp(argv[3], "order")) {
+        return order(argv[1], argv[2]);
     }
     if (argc == 4 && !strcmp(argv[3], "defaults")) {
         return defaults(argv[1], argv[2]);
