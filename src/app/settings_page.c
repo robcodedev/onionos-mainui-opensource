@@ -634,8 +634,9 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
                 snprintf(value, sizeof value, "********");
             }
         }
-        int text_y =
-            page->kind == SET_DISPLAY ? y + (60 - TTF_FontHeight(theme->menu_font)) / 2 : y + 12;
+        /* Centred on the row, as on Settings and Display. Stock's fixed
+         * y + 12 for Wi-Fi left its text 3 to 4 px high with most fonts. */
+        int text_y = y + (60 - TTF_FontHeight(theme->menu_font)) / 2;
         if (page->kind == SET_WIFI && i > 0) {
             SDL_Rect label_clip = {20, (Sint16)y, 430, 60};
             SDL_SetClipRect(screen, &label_clip);

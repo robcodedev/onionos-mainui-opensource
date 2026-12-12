@@ -92,7 +92,7 @@ for name, value in (("deviceModel", "354"), ("percBat", "63"), ("charging", "0")
     {"menu": {"settings": True}, "settings": ["wifi", "brightness"]}))
 
 
-def wifi_row(status, wifi):
+def wifi_row(status, wifi, actions="ED"):
     (RUNTIME / "wifi-status.txt").write_text(status)
     (SD / "system.json").write_text(json.dumps({"wifi": wifi}))
     (RUNTIME / "console-position.json").unlink(missing_ok=True)
@@ -101,7 +101,7 @@ def wifi_row(status, wifi):
     (THEME / "config.json").write_text(json.dumps(config))
     target = OUT / "wifi.bmp"
     subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(THEME),
-                    "--fallback", str(ONION_THEME), "--device-dir", str(RUNTIME), "--input", "ED",
+                    "--fallback", str(ONION_THEME), "--device-dir", str(RUNTIME), "--input", actions,
                     "--snapshot", str(target)], cwd=ROOT, check=True, timeout=30,
                    capture_output=True)
     with Image.open(target) as image:
@@ -119,4 +119,17 @@ for status, wifi, arrows in ((connected % "10.0.0.2", 1, True), ("wpa_state=DISC
     assert shown == arrows, status
     if not arrows:
         assert min(value) < 376 or max(value) >= 576, (min(value), max(value))
+# The Wi-Fi page centres its row's text on the row as Settings does: the
+# label sits as far from its selection bar's middle on both.
+
+
+def text_offset(image, top, x0, x1):
+    rows = [y for y in range(top, top + 60) for x in range(x0, x1)
+            if sum(image.getpixel((x, y))) > 700]
+    return (min(rows) + max(rows)) / 2 - (top + 30)
+
+
+settings = text_offset(wifi_row("wpa_state=DISCONNECTED\n", 0, "E"), 60, 80, 200)
+page = text_offset(wifi_row("wpa_state=DISCONNECTED\n", 0, "EE"), 62, 20, 200)
+assert abs(settings - page) <= 1, (settings, page)
 print("Settings values follow list.valuecolor and list.arrows")
