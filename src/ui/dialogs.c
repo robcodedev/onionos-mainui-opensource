@@ -211,17 +211,31 @@ void mainui_draw_confirmation_text(SDL_Surface *screen, MainUITheme *theme, cons
         }
         p = end + 1;
     }
-    /* DialogWindow 0x33d98/0x33ed4 uses the same action column for both buttons.
-     * The patch redirects their text to the theme hint font and color. */
+    /* DialogWindow 0x33d98/0x33ed4 uses the same action column for both
+     * buttons, at x + 230, which suits stock's dialog and labels. The patch
+     * redirects their text to the theme hint font and color, so the column
+     * is centred in the dialog instead, by its wider row, as the Loading
+     * dialog centres its CANCEL. */
+    SDL_Surface *labels[2];
+    int widest = 0;
+    for (int i = 0; i < 2; i++) {
+        labels[i] = mainui_theme_text(theme, theme->hint_font,
+                                      mainui_translate(i ? 45 : 46, i ? "CANCEL" : "OK"),
+                                      theme->hint_color);
+        int row =
+            (theme->buttons[i] ? theme->buttons[i]->w + 10 : 0) + (labels[i] ? labels[i]->w : 0);
+        widest = row > widest ? row : widest;
+    }
+    int left = x + (width - widest) / 2;
     int button_y = y + 160;
     for (int i = 0; i < 2; i++) {
-        SDL_Surface *button = theme->buttons[i];
+        SDL_Surface *button = theme->buttons[i], *label = labels[i];
         int button_height = button ? button->h : 54;
-        mainui_blit(screen, button, x + 230, button_y);
-        mainui_label(screen, theme->hint_font, theme->hint_color,
-                     mainui_translate(i ? 45 : 46, i ? "CANCEL" : "OK"),
-                     x + 230 + (button ? button->w : 0) + 10,
-                     button_y + 5 + (button_height - TTF_FontHeight(theme->hint_font)) / 2);
+        mainui_blit(screen, button, left, button_y);
+        /* Placed as the footer places its hints: the label's middle 1 px
+         * above the button's. */
+        mainui_blit(screen, label, left + (button ? button->w + 10 : 0),
+                    button_y + button_height / 2 - 1 - (label ? label->h : 0) / 2);
         button_y += button_height + 10;
     }
 }

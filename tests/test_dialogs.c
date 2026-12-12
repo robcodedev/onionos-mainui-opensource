@@ -4,6 +4,7 @@
 #include "ui/panels.h"
 #include "ui/theme.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static MainUITheme theme;
@@ -149,6 +150,92 @@ static void check_shortened(const char *label)
     assert(same());
 }
 
+/* The first row of a label rendered alone that is fully opaque. */
+static int opaque_top(const char *text)
+{
+    SDL_Surface *alone = TTF_RenderUTF8_Blended(theme.hint_font, text, theme.hint_color);
+    assert(alone && SDL_LockSurface(alone) == 0);
+    int top = -1;
+    for (int y = 0; y < alone->h && top < 0; y++) {
+        for (int x = 0; x < alone->w; x++) {
+            Uint32 pixel = ((Uint32 *)((Uint8 *)alone->pixels + y * alone->pitch))[x];
+            if ((pixel & alone->format->Amask) == alone->format->Amask) {
+                top = y;
+                break;
+            }
+        }
+    }
+    SDL_UnlockSurface(alone);
+    SDL_FreeSurface(alone);
+    assert(top >= 0);
+    return top;
+}
+
+/* The first column of a label rendered alone that is fully opaque. */
+static int opaque_left(const char *text)
+{
+    SDL_Surface *alone = TTF_RenderUTF8_Blended(theme.hint_font, text, theme.hint_color);
+    assert(alone && SDL_LockSurface(alone) == 0);
+    int width = alone->w, left = width;
+    for (int y = 0; y < alone->h; y++) {
+        for (int x = 0; x < left; x++) {
+            Uint32 pixel = ((Uint32 *)((Uint8 *)alone->pixels + y * alone->pitch))[x];
+            if ((pixel & alone->format->Amask) == alone->format->Amask) {
+                left = x;
+                break;
+            }
+        }
+    }
+    SDL_UnlockSurface(alone);
+    SDL_FreeSurface(alone);
+    assert(left < width);
+    return left;
+}
+
+/* A confirmation's OK and CANCEL sit on their A and B pictures as the
+ * footer's hints do: the label's middle 1 px above the picture's. */
+static void check_confirmation_labels(void)
+{
+    theme.hint_color = (SDL_Color){1, 254, 3, 0};
+    Uint32 mark = SDL_MapRGB(screen->format, 1, 254, 3);
+    SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 40, 80, 120));
+    mainui_draw_confirmation(screen, &theme, 0, 0);
+    SDL_Surface *background = theme.loading_background;
+    assert(background && theme.buttons[0] && theme.buttons[1]);
+    int x = (640 - background->w) / 2, y = (480 - background->h) / 2;
+    int button_y = y + 160;
+    const char *texts[] = {"OK", "CANCEL"};
+    /* Both buttons in one column, centred in the dialog by the wider row. */
+    int widest = 0;
+    for (int i = 0; i < 2; i++) {
+        int w = 0;
+        assert(!TTF_SizeUTF8(theme.hint_font, texts[i], &w, NULL));
+        w += theme.buttons[i]->w + 10;
+        widest = w > widest ? w : widest;
+    }
+    int column = x + (background->w - widest) / 2;
+    assert(abs(column + widest / 2 - (x + background->w / 2)) <= 1);
+    for (int i = 0; i < 2; i++) {
+        SDL_Surface *button = theme.buttons[i];
+        int left = column + button->w + 10, found = -1, first = 640;
+        for (int row = button_y; row < button_y + button->h; row++) {
+            Uint32 *line = (Uint32 *)((Uint8 *)screen->pixels + row * screen->pitch);
+            for (int c = column; c < 640; c++) {
+                if ((line[c] & 0xffffff) == mark) {
+                    found = found < 0 ? row : found;
+                    first = c < first ? c : first;
+                    break;
+                }
+            }
+        }
+        /* The label starts after its button, not where stock's column put it. */
+        assert(first - opaque_left(texts[i]) == left);
+        int height = TTF_FontHeight(theme.hint_font);
+        assert(found - opaque_top(texts[i]) == button_y + button->h / 2 - 1 - height / 2);
+        button_y += button->h + 10;
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -224,6 +311,8 @@ int main(int argc, char **argv)
     draw_with(&three, false);
     draw_v109(expected, &three, labels);
     assert(same());
+
+    check_confirmation_labels();
 
     SDL_FreeSurface(screen);
     SDL_FreeSurface(expected);
