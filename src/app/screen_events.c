@@ -2212,6 +2212,7 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
         /* Lost keyup events must not leave a modifier/chord stuck after Alt-Tab.
          * A pending confirmation is cancelled: its key state is unknown now. */
         memset(ui->held, 0, sizeof ui->held);
+        mainui_name_input_reset_keys(&ui->name_input);
         ui->carousel_pending_direction = 0;
         ui->carousel_pending_tap = false;
         /* Their releases would be taken for presses. */
@@ -2242,6 +2243,9 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
     }
     if (event->type == SDL_KEYUP) {
         SDLKey released = mainui_input_key(event->key.keysym.sym);
+        if (ui->name_input.open) {
+            mainui_name_input_release(&ui->name_input, event->key.keysym.sym);
+        }
         if (released >= 0 && released < SDLK_LAST) {
             ui->held[released] = false;
         }
@@ -2315,7 +2319,27 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
 
         return true;
     }
-    if (event->type == SDL_KEYDOWN && mainui_screen_name_input_key(ui, &event->key.keysym)) {
+    if (ui->name_input.open && (event->type == SDL_KEYDOWN || event->type == SDL_KEYUP)) {
+        /* The keyboard owns both edges of its buttons. Never let a release
+         * arm or execute an action on the screen beneath it. */
+        ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
+        SDLKey key = event->key.keysym.sym;
+        if (event->type == SDL_KEYDOWN) {
+            if (ui->name_input.select_down && (key == SDLK_HOME || key == SDLK_END)) {
+                ui->select_brightness = true;
+            }
+            mainui_screen_name_input_key(ui, &event->key.keysym);
+            if (!ui->name_input.open) {
+                /* A, B and Start that closed it must not repeat into the
+                 * underlying screen before their physical release. */
+                if (key == SDLK_RETURN) {
+                    ui->return_latched = true;
+                }
+                else if (key == SDLK_ESCAPE || key == SDLK_LCTRL || key == SDLK_F2) {
+                    ui->held[mainui_input_key(key)] = true;
+                }
+            }
+        }
         return true;
     }
     if (event->type == SDL_KEYUP && ui->search.release_pending &&

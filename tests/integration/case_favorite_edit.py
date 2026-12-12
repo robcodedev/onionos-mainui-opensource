@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 from PIL import Image
@@ -135,15 +136,95 @@ assert not any(json.loads(line).get("key") == "Zebra" for line in
                missing_primary.read_text().splitlines())
 print("Favorite assignment removal uses backup when primary is absent")
 
+# The keyboard draws the theme's own pictures where 1.1.1 did, unscaled:
+# 52 px keys every 60 px from (24,126), the field at (24,64), and a bottom
+# row of SHIFT, ?#, SPACE and OK on wide keys and < and > on narrow ones.
 keyboard = fixture("keyboard")
-capture(keyboard, "keyboard-blank", "ESDE", "")
-capture(keyboard, "keyboard-text", "ESDE", "Readable")
-blank = Image.open(OUT / "keyboard-blank.bmp").convert("RGB")
-filled = Image.open(OUT / "keyboard-text.bmp").convert("RGB")
+KEYS = OUT / "keyboard-theme"
+(KEYS / "skin").mkdir(parents=True)
+(KEYS / "config.json").write_bytes((THEME / "config.json").read_bytes())
+NORMAL, FOCUSED, WIDE, WIDE_FOCUSED, FIELD, SELECT = \
+    (10, 20, 30), (200, 100, 0), (30, 60, 90), (0, 150, 200), (250, 250, 200), (220, 30, 160)
+for name, size, color in (("bg-btn-01-n", (52, 52), NORMAL), ("bg-btn-01-f", (52, 52), FOCUSED),
+                          ("bg-btn-02-n", (112, 52), WIDE),
+                          ("bg-btn-02-f", (112, 52), WIDE_FOCUSED),
+                          ("input", (592, 52), FIELD), ("icon-SELECT-54", (40, 40), SELECT)):
+    Image.new("RGB", size, color).save(KEYS / "skin" / f"{name}.png")
+
+
+def keys(name, actions, text, fallback=THEME):
+    path = OUT / (name + ".bmp")
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(keyboard), "--theme", str(KEYS),
+                    "--fallback", str(fallback), "--input", actions, "--text", text,
+                    "--snapshot", str(path)], cwd=ROOT, check=True, timeout=30)
+    return Image.open(path).convert("RGB")
+
+
+blank = keys("keyboard-blank", "ESDE", "")
+filled = keys("keyboard-text", "ESDE", "Readable")
 assert blank.crop((40, 66, 600, 114)).tobytes() != filled.crop((40, 66, 600, 114)).tobytes()
-assert filled.getpixel((80, 130)) == (0, 0, 0), "Eight-pixel gap after the first 52px key"
-assert filled.getpixel((25, 127)) != filled.getpixel((80, 130)), "First key starts at (24,126)"
-print("Recovered keyboard field contrast and key geometry passed")
+for shot in (blank, filled):
+    assert shot.getpixel((24, 64)) == FIELD and shot.getpixel((615, 115)) == FIELD
+    assert shot.getpixel((24, 117)) == (0, 0, 0), "The body is cleared to black"
+    assert shot.getpixel((24, 126)) == FOCUSED and shot.getpixel((75, 177)) == FOCUSED
+    assert shot.getpixel((76, 126)) == (0, 0, 0) and shot.getpixel((84, 126)) == NORMAL
+    assert shot.getpixel((24, 306)) == NORMAL and shot.getpixel((564, 306)) == NORMAL
+    for x in (24, 135, 144, 255, 384, 495, 504, 615):
+        assert shot.getpixel((x, 362)) == WIDE, x
+    for x in (264, 315, 324, 375):
+        assert shot.getpixel((x, 362)) == NORMAL, x
+    for x in (136, 256, 316, 376, 496):
+        assert shot.getpixel((x, 362)) == (0, 0, 0), x
+# The footer's Select All: Select's picture where the theme has one, on the
+# side A and B leave free.
+
+
+def footer_has(shot, color):
+    return any(shot.getpixel((x, y)) == color for x in range(320, 640) for y in range(420, 480))
+
+
+assert footer_has(blank, SELECT)
+# Selected, a wide key shows its own picture, from either of its columns.
+on_ok = keys("keyboard-ok", "ESDEDDDDRRRRR", "")
+assert on_ok.getpixel((504, 362)) == WIDE_FOCUSED and on_ok.getpixel((615, 413)) == WIDE_FOCUSED
+assert on_ok.getpixel((24, 126)) == NORMAL
+# The profile's skin comes first, as for every picture.
+profile = keyboard / "Saves/CurrentProfile/theme/skin"
+profile.mkdir(parents=True)
+Image.new("RGB", (52, 52), (90, 200, 90)).save(profile / "bg-btn-01-f.png")
+assert keys("keyboard-profile", "ESDE", "").getpixel((24, 126)) == (90, 200, 90)
+shutil.rmtree(keyboard / "Saves")
+# With no keyboard pictures at all, plain keys and a light field instead.
+# The built-in theme without them is linked, or copied where links cannot
+# be made, outside OUT, which may be on FAT (MAINUI_FAT_ROOT).
+BARE = Path(tempfile.mkdtemp(prefix="keyboard-bare-", dir=BUILD))
+
+
+def place(source, target):
+    try:
+        target.symlink_to(source)
+    except OSError:
+        if source.is_dir():
+            shutil.copytree(source, target)
+        else:
+            shutil.copy2(source, target)
+
+
+(BARE / "skin").mkdir()
+for entry in THEME.iterdir():
+    if entry.name != "skin":
+        place(entry, BARE / entry.name)
+for entry in (THEME / "skin").iterdir():
+    if not entry.name.startswith(("bg-btn-0", "input.", "icon-")):
+        place(entry, BARE / "skin" / entry.name)
+for entry in (KEYS / "skin").iterdir():
+    entry.unlink()
+bare = keys("keyboard-missing", "ESDE", "", fallback=BARE)
+assert not footer_has(bare, SELECT)
+assert bare.getpixel((24, 126)) == (112, 112, 112) and bare.getpixel((84, 126)) == (64, 64, 64)
+assert bare.getpixel((24, 64)) == (224, 224, 224) and bare.getpixel((24, 362)) == (64, 64, 64)
+shutil.rmtree(BARE)
+print("Keyboard theme pictures, profile override, fallbacks and key geometry passed")
 
 
 # An edit saves the repair browsing shows, but keeps the damaged original

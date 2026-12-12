@@ -141,6 +141,30 @@ static void keyboard_priority(MainUIApp *ui)
     assert(!ui->name_input.open && !ui->settings_keyboard);
     assert(!strcmp(ui->settings_page.ssid, "s"));
     assert(ui->settings_open && ui->settings_page.open);
+    assert(key_event(ui, SDL_KEYUP, SDLK_F2, 0));
+
+    /* The keyboard owns Select's release, including a keymon chord. A
+     * selected control does not toggle on SDL repeat. */
+    ui->settings_keyboard = 1;
+    mainui_name_input_open(&ui->name_input, &ui->theme, 151, "ABC");
+    assert(tap(ui, SDLK_PAGEDOWN) && !ui->name_input.all_selected);
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_RCTRL, 0));
+    assert(tap(ui, SDLK_HOME));
+    assert(key_event(ui, SDL_KEYUP, SDLK_RCTRL, 0));
+    assert(!ui->name_input.all_selected && !ui->name_input.shift);
+    assert(tap(ui, SDLK_RCTRL) && ui->name_input.all_selected);
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_HOME, 0));
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_HOME, 0));
+    assert(ui->name_input.shift == 1);
+    assert(key_event(ui, SDL_KEYUP, SDLK_HOME, 0));
+    assert(tap(ui, SDLK_RETURN) && !strcmp(ui->name_input.text, "!"));
+    ui->name_input.selected = 48; /* OK, not a launch on the screen beneath */
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_RETURN, 0));
+    assert(!ui->name_input.open && ui->return_latched);
+    assert(key_event(ui, SDL_KEYDOWN, SDLK_RETURN, 0));
+    assert(ui->return_latched && !ui->name_input.open);
+    assert(key_event(ui, SDL_KEYUP, SDLK_RETURN, 0));
+    assert(!ui->return_latched && !ui->context_open);
 
     ui->settings_keyboard = 2;
     ui->name_input.open = true;

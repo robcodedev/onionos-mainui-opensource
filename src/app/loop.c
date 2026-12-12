@@ -287,6 +287,8 @@ bool mainui_poll_jobs(MainUIApp *ui)
                 /* A list's preview stops; it starts again on waking. */
                 mainui_list_video_sleep(&ui->list_video);
                 memset(ui->held, 0, sizeof ui->held);
+                /* The keyboard's too: its releases are drained below. */
+                mainui_name_input_reset_keys(&ui->name_input);
                 /* As on focus loss: a release after sleep is no press. */
                 ui->x_armed = ui->y_armed = ui->select_armed = ui->start_armed = false;
                 ui->select_brightness = false;
@@ -763,7 +765,10 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event)
         }
         if (event->type == SDL_KEYDOWN && !hold &&
             (event->key.keysym.sym == SDLK_LALT || event->key.keysym.sym == SDLK_LSHIFT ||
-             event->key.keysym.sym == SDLK_RCTRL || event->key.keysym.sym == SDLK_F2)) {
+             event->key.keysym.sym == SDLK_RCTRL || event->key.keysym.sym == SDLK_F2 ||
+             (ui->name_input.open &&
+              (event->key.keysym.sym == SDLK_RETURN || event->key.keysym.sym == SDLK_HOME ||
+               event->key.keysym.sym == SDLK_END)))) {
             ui->script_release = event->key.keysym.sym;
         }
         /* A scripted B, Left or Right is a new press, as if released after

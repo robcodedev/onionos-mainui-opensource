@@ -78,6 +78,9 @@ void mainui_draw_empty(SDL_Surface *screen, MainUITheme *theme);
 void mainui_draw_folder_footer(SDL_Surface *screen, MainUITheme *theme, int count);
 /* Popup hints use translated OK/CANCEL with the same theme spacing as lists. */
 void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme);
+/* The keyboard's: A's SELECT, B's CANCEL, and on the other side Select's
+ * picture and "ALL", or "SELECT: ALL" without one, where it fits. */
+void mainui_draw_keyboard_footer(SDL_Surface *screen, MainUITheme *theme, SDL_Surface *select);
 /* Draw the stock four-digit game ordinal using theme digit-strip artwork. */
 void mainui_draw_detail_counter(SDL_Surface *screen, MainUITheme *theme, int ordinal);
 /* B's BACK hint alone, for a screen where A does nothing more. */

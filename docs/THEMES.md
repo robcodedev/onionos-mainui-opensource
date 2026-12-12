@@ -75,8 +75,8 @@ Tweaks' overrides in the profile (`Saves/CurrentProfile/theme/config.json`) can 
 }
 ```
 
-- **Where:** Settings, Display, Wi-Fi, About device, Change language, Apps, Favorites and its folders, Recents, Games and Expert's consoles (as a grid, carousel or list), their ROM lists and folders, Game Info and Saved Games.
-- **Parents:** Game Info has its list as parent, with the list's picture, and Saved Games has Game Info, or the list when Left opened it there. The main menu, Game Info's gallery, maps, walkthrough and manual, popups and the keyboard keep their own headers.
+- **Where:** Settings, Display, Wi-Fi, About device, Change language, Apps, Favorites and its folders, Recents, Games and Expert's consoles (as a grid, carousel or list), their ROM lists and folders, Game Info, Saved Games, and the keyboard.
+- **Parents:** Game Info has its list as parent, with the list's picture, and Saved Games has Game Info, or the list when Left opened it there. The main menu, Game Info's gallery, maps, walkthrough and manual, and popups keep their own headers.
 - **Text:** the parent page in the title font at 70% of `title.size` (25 gives 18), then a chevron, then the page's title in the title font and color 22 px after the parent, all on one baseline, as RedOnion's apps draw it. The chevron is drawn, not a character, so every font gets it upright: 6x10 px, its tip 13 px after the parent, centred 35% of the parent font's ascent above the baseline.
   The parent and chevron are in `list.valuecolor` when the theme sets it, the same grey as unselected Settings values, otherwise in the title color; the hint font plays no part.
   Settings' pages have Settings as parent. A folder has its Favorites or console as parent and shows its own name, not the folders above it. Search results have Search's picture and their title, with no parent, as they can come from many consoles.
@@ -165,3 +165,17 @@ A message's title, text and hint are centred together in the image, at least 30 
 Behind the context menu, messages and confirmations the screen above the footer is darkened with black at 0xAA alpha, as in stock.
 
 Test unusually large fonts, borders, icons and preview art on the device: assets are cropped, not rearranged, when they do not fit.
+
+## On-screen keyboard
+
+Every text input uses the same keyboard, drawn with the theme's keyboard pictures as in 1.1.1, unscaled and cut off where larger than their place, from the profile's skin, the theme's or the built-in theme's:
+
+- **Keys:** `skin/bg-btn-01-n.png` and `skin/bg-btn-01-f.png` (selected) for the 52x52 keys, every 60 px from (24,126); `skin/bg-btn-02-n.png` and `skin/bg-btn-02-f.png` for the 112x52 SHIFT, ?#, SPACE and OK at y 362. The new < and > keys are 52x52.
+- **Field:** `skin/input.png`, 592x52 at (24,64). Its text is black, as in stock, and selected text white on a dark box, so the picture should be light.
+- **Icons:** `icon-shift.png`, `icon-shift-active.png` (one-shot Shift and Caps Lock, which adds a bar under it), `icon-character.png`, `icon-abc.png`, `icon-space.png`, `icon-delete.png` (now on a 52x52 key, the last of the third row) and `icon-OK.png`. A key without its icon shows a word instead: SHIFT, ONCE, CAPS, ?#, ABC, SPACE, DEL or OK. < and > are always words.
+- **Hints:** `icon-L2.png`, `icon-R2.png`, `icon-x.png`, `icon-y.png` and `icon-START.png`, on the right of a wide key as in 1.1.1 and above a narrow key's icon or word. Without its picture a hint is written, and < and > show L and R. A hint that does not fit beside its key's icon or word is left out; the icon never is.
+- **Footer:** A's SELECT, B's CANCEL and, on the other side, Select All: `skin/icon-SELECT-54.png`, if the theme has one (32x32 like `icon-A-54.png` and `icon-B-54.png`, despite the name; it is not scaled), then "ALL", placed as A's and B's pictures and words are; without it the words "SELECT: ALL". In the hint font, or the description font where that does not fit; left out where neither fits.
+- **Text:** characters in the list font, or the description font when the list font is taller than a key; words and written hints in the description font; all in `list.color`, and white in Search, as before.
+- **Without pictures:** a key is drawn grey, lighter when selected, and the field light grey. The body behind the keys is black, as in stock.
+
+With `title.align` `"left"`, the Wi-Fi inputs have Wi-Fi as parent and its picture, folder names Favorites and its picture, and Search its title and Search's picture.

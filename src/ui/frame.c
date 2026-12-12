@@ -380,6 +380,48 @@ void mainui_draw_popup_footer(SDL_Surface *screen, MainUITheme *theme)
     footer(screen, theme, 0, -1, mainui_translate(46, "OK"), mainui_translate(45, "CANCEL"));
 }
 
+/* A chooses a key, not the whole input. Keep the existing theme footer and
+ * translated A/B labels. Select All goes on the free side where it fits:
+ * Select's picture, 5 px, then "ALL", placed as A's and B's are, or the
+ * words alone without the picture; in the hint font, or the smaller
+ * description font where that does not fit. */
+void mainui_draw_keyboard_footer(SDL_Surface *screen, MainUITheme *theme, SDL_Surface *select)
+{
+    const char *open = mainui_translate(88, "SELECT");
+    const char *cancel = mainui_translate(45, "CANCEL");
+    footer(screen, theme, 0, -1, open, cancel);
+    if (theme->hide_hints || theme->hide_hint_text) {
+        return;
+    }
+    int used = 30;
+    const char *hints[] = {open, cancel};
+    for (int i = 0; i < 2; i++) {
+        int width = 0;
+        if (TTF_SizeUTF8(theme->hint_font, hints[i], &width, NULL)) {
+            return;
+        }
+        used += width + (theme->buttons[i] ? theme->buttons[i]->w + 5 : 0);
+    }
+    const char *words = select ? "ALL" : "SELECT: ALL";
+    int button = select ? select->w + 5 : 0;
+    TTF_Font *fonts[] = {theme->hint_font, theme->description_font};
+    for (int i = 0; i < 2; i++) {
+        SDL_Surface *all = mainui_theme_text(theme, fonts[i], words, theme->hint_color);
+        if (!all || used + 20 + button + all->w > 600) {
+            continue;
+        }
+        int x = theme->footer_alt ? 20 : 620 - button - all->w;
+        SDL_Rect clip = {0, 420, 640, 60};
+        SDL_SetClipRect(screen, &clip);
+        if (select) {
+            mainui_blit(screen, select, x, 450 - select->h / 2);
+        }
+        mainui_blit(screen, all, x + button, 449 - all->h / 2);
+        SDL_SetClipRect(screen, NULL);
+        return;
+    }
+}
+
 void mainui_draw_home_footer(SDL_Surface *screen, MainUITheme *theme)
 {
     footer(screen, theme, 0, -1, mainui_translate(88, "SELECT"), NULL);

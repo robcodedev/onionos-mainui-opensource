@@ -18,7 +18,9 @@ static MainUINameResult press(MainUINameInput *input, SDLKey key, Uint16 code)
     SDL_keysym event = {0};
     event.sym = key;
     event.unicode = code;
-    return mainui_name_input_key(input, &event);
+    MainUINameResult result = mainui_name_input_key(input, &event);
+    mainui_name_input_release(input, key);
+    return result;
 }
 
 /* A gallery video starts only once it has stayed shown: moving past it
@@ -84,6 +86,190 @@ static void gallery_video_waits(void)
         assert(!rmdir(path));
     }
     assert(!rmdir(root));
+}
+
+static void keyboard_editing(void)
+{
+    MainUINameInput input = {0};
+    mainui_name_input_open(&input, NULL, 153, NULL);
+    /* Printable host aliases stay text, including UTF-8. */
+    press(&input, SDLK_s, 's');
+    press(&input, SDLK_x, 'X');
+    press(&input, SDLK_y, 'y');
+    press(&input, SDLK_m, 'm');
+    press(&input, SDLK_UNKNOWN, 0x20ac);
+    assert(!strcmp(input.text, "sXym\xe2\x82\xac") && input.cursor == 7);
+    press(&input, SDLK_PAGEUP, 0);
+    assert(input.cursor == 4);
+    press(&input, SDLK_z, 'z');
+    assert(!strcmp(input.text, "sXymz\xe2\x82\xac"));
+    press(&input, SDLK_PAGEDOWN, 0);
+    press(&input, SDLK_BACKSPACE, 0);
+    assert(!strcmp(input.text, "sXymz") && input.cursor == 5);
+    press(&input, SDLK_UNKNOWN, 0xd800);
+    assert(!strcmp(input.text, "sXymz"));
+
+    /* Prefilled text is not selected: the cursor is at its end, as in
+     * stock, so typing adds to it. */
+    mainui_name_input_open(&input, NULL, 403, "A\xe2\x82\xacZ");
+    assert(!input.all_selected && input.cursor == 5);
+    press(&input, SDLK_PAGEUP, 0);
+    assert(input.cursor == 4);
+    press(&input, SDLK_PAGEUP, 0);
+    assert(input.cursor == 1);
+    press(&input, SDLK_PAGEUP, 0);
+    press(&input, SDLK_PAGEUP, 0);
+    assert(input.cursor == 0);
+    press(&input, SDLK_PAGEDOWN, 0);
+    press(&input, SDLK_PAGEDOWN, 0);
+    assert(input.cursor == 4);
+    press(&input, SDLK_LALT, 0);
+    assert(!strcmp(input.text, "AZ") && input.cursor == 1);
+    press(&input, SDLK_LSHIFT, 0);
+    assert(!strcmp(input.text, "A Z") && input.cursor == 2);
+    press(&input, SDLK_RCTRL, 0);
+    assert(input.all_selected);
+    press(&input, SDLK_z, 'z');
+    assert(!strcmp(input.text, "z") && !input.all_selected);
+    press(&input, SDLK_RCTRL, 0);
+    press(&input, SDLK_LALT, 0);
+    assert(!*input.text && !input.cursor);
+
+    /* Prefilled text submitted unchanged is kept. */
+    mainui_name_input_open(&input, NULL, 152, "password123");
+    input.secret = true;
+    assert(press(&input, SDLK_F2, 0) == NAME_SUBMIT);
+    assert(!strcmp(input.text, "password123"));
+    press(&input, SDLK_PAGEDOWN, 0);
+    assert(!input.all_selected && input.cursor == 11);
+    SDL_keysym select = {.sym = SDLK_RCTRL}, shift = {.sym = SDLK_HOME};
+    mainui_name_input_key(&input, &select);
+    mainui_name_input_key(&input, &shift);
+    mainui_name_input_release(&input, SDLK_HOME);
+    mainui_name_input_release(&input, SDLK_RCTRL);
+    assert(!input.all_selected && !input.shift); /* keymon chord */
+    mainui_name_input_key(&input, &select);      /* lost Select release */
+    assert(press(&input, SDLK_ESCAPE, 0) == NAME_CANCEL);
+    mainui_name_input_open(&input, NULL, 153, NULL);
+    input.selected = 10;
+    press(&input, SDLK_RETURN, 0);
+    press(&input, SDLK_HOME, 0);
+    press(&input, SDLK_RETURN, 0);
+    assert(!input.shift);
+    press(&input, SDLK_END, 0);
+    press(&input, SDLK_RETURN, 0);
+    assert(!strcmp(input.text, "qQ%"));
+    press(&input, SDLK_END, 0);
+    mainui_name_input_key(&input, &shift);
+    mainui_name_input_key(&input, &shift); /* SDL repeat is not a double tap */
+    assert(input.shift == 1);
+    mainui_name_input_release(&input, SDLK_HOME);
+    input.shift_at = SDL_GetTicks();
+    press(&input, SDLK_HOME, 0);
+    assert(input.shift == 2);
+    press(&input, SDLK_RETURN, 0);
+    press(&input, SDLK_RETURN, 0);
+    assert(input.shift == 2 && !strcmp(input.text, "qQ%QQ"));
+    press(&input, SDLK_HOME, 0);
+    assert(!input.shift);
+    /* An isolated second Shift outside the double-tap window turns it off. */
+    press(&input, SDLK_HOME, 0);
+    input.shift_at = SDL_GetTicks() - 301;
+    press(&input, SDLK_HOME, 0);
+    assert(!input.shift);
+
+    /* The bottom row is six keys across ten logical cells: SHIFT and ?#
+     * two each, < and > one, SPACE and OK two. Up and Down keep the
+     * column; Left and Right go key to key, onto a wide key's first cell. */
+    input.selected = 39;
+    press(&input, SDLK_DOWN, 0);
+    assert(input.selected == 49);
+    assert(press(&input, SDLK_RETURN, 0) == NAME_SUBMIT);
+    press(&input, SDLK_RIGHT, 0);
+    assert(input.selected == 40);
+    press(&input, SDLK_LEFT, 0);
+    assert(input.selected == 48);
+    press(&input, SDLK_LEFT, 0);
+    assert(input.selected == 46);
+    press(&input, SDLK_UP, 0);
+    assert(input.selected == 36);
+    press(&input, SDLK_DOWN, 0);
+    press(&input, SDLK_RETURN, 0);
+    assert(!strcmp(input.text, "qQ%QQ "));
+    input.selected = 29;
+    press(&input, SDLK_RETURN, 0);
+    assert(!strcmp(input.text, "qQ%QQ"));
+    input.selected = 44;
+    press(&input, SDLK_RETURN, 0);
+    assert(input.cursor == 4);
+    input.selected = 45;
+    press(&input, SDLK_RETURN, 0);
+    assert(input.cursor == 5);
+    /* From either cell of a key, A does the same and Left and Right reach
+     * the same neighbours. */
+    const int firsts[] = {40, 40, 42, 42, 44, 45, 46, 46, 48, 48};
+    const int lefts[] = {48, 48, 40, 40, 42, 44, 45, 45, 46, 46};
+    const int rights[] = {42, 42, 44, 44, 45, 46, 48, 48, 40, 40};
+    for (int cell = 40; cell < 50; cell++) {
+        input.selected = cell;
+        press(&input, SDLK_LEFT, 0);
+        assert(input.selected == lefts[cell - 40]);
+        input.selected = cell;
+        press(&input, SDLK_RIGHT, 0);
+        assert(input.selected == rights[cell - 40]);
+        input.selected = cell;
+        press(&input, SDLK_UP, 0);
+        assert(input.selected == cell - 10);
+        press(&input, SDLK_DOWN, 0);
+        assert(input.selected == cell);
+        MainUINameInput copy = input;
+        copy.selected = firsts[cell - 40];
+        MainUINameResult first = press(&copy, SDLK_RETURN, 0);
+        MainUINameResult here = press(&input, SDLK_RETURN, 0);
+        assert(first == here && copy.shift == input.shift && copy.symbols == input.symbols &&
+               copy.cursor == input.cursor && !strcmp(copy.text, input.text));
+    }
+    strcpy(input.text, "qQ%QQ");
+    input.cursor = 5;
+    input.shift = 0;
+    input.symbols = false;
+
+    memset(input.text, 'a', 126);
+    input.text[126] = 0;
+    input.cursor = 126;
+    press(&input, SDLK_UNKNOWN, 0x20ac);
+    assert(strlen(input.text) == 126);
+    press(&input, SDLK_z, 'z');
+    press(&input, SDLK_z, 'z');
+    assert(strlen(input.text) == 127);
+    press(&input, SDLK_PAGEUP, 0);
+    press(&input, SDLK_z, 'z');
+    assert(strlen(input.text) == 127 && input.cursor == 126);
+    press(&input, SDLK_RCTRL, 0);
+    press(&input, SDLK_UNKNOWN, 0x20ac);
+    assert(!strcmp(input.text, "\xe2\x82\xac") && input.cursor == 3);
+    assert(press(&input, SDLK_F2, 0) == NAME_SUBMIT);
+    assert(press(&input, SDLK_ESCAPE, 0) == NAME_CANCEL);
+    mainui_name_input_open(&input, NULL, 153, NULL);
+    input.selected = 10;
+    SDL_Event physical = {0};
+    physical.type = SDL_KEYDOWN;
+    physical.key.keysym.sym = SDLK_SPACE;
+    physical.key.keysym.unicode = ' ';
+    mainui_input_device_event(&physical);
+    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_EDITING);
+    assert(!strcmp(input.text, "q"));
+    physical.key.keysym.sym = SDLK_RETURN;
+    mainui_input_device_event(&physical);
+    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_SUBMIT);
+    physical.key.keysym.sym = SDLK_ESCAPE;
+    mainui_input_device_event(&physical);
+    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_EDITING);
+    physical.key.keysym.sym = SDLK_LCTRL;
+    mainui_input_device_event(&physical);
+    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_CANCEL);
+    mainui_name_input_close(&input);
+    assert(!input.open && !*input.text);
 }
 
 int mainui_suite_name_input(void)
@@ -164,73 +350,6 @@ int mainui_suite_name_input(void)
         assert(mainui_details_auto_due(&auto_details, SDL_GetTicks()) == -1);
     }
 
-    MainUINameInput input = {0};
-    /* Printable aliases must remain text while naming, including shifted text. */
-    press(&input, SDLK_s, 's');
-    press(&input, SDLK_x, 'X');
-    press(&input, SDLK_y, 'y');
-    press(&input, SDLK_m, 'm');
-    press(&input, SDLK_UNKNOWN, 0x20ac);
-    assert(!strcmp(input.text, "sXym\xe2\x82\xac"));
-    press(&input, SDLK_BACKSPACE, 0);
-    assert(!strcmp(input.text, "sXym"));
-    press(&input, SDLK_UNKNOWN, 0xd800);
-    assert(!strcmp(input.text, "sXym"));
-    input.text[0] = 0;
-    input.selected = 10;
-    press(&input, SDLK_RETURN, 0);
-    press(&input, SDLK_HOME, 0);
-    press(&input, SDLK_RETURN, 0);
-    press(&input, SDLK_END, 0);
-    press(&input, SDLK_RETURN, 0);
-    assert(!strcmp(input.text, "qQ!"));
-    input.selected = 39;
-    press(&input, SDLK_DOWN, 0);
-    assert(input.selected == 44);
-    assert(press(&input, SDLK_RETURN, 0) == NAME_SUBMIT);
-    press(&input, SDLK_RIGHT, 0);
-    assert(input.selected == 40);
-    press(&input, SDLK_LEFT, 0);
-    assert(input.selected == 44);
-    press(&input, SDLK_UP, 0);
-    assert(input.selected == 38);
-    input.selected = 42;
-    press(&input, SDLK_RETURN, 0);
-    assert(!strcmp(input.text, "qQ! "));
-    press(&input, SDLK_LSHIFT, 0);
-    assert(!strcmp(input.text, "qQ!  "));
-    press(&input, SDLK_LALT, 0);
-    input.selected = 43;
-    press(&input, SDLK_RETURN, 0);
-    assert(!strcmp(input.text, "qQ!"));
-    memset(input.text, 'a', 126);
-    input.text[126] = 0;
-    press(&input, SDLK_UNKNOWN, 0x20ac);
-    assert(strlen(input.text) == 126);
-    press(&input, SDLK_z, 'z');
-    press(&input, SDLK_z, 'z');
-    assert(strlen(input.text) == 127);
-    assert(press(&input, SDLK_F2, 0) == NAME_SUBMIT);
-    assert(press(&input, SDLK_ESCAPE, 0) == NAME_CANCEL);
-    input.text[0] = 0;
-    input.selected = 10;
-    input.shift = input.symbols = false;
-    SDL_Event physical = {0};
-    physical.type = SDL_KEYDOWN;
-    physical.key.keysym.sym = SDLK_SPACE;
-    physical.key.keysym.unicode = ' ';
-    mainui_input_device_event(&physical);
-    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_EDITING);
-    assert(!strcmp(input.text, "q"));
-    physical.key.keysym.sym = SDLK_RETURN;
-    mainui_input_device_event(&physical);
-    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_SUBMIT);
-    physical.key.keysym.sym = SDLK_ESCAPE;
-    mainui_input_device_event(&physical);
-    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_EDITING);
-    physical.key.keysym.sym = SDLK_LCTRL;
-    mainui_input_device_event(&physical);
-    assert(mainui_name_input_key(&input, &physical.key.keysym) == NAME_CANCEL);
-    mainui_name_input_close(&input);
+    keyboard_editing();
     return 0;
 }

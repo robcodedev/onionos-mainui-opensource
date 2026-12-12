@@ -13,6 +13,18 @@ The tables below name the buttons after mapping.
 A, B and X act when pressed; stock acts on their release. Acting at once makes moving through the menus faster, and a held A cannot answer a question twice (see [Confirmations and messages](#confirmations-and-messages)). Y, Select, Start and Menu act when released, as in stock: Onion's keymon uses them for shortcuts and combos, which must not also act in MainUI.
 B, and X where it acts as B, act once per press: held down, they do nothing more until released, so a held B goes back one level, not several.
 
+## On-screen keyboard
+
+Every text input (Search, folder names, Wi-Fi's SSID and password) uses the same QWERTY keyboard, with three layers of characters and every printable ASCII character. Below four rows of ten keys are SHIFT, ?#, < and >, SPACE and OK.
+
+The D-pad moves between keys, Up and Down keeping the column; A types the selected key or does what it says, B cancels, and Start or the OK key submits. X types a space, and Y or the DEL key erases the character before the cursor.
+
+L and R move the cursor, a whole UTF-8 character at a time. Select alone, on its release, selects all the text. Text already there when the keyboard opens is not selected: the cursor is at its end, as in stock, so typing adds to it. Typing over a selection replaces it, and moving the cursor deselects it.
+
+L2 (SHIFT) shifts the next character typed, other than a space; two presses within 300 ms lock it as Caps Lock, and another press turns it off. R2 (?#) switches to the symbols and back. Held down, SHIFT and ?# switch once.
+
+The text scrolls to keep the cursor in sight, passwords stay hidden, and the limits on what can be typed are unchanged. Select with L2 or R2, keymon's brightness, does nothing in the keyboard.
+
 ## X
 
 X acts as B (back, close, cancel) on every screen, as stock does; in the on-screen keyboard it types a space. Search in a ROM list is in the context menu (Select or Menu). A shortcut set for X in Tweaks (Button shortcuts > MainUI: X button) is run by Onion's keymon instead.
