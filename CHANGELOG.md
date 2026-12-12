@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.2.0 - 2026-12-12
+
+### Highlights
+
+* **New keyboard:** Search, folder names and Wi-Fi's SSID and password get a text cursor (L and R), Select to select all, a Shift that locks as Caps Lock when pressed twice, and every printable ASCII character. The theme's keyboard pictures are kept; new keys are drawn as text. Thanks to the RedOnion devs for the inspiration and to [@Aemiii](https://github.com/Aemiii) for the original code.
+* **Game collections:** a console with `"externalcache": 1` in its `config.json` lists a game database another program keeps, such as games from many consoles. Each game starts with its own console's launcher, the list keeps its place like any console's, and MainUI never changes the database. Thanks to Slight_Dumbass5921 for the idea.
+* **Left-aligned page headers:** `title.align` set to `"left"` gives Settings, its pages, Apps, Favorites, Recents, Games, Expert, ROM lists, Game Info, Saved Games and the keyboard a header with a small page picture and the parent page, such as Settings › Wi-Fi.
+* **Modern dialogs:** `dialog.style` set to `"modern"` draws confirmations, messages and the Loading panel as RedOnion's apps do. Classic stays the default. Thanks to the RedOnion devs for the design.
+
+### Settings and menus
+
+* `.tmp_update/config/preview.json` can give list covers rounded corners and a semi-transparent rounded underlay, whatever the theme. Off by default.
+* Settings lists Shutdown, Brightness, Wi-Fi, Menu sound, Sleep timer, Display, Tweaks, Themes, Change language and About device, rather than in stock's order. A `settings` list in `main-menu.json` keeps its own order.
+* In consoles shown as a list, `"row_icon": "console"` in `console-view.json`'s `list` shows each console's small picture from the theme's `consoles/small` or the `thumbs` folder's `small` folder before its name, in place of the folder icon, drawn as it is with the names lined up.
+* A console's `config.json` can set `"order"`, a whole number from 0: such consoles come first in Games and Expert, lowest first, Search and game collections included, and the rest stay sorted by name.
+* Settings' Wi-Fi row shows the address or connection status, and Left and Right turn Wi-Fi off and on there, as on the Wi-Fi page.
+* About device lists OS version and Open MainUI's version first, then the device details. Every value shows whole where it fits, else ending in "...", and the OS version is no longer cut at 20 characters.
+* Settings, About device, the Wi-Fi page and Change language count their rows, such as `3/8`.
+* In Apps, the selected app's long description scrolls, as long ROM-list titles do (`.romListTitleScroll`); Left starts it again.
+* In Search results and game collections, a game's context menu offers only Launch and Add to favorites.
+* The main menu no longer shows B's hint, as B does nothing there.
+* The built-in English says Wi-Fi, Previous session and Auto save.
+* A folder in a ROM list shows its number of games at the bottom right, such as `(42)`, as Favorites folders do: those directly in it, read from the ROM list cache.
+
+### Themes
+
+* A `skin/preview-bg.png` at least 420 px tall runs on beneath the footer, behind its bar and hints, on lists showing a preview. Shorter ones look as before.
+* With the left header, a ROM list can show its console's own picture, `skin/header/consoles/<name>.png`, and Search results `skin/header/search.png`. A title too long for the header ends in `...`.
+* `dialog` sets the modern dialogs' colors and `dialog.overlayopacity` how dark the screen behind them is; all are optional.
+* `list.valuecolor` colors the values on unselected Settings rows, and `list.arrows` set to `"selected"` shows their arrows only on the selected row.
+* `keyboard.color` sets the keyboard field's text, cursor and selection, for a theme with a dark `input.png`.
+* The keyboard's Select All can show `skin/icon-SELECT-54.png` in the footer, as A and B show theirs.
+* [docs/THEMES.md](docs/THEMES.md#upgrading-a-stock-theme) has a short guide to adding Open MainUI's options and pictures to a stock theme.
+
+### Fixes
+
+* A translation of only spaces, as Onion leaves a theme's hidden labels in `miyoo/app/lang`, shows the built-in English instead of nothing, such as Settings' title; the labels stay hidden as the theme asks.
+* Search's own database is no longer scanned or rebuilt in its place, and a pending ROM deletion is no longer applied to it.
+* `neogeo.zip` is no longer listed as a game in lists built from the folder, as in stock. Refresh roms to update an existing list. Thanks to wwywong for the idea.
+* Turning Wi-Fi on or off now says so when it fails, also when turning it off fails, and the same change can be tried again.
+* Wi-Fi counts as turned off only once its radio is off: when the power-off failed, Settings and the Wi-Fi page showed it off, and Left did not try again.
+* The OK and CANCEL of confirmation dialogs, such as Shutdown, line up with their A and B pictures and are centred in the dialog; they sat a few pixels low and to the left.
+* Under the SELECT menu, confirmations and messages, the background showing through a footer bar's see-through parts is darkened like the rest of the screen.
+* In Apps, the selected app's description is in the list color, as its name, so it can be read on any highlight color.
+* The Wi-Fi page's rows have their text centred, as Settings has; it sat a few pixels high.
+* A folder's or listed console's game count, such as `(100)`, always ends at the right margin, on the hints' line; from 100 games it moved 20 px left, and it sat a pixel low. The alternative footer still starts it at the left.
+* In consoles shown as a list, R and L jump by first letter, and L2 with Up and R2 with Down go to the first and last console, as in game lists; R and L moved a page, as R2 and L2 still do.
+* Scrolling fast past the end of a list, the first two rows' previews show at once, as further down: the rows round the ends are read ahead too, as the list wraps there.
+* When part of a ROM list's cache cannot be read, an L or R letter jump or Up or Down in Game Info that runs into it stays on the game selected, and A still launches it; A stopped working until the console was reopened. Returning to a game collection reads such a part again, so A launches the game shown.
+* Delete ROM's confirmation shows its own text where the language leaves it out or blank; it asked to turn off the device.
+
+Thanks to [@Amiga500](https://github.com/Amiga500) for the ideas for the left header, console pictures, the preview background under the footer, value colors and arrows, the Wi-Fi row, the row counters, the main menu's hint, the Apps descriptions, `keyboard.color`, the footer under popups and the new order of Settings and About device.
+
 ## 1.1.1 - 2026-11-24
 
 ### Games and menus
