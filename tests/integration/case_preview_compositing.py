@@ -2,6 +2,9 @@
 """Verify text/background/cover layering and theme-dependent preview geometry."""
 import json
 import os
+import re
+import signal
+import time
 from pathlib import Path
 import subprocess
 import tempfile
@@ -52,4 +55,133 @@ assert all(abs(a-b)<=2 for a,b in zip(actual,expected)),(actual,expected)
 idle=capture('scroll-idle',0)
 scroll=capture('scroll-active',1000)
 assert idle.crop((0,60,300,120)).tobytes()!=scroll.crop((0,60,300,120)).tobytes()
-print('Preview alpha compositing, full-width labels, theme pane edge and overflow activation passed:',OUT)
+# A preview-bg.png at least 420 px tall runs on beneath the footer, behind
+# its bar, hints and counter; shorter ones keep the footer as it was.
+(SD/'.tmp_update/config/.romListTitleScroll').unlink()
+(SD/'Roms/FC'/('N'*5+'.nes')).write_bytes(b'')  # second row: no cover
+for cache in (SD/'Roms/FC').glob('*cache*'):  # list it: build the list again
+    cache.unlink()
+BLUE, GREEN, MAGENTA = (0, 0, 255), (0, 255, 0), (255, 0, 255)
+bar = THEME/'skin/tips-bar-bg.png'
+
+
+def footer_bar(see_through):
+    """The stock bar (opaque), or one opaque up to x 280, clear to 600, then
+    half white."""
+    if not see_through:
+        bar.unlink(missing_ok=True)
+        return
+    art = Image.new('RGBA', (640, 60), (0, 0, 0, 0))
+    art.paste((90, 90, 90, 255), (0, 0, 280, 60))
+    art.paste((255, 255, 255, 128), (600, 0, 640, 60))
+    art.save(bar)
+
+
+def panel(width, height):
+    """Clear where the list is; rows 360-389 blue, 390-419 half green, and
+    anything past 420 magenta, which must never show."""
+    art = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    if height > 360:
+        art.paste(BLUE + (255,), (0, 360, width, min(height, 390)))
+    if height > 390:
+        art.paste(GREEN + (128,), (0, 390, width, min(height, 420)))
+    if height > 420:
+        art.paste(MAGENTA + (255,), (0, 420, width, height))
+    art.save(background)
+
+
+def shot(label, keys='', alternative=False, hidden=False):
+    flag = SD/'.tmp_update/config/.mainuiFooterAltLayout'
+    flag.unlink(missing_ok=True)
+    if alternative:
+        flag.write_text('')
+    config = json.loads((FALLBACK/'config.json').read_text())
+    if hidden:
+        config['hideLabels'] = {'hints': True}
+    (THEME/'config.json').write_text(json.dumps(config))
+    path = OUT/(label+'.bmp')
+    subprocess.run([os.environ.get('MAINUI_TEST_EXE', str(BUILD/'MainUI-dev')),
+                    '--sd-root', str(SD), '--theme', str(THEME), '--fallback', str(FALLBACK),
+                    '--system', 'NES', '--snapshot', str(path)]
+                   + (['--input', keys] if keys else []), cwd=ROOT, check=True, timeout=20)
+    return Image.open(path).convert('RGB')
+
+
+def near(pixel, colour, slack=3):
+    return all(abs(a - b) <= slack for a, b in zip(pixel, colour))
+
+
+def band(image):
+    return image.crop((0, 420, 640, 480)).tobytes()
+
+
+footer_bar(True)
+background.unlink()
+no_panel = shot('no-panel')
+# Shorter than 420 px, 364 px included (4 px under the footer): as before.
+for height in (360, 364, 400, 419):
+    panel(250, height)
+    assert band(shot(f'short-{height}')) == band(no_panel), height
+for width in (250, 340):
+    edge = 640 - width
+    for height in (420, 480):
+        panel(width, height)
+        tall = shot(f'tall-{width}-{height}')
+        # Its rows 360-419 at y 420-479, at the preview's own edge, behind a
+        # clear bar; never its rows past 420.
+        assert near(tall.getpixel((edge + 5, 425)), BLUE), (width, height, tall.getpixel((edge + 5, 425)))
+        assert near(tall.getpixel((edge - 5, 425)), no_panel.getpixel((edge - 5, 425)))
+        assert near(tall.getpixel((590, 425)), BLUE)
+        under = no_panel.getpixel((590, 475))
+        assert near(tall.getpixel((590, 475)), tuple((under[i] + GREEN[i]) // 2 for i in range(3)), 4)
+        assert near(tall.getpixel((620, 425)), (127, 127, 255), 4)  # half-white bar over it
+        assert not any(tall.getpixel((x, y)) == MAGENTA for x in range(0, 640, 4)
+                       for y in range(0, 480, 4))
+        # The rest of the footer as before, its hints on top.
+        assert tall.crop((0, 420, 280, 480)).tobytes() == no_panel.crop((0, 420, 280, 480)).tobytes()
+panel(250, 420)
+tall = shot('tall')
+# The same list without a panel past 360 px: everything above the footer is
+# alike.
+panel(250, 360)
+assert shot('panel-360').crop((0, 0, 640, 420)).tobytes() == tall.crop((0, 0, 640, 420)).tobytes()
+panel(250, 420)
+# A row without a cover: no preview, so the footer as before.
+no_cover = shot('no-cover', 'D')
+background.unlink()
+assert band(no_cover) == band(shot('no-cover-no-panel', 'D'))
+panel(250, 420)
+# The opaque stock bar covers it entirely.
+footer_bar(False)
+covered = shot('covered')
+background.unlink()
+assert band(covered) == band(shot('covered-no-panel'))
+panel(250, 420)
+footer_bar(True)
+# Alternative footer and hidden hints alike.
+assert near(shot('alternative', alternative=True).getpixel((500, 425)), BLUE)
+assert near(shot('hidden', hidden=True).getpixel((500, 425)), BLUE)
+# The context menu redraws the footer and darkens it, panel and all, once.
+menu = shot('menu', 'S')
+dimmed = tuple(c * 85 // 255 for c in BLUE)
+assert near(menu.getpixel((500, 425)), dimmed, 4), menu.getpixel((500, 425))
+# Live, with no input (scripted keys take no partial frames): the title of
+# the row with a cover scrolls in partial frames, each equal to a full frame,
+# footer included.
+(SD/'.tmp_update/config/.romListTitleScroll').write_text('700,120')
+handoff = OUT/'handoff'
+handoff.mkdir()
+process = subprocess.Popen(
+    [str(BUILD/'MainUI-dev'), '--sd-root', str(SD), '--theme', str(THEME), '--fallback',
+     str(FALLBACK), '--system', 'NES', '--handoff-dir', str(handoff)],
+    cwd=ROOT, env=dict(os.environ, MAINUI_VERIFY_PARTIAL='1'), stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE, text=True)
+try:
+    time.sleep(2.5)
+finally:
+    process.send_signal(signal.SIGTERM)
+    log, errors = process.communicate(timeout=10)
+assert process.returncode == 0 and 'differs' not in errors, errors[-2000:]
+assert int(re.search(r'verified-partial (\d+)', log).group(1)) > 0, log[-1000:]
+print('Preview alpha compositing, full-width labels, theme pane edge, overflow activation and the '
+      'tall preview background under the footer passed:', OUT)

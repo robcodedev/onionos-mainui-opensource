@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui/drawing.h"
 #include "ui/panels.h"
+#include "ui/preview.h"
 #include <SDL_image.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,9 +13,26 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
 {
     SDL_Rect clip = {0, 420, 640, 60};
     SDL_SetClipRect(screen, &clip);
+    /* A preview background reaching the bottom of the screen (420 px and
+     * taller) runs on behind the bar: the band is rebuilt from scratch as a
+     * full frame draws it, so drawing the footer again never blends the
+     * preview over itself. */
+    SDL_Surface *preview = theme->footer_preview && theme->preview_background &&
+                                   theme->preview_background->h >= MAINUI_PREVIEW_FOOTER_HEIGHT
+                               ? theme->preview_background
+                               : NULL;
+    if (preview) {
+        SDL_FillRect(screen, &clip, SDL_MapRGB(screen->format, 24, 24, 24));
+    }
     if (theme->background) {
         SDL_Rect destination = clip;
         SDL_BlitSurface(theme->background, &clip, screen, &destination);
+    }
+    if (preview) {
+        /* Its rows 360 to 419 (420 - 60), at the preview's own edge. */
+        SDL_Rect rows = {0, 360, (Uint16)preview->w, 60};
+        SDL_Rect destination = {(Sint16)mainui_preview_edge(theme), 420, 0, 0};
+        SDL_BlitSurface(preview, &rows, screen, &destination);
     }
     /* Under a popup, the background behind the bar is darkened as the rows
      * above are, before the bar and its hints: where the bar is see-through
@@ -398,7 +416,11 @@ void mainui_draw_keyboard_footer(SDL_Surface *screen, MainUITheme *theme, SDL_Su
 {
     const char *open = mainui_translate(88, "SELECT");
     const char *cancel = mainui_translate(45, "CANCEL");
+    /* The keyboard covers the list: never its preview's background. */
+    bool preview = theme->footer_preview;
+    theme->footer_preview = false;
     footer(screen, theme, 0, -1, open, cancel);
+    theme->footer_preview = preview;
     if (theme->hide_hints || theme->hide_hint_text) {
         return;
     }

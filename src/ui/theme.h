@@ -7,6 +7,10 @@
 #include <SDL.h>
 #include <SDL_ttf.h>
 
+/* A skin/preview-bg.png at least this tall reaches the bottom of the screen
+ * from y 60: on lists showing a preview it runs on behind the footer. */
+#define MAINUI_PREVIEW_FOOTER_HEIGHT 420
+
 typedef struct {
     bool loaded;
     SDL_Surface *icons[SET_COUNT], *selection, *left, *right;
@@ -141,6 +145,11 @@ typedef struct {
      * confirmation or a message: footers darken the background behind
      * their bar with popup_dim. */
     bool footer_dimmed;
+    /* Set by the app for each list frame showing a preview whose
+     * preview-bg.png is at least 420 px tall: footers draw that background's
+     * part below y 420 behind their bar (mainui_preview_footer_rows). Not a
+     * theme setting. */
+    bool footer_preview;
     SDL_Color grid_color[2], hint_color, title_color, page_color, total_color;
     /* gamelist.searchColor for the matched part of a title in an in-list
      * search; without it (search_color_set false) a colour that stands out

@@ -25,7 +25,7 @@ A stock theme works unchanged: everything below is optional, and each step stand
      "dialog": { "style": "modern" }
    }
    ```
-2. **New pictures in `skin/`** ([Optional assets](#optional-assets)): `bg-list-s_N.png` for a row count, `bg-list-popup-s.png` for context menus, `icon-theme.png`, `fixit.png` and `icon-sleep-48.png` for Settings, a wide `icon-game.png` spacer, and `header/` with `header-badge.png` for left-aligned headers.
+2. **New pictures in `skin/`** ([Optional assets](#optional-assets)): `bg-list-s_N.png` for a row count, a `preview-bg.png` 420 px tall to run on under the footer, `bg-list-popup-s.png` for context menus, `icon-theme.png`, `fixit.png` and `icon-sleep-48.png` for Settings, a wide `icon-game.png` spacer, and `header/` with `header-badge.png` for left-aligned headers.
 3. **Console artwork** ([Optional assets](#optional-assets)):
    - `consoles/<name>.png` and `consoles/_default.png`: the carousel's and the list cover's pictures. MainUI fits them itself, so one size serves every setting.
    - `consoles/small-src/<name>.png` and `consoles/small-src/_default.png`: masters for the console list's small row pictures, which are drawn unscaled and so are generated for the row count. Never ship `consoles/small/`.
@@ -62,6 +62,8 @@ A theme can set both game-list options in its top-level `config.json`:
 ## Optional assets
 
 - **Selection background per row count:** with a row count `N` from 6 to 20, ROM, Favorites and Recents lists first try `skin/bg-list-s_N.png` from the active theme, then the ordinary `skin/bg-list-s.png`. Keep the stock asset width, horizontal alignment and transparency. The row height is `floor(360 / N)`.
+- **Preview background under the footer:** `skin/preview-bg.png` is drawn from y 60, against the right edge, behind a list's cover or video preview, whenever one shows. One at least 420 px tall (250x420, say) also runs on beneath the footer, to the bottom of the screen: its rows 360 to 419 are drawn behind `tips-bar-bg.png`, the hints and the counter.
+  Shorter ones keep the footer as it was, including 364 px ones that reach 4 px into it. A bar with transparent or rounded parts shows the panel through them; an opaque bar covers it. Under the classic context menu it is darkened with the rest of the footer. The cover's place and size do not change, and lists without a preview keep the plain footer.
 - **Popup selection background:** context-menu rows use `skin/bg-list-popup-s.png` from the active theme if present, otherwise `skin/bg-list-s.png`. Make it as wide as `bg-pop-menu-1.png` to `bg-pop-menu-6.png`; a height of 60 px, matching a popup row, is the safest choice. This is the highlighted-row strip; the numbered `bg-pop-menu-N.png` files remain the popup backgrounds.
 - **Context menu labels:** each starts 20 px from the popup's left edge. A label too wide to end at the popup's right edge is shortened to end in `...`, 5 px clear of that edge. An empty file `.tmp_update/config/.noContextMenuEllipsis` turns this off, and such a label is cut off at the edge, as before 1.0.10.
 - **Numbered popup backgrounds:** `bg-pop-menu-1.png` to `bg-pop-menu-6.png` should share width, border placement, transparency and horizontal padding. Heights may differ. A missing larger one is built from the largest smaller one that exists, by repeating its 60 px rows, unless that image is already tall enough for every row (a full-screen background, for example), which is then drawn as it is.

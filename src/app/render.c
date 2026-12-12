@@ -601,6 +601,8 @@ bool mainui_frame_current(const MainUIApp *ui, Uint32 now)
 /* A list frame that can be recomposed in part: nothing but time changed,
  * and a video preview neither started nor ended (its frame changes the title
  * lanes, as a cover does). */
+static bool footer_preview(const MainUIApp *ui);
+
 static bool list_partial(const MainUIApp *ui, Uint32 now)
 {
     bool list = !ui->home && !ui->apps && (ui->library || ui->list || ui->catalog) &&
@@ -612,12 +614,14 @@ static bool list_partial(const MainUIApp *ui, Uint32 now)
                  (ui->library && ui->library->current >= 0 && ui->library->visible_count == 1 &&
                   ui->library->visible[0] == INT_MIN);
     /* A fullscreen video repaints the whole frame, as the gallery does. */
+    /* A preview shown or gone changes the footer too: a full frame. */
     /* While the console list's first frame is held (mainui_list_hold_frame),
      * the screen still shows the previous one: a partial frame would put a
      * row of the new list over it. */
     return idle_unchanged(ui, now, MARQUEE_REPAINT_MS) && list && !empty && !ui->list_holding &&
            !mainui_list_video_fullscreen(&ui->list_video) &&
-           ui->presented_video == (ui->list_video.frame != NULL);
+           ui->presented_video == (ui->list_video.frame != NULL) &&
+           ui->theme.footer_preview == footer_preview(ui);
 }
 
 static Uint32 list_elapsed(const MainUIApp *ui);
@@ -682,6 +686,14 @@ static Uint32 list_elapsed(const MainUIApp *ui)
 static bool cover_shown(const MainUIApp *ui)
 {
     return ui->preview.image || (ui->list_video.frame && !ui->list_video.fullscreen);
+}
+
+/* A list's tall preview background runs on behind the footer: only while a
+ * preview is drawn, by the same test as mainui_preview_draw_image's. */
+static bool footer_preview(const MainUIApp *ui)
+{
+    return cover_shown(ui) && ui->theme.preview_background &&
+           ui->theme.preview_background->h >= MAINUI_PREVIEW_FOOTER_HEIGHT;
 }
 
 static SDL_Rect intersect(SDL_Rect a, SDL_Rect b)
@@ -1097,6 +1109,12 @@ static bool compose_full_frame(MainUIApp *ui)
     ui->theme.footer_dimmed = !ui->name_input.open && !modern_dialog_open(ui) &&
                               ((ui->context_open && ui->context.visible_count) ||
                                ui->confirmation >= 0 || *ui->message_title);
+    /* A tall preview background behind the footer: set below for a list
+     * showing a preview. A frame kept while a catalog job runs keeps the
+     * state it was drawn with, unless the keyboard now covers it. */
+    if (!ui->catalog_job.thread || ui->name_input.open) {
+        ui->theme.footer_preview = false;
+    }
     if (ui->catalog_job.thread) {
         /* Retain the previous frame until the catalog result is ready. */
     }
@@ -1320,6 +1338,7 @@ static bool compose_full_frame(MainUIApp *ui)
         SDL_SetClipRect(ui->screen, NULL);
         mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen,
                                   ui->list_video.fullscreen ? NULL : ui->list_video.frame);
+        ui->theme.footer_preview = footer_preview(ui);
         if (!ui->view.total ||
             (ui->catalog && !ui->library && ui->catalog->depth > 1 && ui->view.total == 1) ||
             (ui->library && ui->library->current >= 0 && ui->library->visible_count == 1 &&
