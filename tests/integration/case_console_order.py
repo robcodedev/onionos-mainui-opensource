@@ -5,7 +5,10 @@ without one keep the usual order by name. Anything else is no order, and the
 console is still listed. Search and game collections are ordered like any
 console, hide still hides, and Games and Expert are ordered on their own.
 A MainUI started again opens on the console last selected, wherever the new
-order puts it; ROM lists are not reordered."""
+order puts it; ROM lists are not reordered. Apps are ordered as consoles
+are, whatever order their folders come in; .tmp_update/config/.appsort
+changes nothing, and a return from an app finds it where the new order puts
+it."""
 import json
 from pathlib import Path
 import shutil
@@ -95,6 +98,29 @@ for folder, label, keys in (("X1", "Xa", {}), ("X2", "Xb", {"order": 1}),
 assert listed("expert") == ["Xc", "Xb", "Xa"], listed("expert")
 
 
+def apps(orders):
+    """Folders a to e, labelled in the other direction, so neither the order
+    their folders come in nor their names alone give the order checked."""
+    shutil.rmtree(SD / "App", ignore_errors=True)
+    for folder, label in zip("abcde", ("Echo", "Delta", "Charlie", "Bravo", "Alpha")):
+        (SD / "App" / folder).mkdir(parents=True)
+        config = dict(label=label, launch="launch.sh")
+        if label in orders:
+            config["order"] = orders[label]
+        (SD / "App" / folder / "config.json").write_text(json.dumps(config))
+
+
+# Apps: by name without any order, then by their orders, as consoles.
+apps({})
+assert listed("apps") == ["Alpha", "Bravo", "Charlie", "Delta", "Echo"], listed("apps")
+apps({"Echo": 1, "Charlie": 0, "Delta": 1, "Bravo": -1})
+assert listed("apps") == ["Charlie", "Delta", "Echo", "Alpha", "Bravo"], listed("apps")
+# .appsort no longer means anything.
+(SD / ".tmp_update/config/.appsort").touch()
+assert listed("apps") == ["Charlie", "Delta", "Echo", "Alpha", "Bravo"], listed("apps")
+(SD / ".tmp_update/config/.appsort").unlink()
+
+
 def shot(actions, remember=True):
     out = TOP / "shot.bmp"
     options = ["--handoff-dir", str(RUNTIME)] if remember else []
@@ -131,4 +157,18 @@ assert shot("E") == shot("ERR", remember=False), "The selected console was lost"
 consoles({})
 keep_console_only()
 assert shot("E") == shot("ERRRRR", remember=False), "The selected console was lost"
-print("Consoles in their configured order; the rest by name, as before")
+# An app launched, then ordered first: the return selects it there, and A
+# launches it again.
+(SD / ".tmp_update/config/main-menu.json").write_text(
+    json.dumps({"menu": dict(apps=True)}))
+for path in RUNTIME.iterdir():
+    path.unlink()
+apps({})
+shot("EDDA")
+launch = (RUNTIME / "cmd_to_run.sh").read_text()
+assert "/App/c/launch.sh" in launch, launch
+(RUNTIME / "cmd_to_run.sh").unlink()
+apps({"Echo": 0, "Charlie": 1})
+shot("A")
+assert "/App/c/launch.sh" in (RUNTIME / "cmd_to_run.sh").read_text()
+print("Consoles and apps in their configured order; the rest by name, as before")

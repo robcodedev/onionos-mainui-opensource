@@ -21,7 +21,7 @@ SD = OUT / "sd"
 KEYMAP = SD / ".tmp_update/config/keymap.json"
 FAVORITES = SD / "Roms/favourite.json"
 (SD / ".tmp_update/config/main-menu.json").write_text(json.dumps({"menu": dict(apps=True)}))
-# Apps lists the folders in the order the SD card gives them.
+# Apps are listed by name.
 for folder, label in (("Alpha", "Alpha Tool"), ("Bravo", "Bravo Tool"),
                       ("Long", "Charlie Long " + "Wide Label " * 6)):
     (SD / "App" / folder).mkdir(parents=True)
@@ -64,8 +64,8 @@ def lane(image, n, left, right):
     return image.crop((left, 62 + 90 * n, right, 152 + 90 * n)).tobytes()
 
 
-# The rows not selected, in two runs: the long label is on one of them
-# whatever order the SD card gives. No row's text, the long label's either,
+# The rows not selected, in two runs: the long label is on one of them.
+# No row's text, the long label's either,
 # reaches past 610; before it, the long label shows on its row alone.
 down = run("ED")
 unselected = [(apps, 1), (apps, 2), (down, 0), (down, 2)]

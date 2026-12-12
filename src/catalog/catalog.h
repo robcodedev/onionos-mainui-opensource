@@ -37,7 +37,7 @@ typedef struct {
     /* A console's "order" in its config.json, a whole number from 0 to
      * MAINUI_ORDER_MAX, plus one; 0 without one. With one, it comes before
      * consoles without, lowest first, ties and the rest by name. Only console
-     * pages are sorted by it. */
+     * pages and Apps are sorted by it. */
     unsigned order : 28;
 } MainUIEntry;
 
@@ -101,7 +101,8 @@ bool mainui_catalog_open(MainUICatalog *catalog, const char *sd, bool case_sensi
 /* Expert discovers both RApp ROM-list configs and standalone launchers.
  * An absent optional RApp directory is a successful empty catalog. */
 bool mainui_catalog_expert(MainUICatalog *catalog, const char *sd, bool case_sensitive);
-/* Discover app config.json entries; launch paths are data, never executed. */
+/* Discover app config.json entries, ordered as consoles are (see order);
+ * launch paths are data, never executed. */
 bool mainui_catalog_apps(MainUICatalog *catalog, const char *sd, bool case_sensitive);
 /* Create/rebuild one derived ROM cache transactionally from root XML when present,
  * otherwise from a filtered ROM-tree scan. Failed imports retain the old cache. */

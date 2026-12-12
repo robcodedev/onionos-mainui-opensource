@@ -21,9 +21,7 @@ CONFIG = SD / ".tmp_update/config"
 CONFIG.mkdir(parents=True)
 (CONFIG / "main-menu.json").write_text(json.dumps({"menu": {"apps": True}}))
 LONG = "A description much too long to fit in the row of the Apps list, by far"
-# Sorted by name (.appsort; without it, Apps keep the folder's order, which
-# differs between file systems): Alpha first, Beta, with a short one, second.
-(CONFIG / ".appsort").touch()
+# Sorted by name: Alpha first, Beta, with a short one, second.
 for name, description in (("Alpha", LONG), ("Beta", "Short"), ("Gamma", LONG)):
     (SD / "App" / name).mkdir(parents=True)
     (SD / "App" / name / "config.json").write_text(json.dumps(

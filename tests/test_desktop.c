@@ -15,17 +15,14 @@ int main(int argc, char **argv)
     MainUICatalog *apps = calloc(1, sizeof *apps);
     assert(apps && mainui_catalog_apps(apps, argv[1], false));
     assert(apps->pages[0].count == 2);
-    /* Apps keep the card's folder order, which a host disk does not fix:
-     * find the app by its label. */
+    /* Apps are sorted by name, as consoles are without an "order". */
     MainUIEntry *first = mainui_catalog_entry(apps, 0);
-    if (strcmp(first->label, "Alpha app")) {
-        first = mainui_catalog_entry(apps, 1);
-    }
     assert(!strcmp(first->label, "Alpha app") && !first->directory);
     assert(strstr(first->path, "/App/alpha/launch.sh"));
     assert(strstr(first->icon, "/Icons/Default/app/pacman.png"));
+    assert(!strcmp(mainui_catalog_entry(apps, 1)->label, "Zulu app"));
     mainui_catalog_close(apps);
-    /* .appsort in the config folder sorts the Apps by name. */
+    /* .appsort in the config folder no longer changes anything. */
     char flag[4096];
     snprintf(flag, sizeof flag, "%s/.appsort", argv[2]);
     FILE *file = fopen(flag, "w");

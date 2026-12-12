@@ -32,7 +32,8 @@ int main(int argc, char **argv)
     assert(!strcmp(path, "../c"));
     MainUICatalog *c = calloc(1, sizeof *c);
     if (argc == 3 && !strcmp(argv[2], "order")) {
-        /* The consoles of Games, then Expert, as listed: one label a line. */
+        /* The consoles of Games, then Expert, then the apps, as listed: one
+         * label a line. */
         MainUICatalog *expert = calloc(1, sizeof *expert);
         assert(c && expert && mainui_catalog_open(c, sd, false) &&
                mainui_catalog_expert(expert, sd, false));
@@ -42,6 +43,13 @@ int main(int argc, char **argv)
         for (int i = 0; i < expert->pages[0].count; i++) {
             printf("expert:%s\n", expert->pages[0].entries[i].label);
         }
+        MainUICatalog *apps = calloc(1, sizeof *apps);
+        assert(apps && mainui_catalog_apps(apps, sd, false));
+        for (int i = 0; i < apps->pages[0].count; i++) {
+            printf("apps:%s\n", apps->pages[0].entries[i].label);
+        }
+        mainui_catalog_close(apps);
+        free(apps);
         mainui_catalog_close(c);
         mainui_catalog_close(expert);
         free(c);
