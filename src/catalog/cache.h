@@ -48,7 +48,25 @@ void mainui_cache_close(MainUICache *cache);
  * NULL is accepted. Objects remain owned by the caller throughout. */
 void mainui_cache_suspend(MainUICache *cache);
 bool mainui_cache_resume(MainUICache *cache);
+/* Before MainUI's own change to the file that leaves this reader's rows as
+ * they were (a game deleted in a folder below), made under its write lock:
+ * notes whether the reader is current now, holding no other change. */
+void mainui_cache_expect_change(MainUICache *cache);
+/* After that change: if the reader was current, takes the file as it is now,
+ * reopening it with the file's stamp and data version and forgetting the
+ * folder count kept. False, changing nothing, if it was not, so the change
+ * found before is still found by mainui_cache_changed(); false, leaving it
+ * suspended, if it cannot reopen. */
+bool mainui_cache_adopt(MainUICache *cache);
 /* Count from the same parent query as pagination; no extra I/O during drawing. */
 int mainui_cache_folder_count(const MainUICache *cache);
 bool mainui_cache_changed(MainUICache *cache);
+/* The games directly in the folder whose key is parent (an entry's unchanged
+ * cache_key), as mainui_catalog_game_count() counts them: not folders, nor
+ * names starting with ~. -1 when unavailable: no connection, an external or
+ * Search database, a changed file, or a failed or interrupted query, within
+ * the reader's query budget. The last folder's result is kept, so asking
+ * again for it runs no query; closing or suspending forgets it. A failure
+ * never marks the cache damaged. */
+long long mainui_cache_child_game_count(MainUICache *cache, const char *parent);
 #endif

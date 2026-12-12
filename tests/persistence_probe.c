@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/browser.h"
 #include "app/loop.h"
+#include "catalog/cache.h"
 #include "catalog/catalog.h"
 #include "catalog/delete.h"
 #include "catalog/favorite_edit.h"
@@ -163,6 +164,39 @@ int main(int argc, char **argv)
             if (!ok) {
                 puts(catalog->error);
             }
+        }
+        if (catalog) {
+            mainui_catalog_close(catalog);
+        }
+        free(catalog);
+        return ok ? 0 : 3;
+    }
+    if (!strcmp(mode, "delete-nested")) {
+        /* The first game in the first folder of console 0 deleted from inside
+         * it; key, unless "-", is SQL another writer runs first, with the
+         * folder open. Prints whether the console's page still finds its
+         * cache changed afterwards: "changed" or "current". */
+        MainUICatalog *catalog = calloc(1, sizeof *catalog);
+        MainUIViewport view = {0};
+        bool ok = catalog && mainui_catalog_open(catalog, root, false) &&
+                  mainui_catalog_enter(catalog, 0) && mainui_catalog_enter(catalog, 0);
+        if (ok && strcmp(key, "-")) {
+            sqlite3 *database = NULL;
+            ok = sqlite3_open(catalog->pages[2].cache_file, &database) == SQLITE_OK &&
+                 sqlite3_exec(database, key, NULL, NULL, NULL) == SQLITE_OK;
+            sqlite3_close(database);
+        }
+        if (ok) {
+            /* Row 0 is "..", row 1 the first game. */
+            mainui_viewport_restore(&view, mainui_browser_count(catalog), 6, 1, 0, 5);
+            bool unchanged;
+            ok = mainui_browser_delete(catalog, &view, 6, &unchanged) && catalog->depth == 2;
+            if (!ok) {
+                puts(catalog->error);
+            }
+        }
+        if (ok) {
+            puts(mainui_cache_changed(catalog->pages[1].cache) ? "changed" : "current");
         }
         if (catalog) {
             mainui_catalog_close(catalog);

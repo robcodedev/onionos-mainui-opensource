@@ -9,6 +9,38 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The current page's row labelled label, or -1. */
+static int row_of(MainUICatalog *c, const char *label)
+{
+    for (int i = 0; i < c->pages[c->depth].count; i++) {
+        MainUIEntry *e = mainui_catalog_entry(c, i);
+        if (e && !strcmp(e->label, label)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static long long folder_games(MainUICatalog *c, const char *label)
+{
+    int index = row_of(c, label);
+    assert(index >= 0);
+    return mainui_catalog_folder_game_count(c, index);
+}
+
+static void copy_file(const char *from, const char *to)
+{
+    FILE *in = fopen(from, "rb"), *out = fopen(to, "wb");
+    assert(in && out);
+    char buffer[65536];
+    size_t size;
+    while ((size = fread(buffer, 1, sizeof buffer, in)) > 0) {
+        assert(fwrite(buffer, 1, size, out) == size);
+    }
+    fclose(in);
+    assert(!fclose(out));
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 3);
@@ -44,6 +76,8 @@ int main(int argc, char **argv)
     if (!strcmp(argv[2], "fallback")) {
         assert(!p->cache && p->cache_fallback && p->count == 1);
         assert(!strcmp(mainui_catalog_entry(c, 0)->label, "fallback"));
+        /* A page read from the folders counts no folder's games. */
+        assert(mainui_catalog_folder_game_count(c, 0) == -1);
     }
     else if (!strcmp(argv[2], "repaired")) {
         assert(p->cache && !p->cache_fallback && p->count == 1);
@@ -103,6 +137,79 @@ int main(int argc, char **argv)
         assert(!strcmp(rows[0].label, "Quoted identifier"));
         mainui_entry_close(&rows[0]);
         mainui_cache_close(extra);
+    }
+    else if (!strcmp(argv[2], "folder-counts")) {
+        const char *quoted = "Q'uo \"te\" \xc3\x9cn\xc3\xaf";
+        assert(folder_games(c, "Nintendo") == 3);
+        assert(folder_games(c, "Only folders") == 0);
+        assert(folder_games(c, "Empty") == 0);
+        assert(folder_games(c, quoted) == 1);
+        assert(folder_games(c, "Stock") == 2);
+        assert(folder_games(c, "Root game") == -1);
+        assert(mainui_catalog_folder_game_count(c, -1) == -1);
+        assert(mainui_catalog_folder_game_count(c, p->count) == -1);
+        /* The count is what the folder's own page lists as games. */
+        assert(mainui_catalog_enter(c, row_of(c, "Stock")) && c->pages[2].count == 2);
+        assert(mainui_catalog_back(c));
+        assert(mainui_catalog_enter(c, row_of(c, "Nintendo")));
+        /* Inside: "Japan", and ".." (a negative index) shows nothing. */
+        assert(folder_games(c, "Japan") == 2 && mainui_catalog_folder_game_count(c, -1) == -1);
+        assert(mainui_catalog_back(c) && mainui_catalog_back(c));
+        /* The console page counts no folders. */
+        assert(!c->depth && mainui_catalog_folder_game_count(c, 0) == -1);
+        assert(mainui_catalog_enter(c, 0));
+        p = &c->pages[1];
+
+        /* The reader keeps the last folder's count: asked again, it runs no
+         * query, even after the file changed under it; another folder is
+         * counted again and, as the file changed, unavailable, without marking
+         * the cache damaged. Suspending forgets the count. */
+        char copy[4096];
+        snprintf(copy, sizeof copy, "%s.copy.db", argv[1]);
+        copy_file(p->cache_file, copy);
+        MainUICache *reader = NULL;
+        int total = 0;
+        assert(mainui_cache_open(&reader, copy, p->cache_table, ".", c->sd, p->path, 0, &total));
+        assert(mainui_cache_child_game_count(reader, "./Nintendo") == 3);
+        mainui_cache_suspend(reader);
+        assert(mainui_cache_child_game_count(reader, "./Nintendo") == -1);
+        assert(mainui_cache_resume(reader));
+        assert(mainui_cache_child_game_count(reader, "./Nintendo") == 3);
+        /* Current before the change below, as under a deletion's lock. */
+        mainui_cache_expect_change(reader);
+        sqlite3 *writer = NULL;
+        assert(sqlite3_open(copy, &writer) == SQLITE_OK);
+        char *sql = sqlite3_mprintf("DELETE FROM \"%w\" WHERE ppath='./Nintendo'", p->cache_table);
+        assert(sql && sqlite3_exec(writer, sql, NULL, NULL, NULL) == SQLITE_OK);
+        sqlite3_free(sql);
+        sqlite3_close(writer);
+        assert(mainui_cache_child_game_count(reader, "./Nintendo") == 3);
+        assert(mainui_cache_child_game_count(reader, "./Nintendo/Japan") == -1);
+        assert(!mainui_cache_damaged(reader));
+        /* Taking the file as it is now, after that change: counted again,
+         * Nintendo's games gone, Japan's there. Once only: another change,
+         * noted while the reader is already changed, is not taken. */
+        assert(mainui_cache_adopt(reader) && !mainui_cache_changed(reader));
+        assert(!mainui_cache_adopt(reader));
+        assert(mainui_cache_child_game_count(reader, "./Nintendo") == 0);
+        assert(mainui_cache_child_game_count(reader, "./Nintendo/Japan") == 2);
+        assert(sqlite3_open(copy, &writer) == SQLITE_OK);
+        sql = sqlite3_mprintf("DELETE FROM \"%w\" WHERE ppath='./Nintendo/Japan'", p->cache_table);
+        assert(sql && sqlite3_exec(writer, sql, NULL, NULL, NULL) == SQLITE_OK);
+        sqlite3_free(sql);
+        sqlite3_close(writer);
+        mainui_cache_expect_change(reader);
+        assert(!mainui_cache_adopt(reader) && mainui_cache_changed(reader));
+        mainui_cache_close(reader);
+        /* External and Search databases are not counted. */
+        unsigned flags[] = {MAINUI_CACHE_EXTERNAL, MAINUI_CACHE_SEARCH};
+        for (int i = 0; i < 2; i++) {
+            assert(mainui_cache_open(&reader, p->cache_file, p->cache_table, ".", c->sd, p->path,
+                                     flags[i], &total));
+            assert(mainui_cache_child_game_count(reader, "./Nintendo") == -1);
+            mainui_cache_close(reader);
+        }
+        remove(copy);
     }
     else if (!strcmp(argv[2], "bad-later")) {
         assert(p->cache && p->count == 70);

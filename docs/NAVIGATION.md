@@ -204,6 +204,9 @@ An empty file named `.appsort` in `.tmp_update/config` sorts them by name instea
 
 The window scrolls only as far as needed to keep the selected row on screen. A row that is already visible never moves the window.
 
+The counter at the bottom right gives the selected game's position, such as `3/120`. On a folder in a ROM list it gives the folder's number of games, such as `(42)` or `(0)`, as for a Favorites folder: only the games directly in it, not those in its folders, nor Onion's entries starting with `~`, such as `~Filter`.
+The count is read once per folder selected, from the console's ROM list cache as it is; nothing shows for `..`, a list read from the folders, Search's results, a game collection (`"externalcache": 1`), or when the cache cannot be read then.
+
 A selected title too long for its row scrolls when `.tmp_update/config/.romListTitleScroll` holds a delay and a speed, such as `700,120` (700 ms, then 120 px/s). It rolls round, its start following its end after a gap.
 A third value, `700,120,bounce`, makes it bounce instead: after the delay it travels until its end shows, rests there, travels back, rests again, and repeats.
 Each way speeds up smoothly from rest and slows into the end, over about a quarter of a second, and runs at the set speed in between. The rest lasts as long as scrolling 84 px takes at that speed, at least 400 ms and at most 2 s: 720 ms at 120 px/s.

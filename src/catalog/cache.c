@@ -42,6 +42,14 @@ struct MainUICache {
     /* Why the last window failed: damaged content (a row the reader rejects,
      * or SQLite corruption), not a busy, I/O, memory or changed-cache error. */
     bool row_rejected, damaged;
+    /* The last folder counted (mainui_cache_child_game_count()): its key, and
+     * its games, -1 when unavailable. Kept until another folder is counted or
+     * the connection is closed or suspended. */
+    char *counted_parent;
+    long long counted_games;
+    /* Current before MainUI's own change (mainui_cache_expect_change()), so
+     * mainui_cache_adopt() may take the file after it. */
+    bool expecting;
 };
 
 static char *duplicate_text(const char *text)
@@ -65,6 +73,7 @@ void mainui_cache_close(MainUICache *cache)
     if (!cache) {
         return;
     }
+    free(cache->counted_parent);
     sqlite3_finalize(cache->rows);
     sqlite3_close(cache->database);
     free(cache->sources);
@@ -247,6 +256,8 @@ fail:
 void mainui_cache_suspend(MainUICache *cache)
 {
     if (cache) {
+        free(cache->counted_parent);
+        cache->counted_parent = NULL;
         sqlite3_finalize(cache->rows);
         cache->rows = NULL;
         sqlite3_close(cache->database);
@@ -271,6 +282,24 @@ bool mainui_cache_resume(MainUICache *cache)
         mainui_cache_suspend(cache);
     }
     return ok;
+}
+
+void mainui_cache_expect_change(MainUICache *cache)
+{
+    if (cache) {
+        cache->expecting = !mainui_cache_changed(cache);
+    }
+}
+
+bool mainui_cache_adopt(MainUICache *cache)
+{
+    if (!cache || !cache->expecting) {
+        return false;
+    }
+    cache->expecting = false;
+    mainui_cache_suspend(cache);
+    cache->stamp = mainui_file_stamp(cache->file);
+    return mainui_cache_resume(cache);
 }
 
 static const char *text_column(sqlite3_stmt *row, int column)
@@ -519,4 +548,46 @@ bool mainui_cache_changed(MainUICache *cache)
         cache->data_version = version;
     }
     return cache->data_version != version;
+}
+
+long long mainui_cache_child_game_count(MainUICache *cache, const char *parent)
+{
+    /* External databases and Search's hold other consoles' games, virtual
+     * folders and actions: not counted. */
+    if (!cache || !parent || !cache->database || cache->external || cache->search) {
+        return -1;
+    }
+    if (cache->counted_parent && !strcmp(cache->counted_parent, parent)) {
+        return cache->counted_games;
+    }
+    mainui_count_add("folder-count-queries", 1);
+    long long count = -1;
+    /* A changed file is left to the next window to notice; the count is only
+     * not given. Nothing here marks the cache damaged or starts a repair. */
+    if (!mainui_cache_changed(cache)) {
+        /* As mainui_catalog_game_count(): games, not folders, and not Onion's
+         * own entries starting with ~, here only those directly in the folder.
+         * The browse index's ppath, type and disp answer it without the rows. */
+        char *sql = sqlite3_mprintf(
+            "SELECT count(*) FROM \"%w\" WHERE ppath=?1 AND type=0 AND disp NOT GLOB '~*'",
+            cache->table);
+        sqlite3_stmt *statement = NULL;
+        cache->remaining_query_budget = CACHE_QUERY_BUDGET;
+        if (sql && sqlite3_prepare_v2(cache->database, sql, -1, &statement, NULL) == SQLITE_OK &&
+            sqlite3_bind_text(statement, 1, parent, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+            sqlite3_step(statement) == SQLITE_ROW) {
+            count = sqlite3_column_int64(statement, 0);
+        }
+        sqlite3_free(sql);
+        sqlite3_finalize(statement);
+    }
+    /* Kept failed too, so idle frames do not query again; without memory
+     * for the key, the next frame tries again. */
+    char *key = duplicate_text(parent);
+    if (key) {
+        free(cache->counted_parent);
+        cache->counted_parent = key;
+        cache->counted_games = count;
+    }
+    return count;
 }

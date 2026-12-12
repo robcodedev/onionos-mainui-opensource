@@ -1399,6 +1399,23 @@ long long mainui_catalog_game_count(const MainUICatalog *catalog, int system)
     return count;
 }
 
+long long mainui_catalog_folder_game_count(MainUICatalog *catalog, int index)
+{
+    if (!catalog || catalog->depth < 1 || index < 0) {
+        return -1;
+    }
+    const MainUICatalogPage *page = &catalog->pages[catalog->depth];
+    if (!page->cache || page->external) {
+        return -1;
+    }
+    /* The key as read, not rebuilt from the host path: the one the folder's
+     * own page is opened with (stock absolute folders get a relative one). */
+    const MainUIEntry *entry = mainui_catalog_entry(catalog, index);
+    return entry && entry->directory && entry->cache_key
+               ? mainui_cache_child_game_count(page->cache, entry->cache_key)
+               : -1;
+}
+
 bool mainui_search_root(const char *sd, const char *root)
 {
     char path[MAINUI_PATH_MAX];

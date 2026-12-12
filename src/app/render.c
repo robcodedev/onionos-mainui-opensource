@@ -233,7 +233,18 @@ static void draw_list_counter(MainUIApp *ui)
     }
     else if (catalog) {
         if (mainui_browser_folder(catalog, view->selected)) {
-            mainui_draw_footer(screen, theme, 0, -1);
+            /* A ROM folder's games, "(42)", as a Favorites folder's: those
+             * directly in it, from the list's cache; nothing for "..", a
+             * list read from the folders or Search. Kept per folder by the
+             * cache, so idle frames run no query. */
+            long long games = mainui_catalog_folder_game_count(
+                catalog, mainui_browser_index(catalog, view->selected));
+            if (games >= 0) {
+                mainui_draw_folder_footer(screen, theme, games > INT_MAX ? INT_MAX : (int)games);
+            }
+            else {
+                mainui_draw_footer(screen, theme, 0, -1);
+            }
             return;
         }
         int folders = catalog->pages[catalog->depth].folder_count + (catalog->depth > 1);

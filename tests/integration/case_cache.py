@@ -20,7 +20,7 @@ SYSTEM = "Odd'System"
 TABLE = SYSTEM + '_roms'
 def quoted(name):
     return '"' + name.replace('"', '""') + '"' 
-def make(name, rows=(), corrupt=False, wrong=False, wal=False):
+def make(name, rows=(), corrupt=False, wrong=False, wal=False, index=True):
     sd = BASE / name
     emu = sd / 'Emu/FC'
     rom = sd / 'Roms' / SYSTEM
@@ -43,7 +43,8 @@ def make(name, rows=(), corrupt=False, wrong=False, wal=False):
             schema = '(id INTEGER PRIMARY KEY, disp TEXT NOT NULL, path TEXT NOT NULL, imgpath TEXT NOT NULL, type INTEGER DEFAULT 0, ppath TEXT NOT NULL, pinyin TEXT NOT NULL, cpinyin TEXT NOT NULL)'
             conn.execute(f'CREATE TABLE {quoted(TABLE)} {schema}')
             conn.executemany(f'INSERT INTO {quoted(TABLE)} VALUES (?,?,?,?,?,?,?,?)', rows)
-            conn.execute(f'CREATE INDEX browse ON {quoted(TABLE)} (ppath,type DESC,disp COLLATE NOCASE)')
+            if index:
+                conn.execute(f'CREATE INDEX browse ON {quoted(TABLE)} (ppath,type DESC,disp COLLATE NOCASE)')
             quoted_table = quoted('quoted"table')
             conn.execute(f'CREATE TABLE {quoted_table} {schema}')
             conn.execute('INSERT INTO "quoted""table" VALUES (1,\'Quoted identifier\',\'./q.nes\',\'\',0,\'.\',\'\',\'\')')
@@ -94,6 +95,27 @@ run('repaired','outside-folder',[row(1,'Elsewhere','/mnt/SDCARD/Roms/Other/Set',
 run('scan-once','scan-once',[row(1,'Cached','./fallback.nes')])
 run('bad-later','bad-later',[row(i+1,f'Game {i:03d}','./x.nes' if i<69 else '') for i in range(70)])
 run('sort','sort',[row(i+1,label,f'./{i}.nes') for i,label in enumerate(['alpha','ALPHA','beta','Zebra'])])
+# A folder's games in the footer: only those directly in it, not folders nor
+# ~ entries, duplicates each counted, by the key the folder's page opens with
+# (a stock absolute folder's relative one), with and without the browse index.
+QUOTED = "Q'uo \"te\" Ünï"
+counts = [row(1,'Nintendo','./Nintendo',1), row(2,'Only folders','./Only',1),
+          row(3,'Empty','./Empty',1), row(4,QUOTED,f'./{QUOTED}',1),
+          row(5,'Stock',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock',1), row(6,'Root game','./r.nes'),
+          row(7,'Game A','./Nintendo/a.nes',0,'./Nintendo'),
+          row(8,'Game A','./Nintendo/a2.nes',0,'./Nintendo'),
+          row(9,'Game B','./Nintendo/b.nes',0,'./Nintendo'),
+          row(10,'~Filter','./Nintendo/~Filter',0,'./Nintendo'),
+          row(11,'Japan','./Nintendo/Japan',1,'./Nintendo'),
+          row(12,'Game C','./Nintendo/Japan/c.nes',0,'./Nintendo/Japan'),
+          row(13,'Game D','./Nintendo/Japan/d.nes',0,'./Nintendo/Japan'),
+          row(14,'Sub','./Only/Sub',1,'./Only'),
+          row(15,'Game E','./Only/Sub/e.nes',0,'./Only/Sub'),
+          row(16,'Game F',f'./{QUOTED}/f.nes',0,f'./{QUOTED}'),
+          row(17,'Game G',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/g.nes',0,'Stock'),
+          row(18,'Game H',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/h.nes',0,'Stock')]
+run('folder-counts','folder-counts',counts)
+run('folder-counts','folder-counts-unindexed',counts,index=False)
 # The standalone Carousel count reader refuses WAL before SQLite can create
 # sidecars, and interrupts a recursive view rather than freezing the UI.
 guarded = BASE / 'guarded.db'

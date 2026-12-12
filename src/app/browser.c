@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/browser.h"
 #include "app/positions.h"
+#include "catalog/cache.h"
 #include "catalog/delete.h"
 #include "menus/menu.h"
 #include "platform/files.h"
@@ -189,6 +190,16 @@ static int delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows)
         stale = found == SQLITE_DONE;
         ok = found == SQLITE_ROW;
     }
+    /* The folders above reading the same cache note whether they are current
+     * now, under the write lock, so hold no other program's change: only
+     * they take the file after the deletion. One already changed keeps it,
+     * and is reloaded as before when its page is read. */
+    for (int depth = 1; ok && cached && depth < catalog->depth; depth++) {
+        MainUICatalogPage *above = &catalog->pages[depth];
+        if (above->cache && !strcmp(above->cache_file, page->cache_file)) {
+            mainui_cache_expect_change(above->cache);
+        }
+    }
     bool prepared = false;
     if (ok && cached) {
         prepared = mainui_delete_prepare(page->cache_file, original, entry->cache_key, temporary);
@@ -235,6 +246,13 @@ static int delete_locked(MainUICatalog *catalog, MainUIViewport *view, int rows)
     bool removed = !cached || (prepared ? mainui_delete_recover(page->cache_file, page->cache_table,
                                                                 catalog->pages[1].path, catalog->sd)
                                         : mainui_remove_file(temporary) == 0);
+    /* The folders above that were current, their rows unchanged by a game
+     * deleted here, take the file as it is now, so B shows their game counts
+     * again, the one for this folder one fewer, not the count kept from
+     * before or none as for a cache changed by another program. */
+    for (int depth = 1; cached && depth < catalog->depth; depth++) {
+        mainui_cache_adopt(catalog->pages[depth].cache);
+    }
     MainUIViewport saved = *view;
     bool reopened = mainui_browser_back(catalog, view) && mainui_browser_enter(catalog, view, rows);
     if (reopened) {

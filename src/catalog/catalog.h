@@ -136,6 +136,11 @@ bool mainui_catalog_search_results(const MainUICatalog *catalog);
  * not counted, or -1 when it has none or it cannot be read now. The cache is
  * only read. */
 long long mainui_catalog_game_count(const MainUICatalog *catalog, int system);
+/* The games directly in the folder at index on the current ROM list page,
+ * from the page's open cache (mainui_cache_child_game_count()), or -1: on the
+ * console page, for a game, a negative index (".."), a page read from the
+ * folders, an external or Search database, or a count unavailable now. */
+long long mainui_catalog_folder_game_count(MainUICatalog *catalog, int index);
 /* The one test for Onion's Search: a console whose ROM root is the SD card's
  * App/Search/data, where Search writes its results database. Its label and
  * launcher are not used: a theme or a config can change those. */
