@@ -809,6 +809,13 @@ MainUIEntry *mainui_catalog_entry(MainUICatalog *catalog, int index)
     return &page->entries[index - page->offset];
 }
 
+bool mainui_catalog_entry_loaded(const MainUICatalog *catalog, int index)
+{
+    const MainUICatalogPage *page = &catalog->pages[catalog->depth];
+    return index >= 0 && index < page->count &&
+           (!page->cache || (index >= page->offset && index < page->offset + page->loaded));
+}
+
 static bool path_exists(const char *path)
 {
     struct stat info;

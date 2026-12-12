@@ -188,6 +188,31 @@ static void thumbnail_cache(const char *sd)
                &selected_green, &selected_blue);
     assert(selected_red == 10); /* Prefetch never replaces selected artwork. */
     mainui_preview_close(preview);
+    /* Up and Down wrap round the ends, so the neighbours do: on the last row
+     * the first two are read ahead, as the two above; on the first, the last
+     * two, as the two below. */
+    static const int ends[2][5] = {{ITEM_COUNT - 1, 0, 1, ITEM_COUNT - 2, ITEM_COUNT - 3},
+                                   {0, 1, 2, ITEM_COUNT - 1, ITEM_COUNT - 2}};
+    for (int end = 0; end < 2; ++end) {
+        deadline = SDL_GetTicks() + 3000;
+        do {
+            mainui_preview_request(preview, catalog, NULL, ends[end][0], false);
+            SDL_Delay(1);
+        } while ((preview->thread || preview->prefetch_next < 4) &&
+                 (Sint32)(deadline - SDL_GetTicks()) > 0);
+        assert(!preview->thread && preview->prefetch_next == 4 && preview->image);
+        for (int i = 1; i < 5; ++i) {
+            bool found = false;
+            char normalized[4096];
+            assert(mainui_catalog_path(normalized, sd, sd, paths[ends[end][i]]));
+            for (int slot = 0; slot < MAINUI_THUMBNAIL_CACHE_SIZE; ++slot) {
+                found |= !strcmp(preview->cache[slot].key, normalized) &&
+                         preview->cache[slot].image != NULL;
+            }
+            assert(found);
+        }
+        mainui_preview_close(preview);
+    }
     /* A ROM subfolder's parent row maps to -1, but its first games should
      * already be cached before the cursor moves down from "..". */
     catalog->depth = 2;
@@ -241,7 +266,10 @@ static void thumbnail_cache(const char *sd)
         assert(remove(paths[i]) == 0);
     }
     /* Enter from the list cache, navigate in details, then press B. All source
-     * images are gone, so a separate cache or a reload would lose the cover. */
+     * images are gone, so a separate cache or a reload would lose the cover.
+     * Rows 0 and 1's neighbours, round the top, include the last two rows:
+     * folders for this, so none is read and the 32 cached stay. */
+    entries[CACHE_ITEMS].directory = entries[EXTRA_SECOND].directory = true;
     assert(mainui_details_open(&details, catalog, NULL, NULL, 0, preview, NULL));
     assert(preview->image); /* cached: shown at once, without waiting */
     MainUIViewport detail_view = {.total = ITEM_COUNT, .selected = 0};
@@ -253,6 +281,7 @@ static void thumbnail_cache(const char *sd)
     assert(!details.open && preview->image == detail_image);
     mainui_preview_request(preview, catalog, NULL, detail_view.selected, false);
     assert(preview->image == detail_image && !preview->pending && !preview->thread);
+    entries[CACHE_ITEMS].directory = entries[EXTRA_SECOND].directory = false;
     /* All cache-capacity decoded images must survive after their source files vanish. */
     for (int i = 0; i < CACHE_ITEMS; ++i) {
         mainui_preview_update(preview, catalog, NULL, i);

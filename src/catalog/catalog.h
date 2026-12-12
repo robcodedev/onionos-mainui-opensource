@@ -157,6 +157,9 @@ bool mainui_catalog_external_results(const MainUICatalog *catalog);
  * NULL reports an invalid index; cache read failures also set catalog->error.
  */
 MainUIEntry *mainui_catalog_entry(MainUICatalog *catalog, int index);
+/* Whether the current page's row index is read already, so that
+ * mainui_catalog_entry() reads no cache window for it. */
+bool mainui_catalog_entry_loaded(const MainUICatalog *catalog, int index);
 /* Owned portable saved-list record for a file/app, or NULL for a folder. */
 cJSON *mainui_catalog_record(MainUICatalog *catalog, int index);
 bool mainui_catalog_back(MainUICatalog *catalog);

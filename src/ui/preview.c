@@ -314,6 +314,33 @@ static void reap_decode(MainUIPreview *preview, const char *path)
     }
 }
 
+/* A neighbour's picture to read ahead, which is optional. Round an end only
+ * a row read already: the other end of a long cached list is another window,
+ * read on the UI thread, and the selected row's again on the next frame.
+ * With an error kept for the list, only rows read already either, so it
+ * stays. One whose window fails to read leaves no error for the list, so A
+ * still launches the selected game; visiting that page reports it, and
+ * recovers, as before. Its path goes into loading, as no decode runs. Not
+ * inlined, to keep the caller's frame small. */
+static __attribute__((noinline)) bool neighbor_path(MainUIPreview *preview, MainUICatalog *catalog,
+                                                    const MainUILibrary *library, int index,
+                                                    bool wrapped)
+{
+    if (!catalog) {
+        return false;
+    }
+    bool clean = !*catalog->error;
+    if (!library && (wrapped || !clean) && !mainui_catalog_entry_loaded(catalog, index)) {
+        return false;
+    }
+    preview->loading[0] = 0;
+    bool found = image_path(preview, preview->loading, catalog, library, index);
+    if (clean) {
+        catalog->error[0] = 0;
+    }
+    return found;
+}
+
 void mainui_preview_request(MainUIPreview *preview, MainUICatalog *catalog,
                             const MainUILibrary *library, int selected, bool synchronous)
 {
@@ -384,15 +411,23 @@ void mainui_preview_request_within(MainUIPreview *preview, MainUICatalog *catalo
         int total = library   ? library->visible_count
                     : catalog ? catalog->pages[catalog->depth].count
                               : 0;
+        /* Up and Down wrap round a list's ends, so its neighbours do too:
+         * past the last row the first ones, above the first the last. Rows
+         * count a ROM subfolder's "..", index -1, which has no picture. */
+        int parent = !library && catalog && catalog->depth > 1;
+        int rows = total + parent;
         while (preview->prefetch_next < 4) {
             int64_t index = (int64_t)selected + offsets[preview->prefetch_next++];
-            char neighbor[MAINUI_PATH_MAX] = "";
+            bool wrapped = index < -parent || index >= total;
+            if (rows > 0) {
+                index = ((index + parent) % rows + rows) % rows - parent;
+            }
+            /* Its path straight into loading, free with no decode running. */
             if (index < 0 || index >= total ||
-                !image_path(preview, neighbor, catalog, library, (int)index) ||
-                cached_image(preview, neighbor, false)) {
+                !neighbor_path(preview, catalog, library, (int)index, wrapped) ||
+                cached_image(preview, preview->loading, false)) {
                 continue;
             }
-            snprintf(preview->loading, sizeof preview->loading, "%s", neighbor);
             preview_sources(preview, catalog, library, (int)index);
             atomic_store(&preview->done, false);
             preview->thread = SDL_CreateThread(decode_image, preview);

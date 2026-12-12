@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "catalog/cache.h"
 #include "catalog/catalog.h"
+#include "ui/preview.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -213,6 +214,33 @@ int main(int argc, char **argv)
     }
     else if (!strcmp(argv[2], "bad-later")) {
         assert(p->cache && p->count == 70);
+        /* Covers read ahead, as live: from the first game, round the top,
+         * the last two rows are not read (another window); from the 63rd,
+         * the next two are in the unreadable window, which leaves no error,
+         * so A still launches the selected game; nor does it replace one
+         * there already. */
+        MainUIPreview *preview = calloc(1, sizeof *preview);
+        assert(preview);
+        static const int from[] = {0, 62, 62};
+        for (int i = 0; i < 3; i++) {
+            if (i == 2) {
+                strcpy(c->error, "earlier");
+            }
+            for (int tries = 0; tries < 3000; tries++) {
+                mainui_preview_request(preview, c, NULL, from[i], false);
+                if (!preview->thread && preview->prefetch_next == 4) {
+                    break;
+                }
+                SDL_Delay(1);
+            }
+            assert(!preview->thread && preview->prefetch_next == 4);
+            assert(p->offset == 0 && p->loaded == 64);
+            assert(i == 2 ? !strcmp(c->error, "earlier") : !*c->error);
+            mainui_preview_close(preview);
+        }
+        free(preview);
+        c->error[0] = 0;
+        /* Visiting the unreadable page still reports it. */
         assert(!mainui_catalog_entry(c, 69));
         assert(*c->error && p->loaded == 64 && p->offset == 0);
         assert(mainui_catalog_entry(c, 0));
