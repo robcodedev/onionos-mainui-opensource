@@ -262,5 +262,32 @@ alive = process.poll() is None
 process.kill()
 _, errors = process.communicate(timeout=10)
 assert alive and "differs" not in errors and "a video preview frame matches" not in errors, errors
+# preview.json "rounded": the underlay around an inline video too, whose own
+# corners stay square; its frames still drawn alone, partial frames as full.
+setting("")
+STYLE = CONFIG / "preview.json"
+playing_classic = shot(elapsed=1000)
+box = video_box(playing_classic)
+STYLE.write_text('{"style": "rounded"}')
+playing_rounded = shot(elapsed=1000)
+assert video_box(playing_rounded) == box, (video_box(playing_rounded), box)
+assert playing_rounded.getpixel((box[0], box[1])) == FRAME0  # a square corner
+above, under = playing_rounded.getpixel(((box[0] + box[2]) // 2, box[1] - 3)), \
+    playing_classic.getpixel(((box[0] + box[2]) // 2, box[1] - 3))
+assert all(abs(a - round(u * 0.75)) <= 3 for a, u in zip(above, under)), (above, under)
+for title, message in (("100,200,bounce", "a video preview frame matches"),
+                       (None, "a video frame drawn alone matches")):
+    (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
+    if title:
+        (CONFIG / ".romListTitleScroll").write_text(title)
+    process = subprocess.Popen([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme",
+                                str(ONION_THEME), "--system", "NES"], cwd=ROOT, env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    time.sleep(2.5)
+    alive = process.poll() is None
+    process.kill()
+    _, errors = process.communicate(timeout=10)
+    assert alive and "differs" not in errors and message in errors, errors
+STYLE.unlink()
 print("video previews play in place of the cover or fullscreen after the delay, only on lists; "
       "keys close a fullscreen one, and partial frames match full frames")

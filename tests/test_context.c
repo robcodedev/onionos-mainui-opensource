@@ -3,6 +3,7 @@
 #include "menus/context.h"
 #include "menus/favorite_context.h"
 #include "menus/game_menu.h"
+#include "menus/preview_config.h"
 #include "platform/save_states.h"
 #include <limits.h>
 #include <stdlib.h>
@@ -70,6 +71,57 @@ static void actions_are(const MainUIContext *context, const MainUIContextAction 
 /* console-view.json: "carousel" or "list" for games or expert; anything
  * else, a missing key, a missing file or a file that is not an object, the
  * grid. "thumbs", a folder of <emu folder>.png in lowercase. */
+/* preview.json: classic unless "style" is "rounded" with a radius or an
+ * underlay; every value checked on its own, a bad one its default. */
+static void preview_styles(void)
+{
+    MainUIPreviewStyle style;
+    static const MainUIPreviewStyle classic = {.radius = 8, .padding = 6, .opacity = 25};
+    assert(mainui_preview_style_parse(&style, NULL) && !memcmp(&style, &classic, sizeof style));
+    static const char *const plain[] = {"{}", "{\"style\": \"classic\"}",
+                                        "{\"style\": \"Rounded\"}", "{\"style\": 1}",
+                                        "{\"radius\": 4, \"unknown\": [1]}"};
+    for (size_t i = 0; i < sizeof plain / sizeof *plain; i++) {
+        assert(mainui_preview_style_parse(&style, plain[i]) && !style.rounded);
+    }
+    assert(!mainui_preview_style_parse(&style, "") && !memcmp(&style, &classic, sizeof style));
+    assert(!mainui_preview_style_parse(&style, "[1]") && !style.rounded);
+    assert(!mainui_preview_style_parse(&style, "{\"style\": \"rounded\"") && !style.rounded);
+    assert(mainui_preview_style_parse(&style, "{\"style\": \"rounded\"}") && style.rounded &&
+           style.radius == 8 && style.padding == 6 && style.opacity == 25 && !style.red &&
+           !style.green && !style.blue);
+    assert(mainui_preview_style_parse(
+               &style, "{\"style\": \"rounded\", \"radius\": 24, \"padding\": 16, "
+                       "\"opacity\": 100, \"color\": \"#1A2b3C\", \"extra\": true}") &&
+           style.rounded && style.radius == 24 && style.padding == 16 && style.opacity == 100 &&
+           style.red == 0x1a && style.green == 0x2b && style.blue == 0x3c);
+    assert(mainui_preview_style_parse(&style,
+                                      "{\"style\": \"rounded\", \"radius\": 0, \"padding\": 0, "
+                                      "\"opacity\": 0}") &&
+           !style.rounded && !style.radius && !style.padding && !style.opacity);
+    assert(mainui_preview_style_parse(&style, "{\"style\": \"rounded\", \"radius\": 0}") &&
+           style.rounded && !style.radius && style.opacity == 25);
+    assert(mainui_preview_style_parse(&style, "{\"style\": \"rounded\", \"opacity\": 0}") &&
+           style.rounded && style.radius == 8 && !style.opacity);
+    /* Out of range, fractional or not numbers, and bad colors: defaults. */
+    static const char *const bad[] = {
+        "{\"style\": \"rounded\", \"radius\": 25, \"padding\": 17, \"opacity\": 101}",
+        "{\"style\": \"rounded\", \"radius\": -1, \"padding\": -1, \"opacity\": -1}",
+        "{\"style\": \"rounded\", \"radius\": 4.5, \"padding\": \"6\", \"opacity\": null}",
+        "{\"style\": \"rounded\", \"radius\": 1e30, \"padding\": -1e30, \"opacity\": 4294967296}",
+        "{\"style\": \"rounded\", \"radius\": 1e400, \"padding\": -1e400, \"opacity\": 2147483648}",
+        "{\"style\": \"rounded\", \"color\": \"#12345\"}",
+        "{\"style\": \"rounded\", \"color\": \"#1234567\"}",
+        "{\"style\": \"rounded\", \"color\": \"123456\"}",
+        "{\"style\": \"rounded\", \"color\": \"#12345G\"}",
+        "{\"style\": \"rounded\", \"color\": 0}"};
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        assert(mainui_preview_style_parse(&style, bad[i]) && style.rounded && style.radius == 8 &&
+               style.padding == 6 && style.opacity == 25 && !style.red && !style.green &&
+               !style.blue);
+    }
+}
+
 static void console_views(void)
 {
     MainUIConsoleView view;
@@ -483,6 +535,7 @@ int mainui_suite_context(void)
     favorite_popups();
     game_menus();
     console_views();
+    preview_styles();
     MainUIContext c;
     mainui_context_parse(&c, NULL, false, false, false);
     assert(c.visible_count == 1 && c.entries[0].action == CONTEXT_REFRESH && c.hotkey);

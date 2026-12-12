@@ -183,5 +183,124 @@ finally:
     log, errors = process.communicate(timeout=10)
 assert process.returncode == 0 and 'differs' not in errors, errors[-2000:]
 assert int(re.search(r'verified-partial (\d+)', log).group(1)) > 0, log[-1000:]
-print('Preview alpha compositing, full-width labels, theme pane edge, overflow activation and the '
-      'tall preview background under the footer passed:', OUT)
+# preview.json "rounded": a cover's corners rounded and a semi-transparent
+# rounded underlay padding px around it, within the preview pane; classic
+# (the default) as always.
+(SD/'.tmp_update/config/.romListTitleScroll').unlink()
+STYLE = SD/'.tmp_update/config/preview.json'
+RED = (255, 0, 0)
+
+
+def style(text):
+    STYLE.unlink(missing_ok=True)
+    if text is not None:
+        STYLE.write_text(text)
+
+
+def cover(width, height, half_clear=False):
+    art = Image.new('RGBA', (width, height), RED + (255,))
+    if half_clear:
+        art.paste((0, 0, 0, 0), (0, 0, width // 2, height))
+    art.save(SD/'Roms/FC/Imgs'/(name+'.png'))
+    for cache in (SD/'Roms/FC').glob('*cache*'):
+        cache.unlink()
+
+
+background.unlink()  # the fallback theme's preview-bg.png then
+footer_bar(True)
+cover(100, 60)
+style(None)
+classic = shot('style-classic')
+for text in ('{"style": "classic", "radius": 20}', '{"style": "rounded", "radius": 0, "opacity": 0}',
+             '{"style": "Rounded"}', 'not json', ''):
+    style(text)
+    assert shot('style-plain').tobytes() == classic.tobytes(), text
+spots = [(x, y) for y in range(60, 420) for x in range(250, 640) if classic.getpixel((x, y)) == RED]
+X, Y = min(p[0] for p in spots), min(p[1] for p in spots)  # the cover's corner
+R, B = max(p[0] for p in spots), max(p[1] for p in spots)
+assert (R - X + 1, B - Y + 1) == (100, 60), (X, Y, R, B)
+PANE = 640 - Image.open(FALLBACK/'skin/preview-bg.png').width
+
+
+def darker(pixel, under, opacity=25, colour=(0, 0, 0)):
+    a = opacity / 100
+    return near(pixel, tuple(round(u * (1 - a) + c * a) for u, c in zip(under, colour)), 3)
+
+
+style('{"style": "rounded"}')  # radius 8, padding 6, black at 25 %
+rounded = shot('style-rounded')
+mid = X + 50
+assert rounded.getpixel((mid, Y + 30)) == RED and rounded.getpixel((mid, Y)) == RED  # not darker
+assert rounded.getpixel((X, Y + 30)) == RED and rounded.getpixel((X + 3, Y + 3)) == RED
+assert rounded.getpixel((X, Y)) != RED and rounded.getpixel((R, B)) != RED  # rounded corners
+assert darker(rounded.getpixel((X, Y)), classic.getpixel((X - 1, Y - 1)))  # the underlay there
+assert darker(rounded.getpixel((mid, Y - 5)), classic.getpixel((mid, Y - 5)))  # padding above
+assert darker(rounded.getpixel((R + 6, Y + 30)), classic.getpixel((R + 6, Y + 30)))  # and right
+assert rounded.getpixel((mid, Y - 7)) == classic.getpixel((mid, Y - 7))  # beyond it
+assert rounded.getpixel((X - 6, Y - 6)) == classic.getpixel((X - 6, Y - 6))  # its 14 px corner
+# Corners only, then the underlay only, in another color.
+style('{"style": "rounded", "opacity": 0}')
+corners = shot('style-corners')
+assert near(corners.getpixel((X, Y)), classic.getpixel((X - 1, Y - 1))) and corners.getpixel((mid, Y)) == RED
+assert corners.getpixel((mid, Y - 5)) == classic.getpixel((mid, Y - 5))
+style('{"style": "rounded", "radius": 0, "padding": 4, "color": "#FFFFFF", "opacity": 100}')
+underlay = shot('style-underlay')
+assert underlay.getpixel((X, Y)) == RED and underlay.getpixel((mid, Y - 3)) == (255, 255, 255)
+assert underlay.getpixel((mid, Y - 5)) == classic.getpixel((mid, Y - 5))
+# A cover's own transparency kept: the underlay shows through it.
+style('{"style": "rounded"}')
+cover(100, 60, half_clear=True)
+clear_half = shot('style-transparent')
+style(None)
+assert darker(clear_half.getpixel((X + 25, Y + 30)),
+              shot('style-transparent-classic').getpixel((X + 25, Y + 30)))
+# A cover filling the pane: the underlay stays within it, never over the
+# list, the header or the footer.
+cover(250, 360)
+style(None)
+full_classic = shot('style-full-classic')
+style('{"style": "rounded", "padding": 16, "opacity": 100}')
+full = shot('style-full')
+assert full.crop((0, 0, PANE, 480)).tobytes() == full_classic.crop((0, 0, PANE, 480)).tobytes()
+assert full.crop((0, 0, 640, 60)).tobytes() == full_classic.crop((0, 0, 640, 60)).tobytes()
+assert full.crop((0, 420, 640, 480)).tobytes() == full_classic.crop((0, 420, 640, 480)).tobytes()
+assert full.tobytes() != full_classic.tobytes()
+# With the tall preview background under the footer: the footer as without
+# the style; the underlay never runs on beneath it.
+cover(100, 60)
+panel(250, 420)
+style(None)
+tall_classic = shot('style-tall-classic')
+style('{"style": "rounded", "padding": 16}')
+assert band(shot('style-tall')) == band(tall_classic)
+background.unlink()
+# A row without a cover: no empty frame; and the context menu over it all.
+style('{"style": "rounded"}')
+no_cover_rounded = shot('style-no-cover', 'D')
+style(None)
+assert no_cover_rounded.tobytes() == shot('style-no-cover-classic', 'D').tobytes()
+style('{"style": "rounded"}')
+menu_rounded = shot('style-menu', 'S')
+style(None)
+menu_classic = shot('style-menu-classic', 'S')
+assert band(menu_rounded) == band(menu_classic)
+assert menu_rounded.getpixel((X + 50, Y + 30)) == menu_classic.getpixel((X + 50, Y + 30))
+# Live: the title scrolling beside a rounded cover, each partial frame equal
+# to a full frame (the underlay never darkens over itself).
+style('{"style": "rounded"}')
+(SD/'.tmp_update/config/.romListTitleScroll').write_text('700,120')
+process = subprocess.Popen(
+    [str(BUILD/'MainUI-dev'), '--sd-root', str(SD), '--theme', str(THEME), '--fallback',
+     str(FALLBACK), '--system', 'NES', '--handoff-dir', str(handoff)],
+    cwd=ROOT, env=dict(os.environ, MAINUI_VERIFY_PARTIAL='1'), stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE, text=True)
+try:
+    time.sleep(2.5)
+finally:
+    process.send_signal(signal.SIGTERM)
+    log, errors = process.communicate(timeout=10)
+assert process.returncode == 0 and 'differs' not in errors, errors[-2000:]
+assert int(re.search(r'verified-partial (\d+)', log).group(1)) > 0, log[-1000:]
+style(None)
+print('Preview alpha compositing, full-width labels, theme pane edge, overflow activation, the '
+      'tall preview background under the footer and the rounded preview style passed:', OUT)

@@ -10,6 +10,7 @@
 #include "core/letter_jump.h"
 #include "menus/console_view.h"
 #include "menus/game_menu.h"
+#include "menus/preview_config.h"
 #include "ui/list_video.h"
 #include "ui/menu_view.h"
 #include "ui/name_input.h"
@@ -116,6 +117,7 @@ typedef struct {
     MainUIContext home_context;
     MainUIGameMenu game_menu;          /* game-menu.json, read once at startup */
     MainUIConsoleView console_view;    /* console-view.json, read once at startup */
+    MainUIPreviewStyle preview_style;  /* preview.json, read once at startup */
     Uint32 carousel_last_direction_at; /* Last accepted Carousel Left/Right movement. */
     bool carousel_direction_paced;     /* Timestamp valid, including tick zero. */
     int carousel_pending_direction;    /* At most one deferred Left (-1) or Right (+1). */

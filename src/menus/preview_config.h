@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#ifndef MAINUI_PREVIEW_CONFIG_H
+#define MAINUI_PREVIEW_CONFIG_H
+#include <stdbool.h>
+#include <stdint.h>
+
+/* .tmp_update/config/preview.json: how a list's cover or video preview is
+ * framed, the user's choice whatever the theme:
+ *   {"style": "rounded", "radius": 8, "padding": 6, "color": "#000000",
+ *    "opacity": 25}
+ * "style" "classic" (the default) draws previews as always. "rounded"
+ * rounds a cover's corners by radius (0 to 24 px) and draws a rounded,
+ * semi-transparent underlay of color (#RRGGBB) at opacity (0 to 100 %)
+ * padding px (0 to 16) around a cover or video. A missing or invalid value
+ * keeps its default; radius and opacity both 0 is classic. */
+typedef struct {
+    bool rounded; /* "rounded", with corners, an underlay or both */
+    int radius, padding, opacity;
+    uint8_t red, green, blue;
+} MainUIPreviewStyle;
+
+/* Parse text (NULL: the defaults). False, with the defaults, when it is not
+ * a JSON object. */
+bool mainui_preview_style_parse(MainUIPreviewStyle *style, const char *text);
+/* Read directory/preview.json; a malformed file logs one line. Never fails:
+ * missing or unreadable is classic. */
+void mainui_preview_style_load(MainUIPreviewStyle *style, const char *directory);
+#endif

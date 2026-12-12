@@ -4,6 +4,7 @@
 #include "catalog/catalog.h"
 #include "catalog/library.h"
 #include "menus/console_view.h"
+#include "menus/preview_config.h"
 #include "ui/theme.h"
 #include <stdatomic.h>
 
@@ -54,6 +55,20 @@ typedef struct {
     const MainUILibrary *prefetch_library;
     char prefetch_directory[MAINUI_PATH_MAX];
     int prefetch_selected, prefetch_folder, prefetch_next;
+
+    /* preview.json's rounded style, for the picture shown only; allocated
+     * when first drawn, never in classic. */
+    struct {
+        SDL_Surface *underlay; /* for the size and style below */
+        int width, height, radius;
+        MainUIPreviewStyle style;
+        SDL_Surface *rounded;      /* a cover's rounded copy */
+        const SDL_Surface *source; /* that cover, a cache surface */
+        char source_key[MAINUI_PATH_MAX];
+        int rounded_radius;
+        uint8_t corner[24 * 24]; /* coverage of a corner of corner_radius */
+        int corner_radius;
+    } effect;
 } MainUIPreview;
 
 /* Decode uncached selection first, then n+1, n+2, n-1 and n-2 on one worker.
@@ -71,8 +86,12 @@ void mainui_preview_update(MainUIPreview *preview, MainUICatalog *catalog,
 int mainui_preview_edge(const MainUITheme *theme);
 void mainui_preview_draw(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen);
 /* As mainui_preview_draw(), with image (a video frame) in place of the
- * cover, or the cover when image is NULL. */
+ * cover, or the cover when image is NULL. With style "rounded"
+ * (preview.json), a semi-transparent rounded underlay padding px around the
+ * picture, within the preview pane and the current clip, and a cover's
+ * corners rounded (a video's stay square); NULL or classic draws as always. */
 void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
-                               SDL_Surface *screen, SDL_Surface *image);
+                               SDL_Surface *screen, SDL_Surface *image,
+                               const MainUIPreviewStyle *style);
 void mainui_preview_close(MainUIPreview *preview);
 #endif

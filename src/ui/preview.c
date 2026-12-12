@@ -4,6 +4,7 @@
 #include "ui/artwork.h"
 #include "ui/carousel_worker.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *json_string(const cJSON *object, const char *key)
@@ -24,6 +25,12 @@ void mainui_preview_close(MainUIPreview *preview)
         if (preview->cache[i].image) {
             SDL_FreeSurface(preview->cache[i].image);
         }
+    }
+    if (preview->effect.underlay) {
+        SDL_FreeSurface(preview->effect.underlay);
+    }
+    if (preview->effect.rounded) {
+        SDL_FreeSurface(preview->effect.rounded);
     }
     *preview = (MainUIPreview){0};
 }
@@ -270,6 +277,12 @@ static void cache_image(MainUIPreview *preview, const char *path, SDL_Surface *s
         if (preview->image == preview->cache[slot].image) {
             preview->image = NULL;
         }
+        if (preview->effect.source == preview->cache[slot].image) {
+            /* Its rounded copy goes with it: the address may come back. */
+            SDL_FreeSurface(preview->effect.rounded);
+            preview->effect.rounded = NULL;
+            preview->effect.source = NULL;
+        }
         SDL_FreeSurface(preview->cache[slot].image);
     }
     snprintf(preview->cache[slot].key, sizeof preview->cache[slot].key, "%s", path);
@@ -401,12 +414,174 @@ int mainui_preview_edge(const MainUITheme *theme)
 
 void mainui_preview_draw(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen)
 {
-    mainui_preview_draw_image(preview, theme, screen, NULL);
+    mainui_preview_draw_image(preview, theme, screen, NULL, NULL);
+}
+
+/* Coverage, 0 to 255, of each pixel of a radius x radius corner square
+ * whose rounded corner is at [0]: 4x4 samples per pixel against a circle of
+ * radius centred at (radius, radius). */
+static void corner_coverage(uint8_t *mask, int radius)
+{
+    for (int y = 0; y < radius; y++) {
+        for (int x = 0; x < radius; x++) {
+            int inside = 0;
+            for (int sy = 0; sy < 4; sy++) {
+                for (int sx = 0; sx < 4; sx++) {
+                    float dx = (float)radius - ((float)x + ((float)sx + 0.5f) / 4.0f);
+                    float dy = (float)radius - ((float)y + ((float)sy + 0.5f) / 4.0f);
+                    inside += dx * dx + dy * dy <= (float)(radius * radius);
+                }
+            }
+            mask[y * radius + x] = (uint8_t)(inside * 255 / 16);
+        }
+    }
+}
+
+/* Multiply the alpha of image's four radius-sized corners by mask. image is
+ * 32-bit with an alpha channel. */
+static void round_corners(SDL_Surface *image, int radius, const uint8_t *mask)
+{
+    if (SDL_MUSTLOCK(image) && SDL_LockSurface(image)) {
+        return;
+    }
+    const SDL_PixelFormat *format = image->format;
+    for (int y = 0; y < radius; y++) {
+        for (int x = 0; x < radius; x++) {
+            int corners[4][2] = {{x, y},
+                                 {image->w - 1 - x, y},
+                                 {x, image->h - 1 - y},
+                                 {image->w - 1 - x, image->h - 1 - y}};
+            for (int c = 0; c < 4; c++) {
+                Uint32 *pixel = (Uint32 *)((Uint8 *)image->pixels + corners[c][1] * image->pitch) +
+                                corners[c][0];
+                Uint32 alpha = (*pixel & format->Amask) >> format->Ashift;
+                alpha = alpha * mask[y * radius + x] / 255;
+                *pixel = (*pixel & ~format->Amask) | (alpha << format->Ashift);
+            }
+        }
+    }
+    if (SDL_MUSTLOCK(image)) {
+        SDL_UnlockSurface(image);
+    }
+}
+
+/* The underlay for a picture of width x height with corners of radius:
+ * padding px larger each side, its corners radius + padding. */
+static SDL_Surface *make_underlay(int width, int height, int radius,
+                                  const MainUIPreviewStyle *style)
+{
+    int outer = radius + style->padding;
+    int w = width + 2 * style->padding, h = height + 2 * style->padding;
+    outer = outer > w / 2 ? w / 2 : outer > h / 2 ? h / 2 : outer;
+    SDL_Surface *underlay = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 32, 0x00ff0000, 0x0000ff00,
+                                                 0x000000ff, 0xff000000);
+    uint8_t *mask = outer > 0 ? malloc((size_t)outer * (size_t)outer) : NULL;
+    if (!underlay || (outer > 0 && !mask)) {
+        if (underlay) {
+            SDL_FreeSurface(underlay);
+        }
+        free(mask);
+        return NULL;
+    }
+    Uint32 alpha = (Uint32)(style->opacity * 255 + 50) / 100;
+    SDL_FillRect(
+        underlay, NULL,
+        SDL_MapRGBA(underlay->format, style->red, style->green, style->blue, (Uint8)alpha));
+    if (mask) {
+        corner_coverage(mask, outer);
+        round_corners(underlay, outer, mask);
+        free(mask);
+    }
+    SDL_SetAlpha(underlay, SDL_SRCALPHA, SDL_ALPHA_OPAQUE);
+    return underlay;
+}
+
+/* The key the cover is cached under, or "". */
+static const char *cover_key(const MainUIPreview *preview, const SDL_Surface *image)
+{
+    for (int i = 0; i < MAINUI_THUMBNAIL_CACHE_SIZE; ++i) {
+        if (preview->cache[i].image == image) {
+            return preview->cache[i].key;
+        }
+    }
+    return "";
+}
+
+/* The rounded style: false when it could not be prepared, to draw classic. */
+static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen,
+                         SDL_Surface *image, bool video, SDL_Rect place,
+                         const MainUIPreviewStyle *style)
+{
+    int shortest = image->w < image->h ? image->w : image->h;
+    int radius = video ? 0 : style->radius < shortest / 2 ? style->radius : shortest / 2;
+    SDL_Surface *picture = image;
+    if (radius > 0) {
+        const char *key = cover_key(preview, image);
+        if (!preview->effect.rounded || preview->effect.source != image ||
+            preview->effect.rounded_radius != radius || strcmp(preview->effect.source_key, key)) {
+            if (preview->effect.corner_radius != radius) {
+                corner_coverage(preview->effect.corner, radius);
+                preview->effect.corner_radius = radius;
+            }
+            if (preview->effect.rounded) {
+                SDL_FreeSurface(preview->effect.rounded);
+            }
+            preview->effect.rounded = mainui_artwork_software(image);
+            preview->effect.source = image;
+            preview->effect.rounded_radius = radius;
+            snprintf(preview->effect.source_key, sizeof preview->effect.source_key, "%s", key);
+            if (!preview->effect.rounded) {
+                preview->effect.source = NULL;
+                return false;
+            }
+            round_corners(preview->effect.rounded, radius, preview->effect.corner);
+            mainui_artwork_blend(preview->effect.rounded);
+        }
+        picture = preview->effect.rounded;
+    }
+    if (style->opacity > 0) {
+        if (!preview->effect.underlay || preview->effect.width != image->w ||
+            preview->effect.height != image->h || preview->effect.radius != radius ||
+            memcmp(&preview->effect.style, style, sizeof *style)) {
+            if (preview->effect.underlay) {
+                SDL_FreeSurface(preview->effect.underlay);
+            }
+            preview->effect.underlay = make_underlay(image->w, image->h, radius, style);
+            preview->effect.width = image->w;
+            preview->effect.height = image->h;
+            preview->effect.radius = radius;
+            preview->effect.style = *style;
+            if (!preview->effect.underlay) {
+                return false;
+            }
+        }
+        /* Within the preview pane and whatever is being redrawn now. */
+        SDL_Rect clip, pane = {(Sint16)mainui_preview_edge(theme), 60, 0, 360};
+        pane.w = (Uint16)(640 - pane.x);
+        SDL_GetClipRect(screen, &clip);
+        int left = clip.x > pane.x ? clip.x : pane.x;
+        int top = clip.y > pane.y ? clip.y : pane.y;
+        int right = clip.x + clip.w < pane.x + pane.w ? clip.x + clip.w : pane.x + pane.w;
+        int bottom = clip.y + clip.h < pane.y + pane.h ? clip.y + clip.h : pane.y + pane.h;
+        if (right > left && bottom > top) {
+            SDL_Rect inner = {(Sint16)left, (Sint16)top, (Uint16)(right - left),
+                              (Uint16)(bottom - top)};
+            SDL_Rect at = {(Sint16)(place.x - style->padding), (Sint16)(place.y - style->padding),
+                           0, 0};
+            SDL_SetClipRect(screen, &inner);
+            SDL_BlitSurface(preview->effect.underlay, NULL, screen, &at);
+            SDL_SetClipRect(screen, &clip);
+        }
+    }
+    SDL_BlitSurface(picture, NULL, screen, &place);
+    return true;
 }
 
 void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
-                               SDL_Surface *screen, SDL_Surface *image)
+                               SDL_Surface *screen, SDL_Surface *image,
+                               const MainUIPreviewStyle *style)
 {
+    bool video = image != NULL;
     image = image ? image : preview->image;
     if (!image) {
         return;
@@ -420,5 +595,9 @@ void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
     }
     SDL_Rect destination = {(Sint16)(edge + (250 - image->w) / 2),
                             (Sint16)(60 + (360 - image->h) / 2), 0, 0};
+    if (style && style->rounded &&
+        draw_rounded(preview, theme, screen, image, video, destination, style)) {
+        return;
+    }
     SDL_BlitSurface(image, NULL, screen, &destination);
 }

@@ -220,6 +220,27 @@ A game without a video, or a video that cannot be played, keeps its cover, witho
 B, and X where it acts as B, closes the video and stays in the list; held down, it does nothing more until released. Any other button closes it and does what it does in the list: Up and Down select another game, whose video plays after the delay, A launches the game, Right opens Game Info and Select or Menu the context menu, after which the video stays closed.
 A video closed this way does not play again until another game has been selected, also after sleep.
 
+### Preview style
+
+A file named `preview.json` in `.tmp_update/config` sets how covers and inline video previews look in lists: ROM lists, Favorites, Recents, Search results and consoles shown as a list with their cover on. It is yours, whatever the theme; MainUI reads it once at start and never writes it.
+
+```json
+{ "style": "rounded", "radius": 8, "padding": 6, "color": "#000000", "opacity": 25 }
+```
+
+| Key | Meaning | Values | Default |
+|---|---|---|---|
+| `style` | `"classic"` as always, or `"rounded"` | `classic`, `rounded` | `classic` |
+| `radius` | the cover's corners, rounded | 0 to 24 px | 8 |
+| `padding` | how far the underlay reaches past the picture | 0 to 16 px | 6 |
+| `color` | the underlay's color | `#RRGGBB` | `#000000` |
+| `opacity` | the underlay's opacity | 0 to 100 % | 25 |
+
+With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
+The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
+`radius` 0 keeps square corners and `opacity` 0 draws no underlay; both 0 is classic. A missing, invalid or out-of-range value keeps its default, and a missing or malformed file is classic.
+A video preview gets the underlay but keeps square corners, so that its frames still draw as fast as without the style. Nothing changes for full-screen video, Game Info, the console grid and carousel, or the small console pictures.
+
 ## Game-list context menus
 
 `.tmp_update/config/game-menu.json` can reorder and hide the rows of the context menus in ROM lists, Favorites, Recents and Search results. It cannot add actions. This file, with every ID each section knows, gives the default menus:

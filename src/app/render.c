@@ -1337,7 +1337,8 @@ static bool compose_full_frame(MainUIApp *ui)
         /* Row clips must never leak into the next frame's header/background. */
         SDL_SetClipRect(ui->screen, NULL);
         mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen,
-                                  ui->list_video.fullscreen ? NULL : ui->list_video.frame);
+                                  ui->list_video.fullscreen ? NULL : ui->list_video.frame,
+                                  &ui->preview_style);
         ui->theme.footer_preview = footer_preview(ui);
         if (!ui->view.total ||
             (ui->catalog && !ui->library && ui->catalog->depth > 1 && ui->view.total == 1) ||
@@ -1582,7 +1583,8 @@ static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
             }
         }
         SDL_SetClipRect(ui->screen, area);
-        mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen, ui->list_video.frame);
+        mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen, ui->list_video.frame,
+                                  &ui->preview_style);
     }
     SDL_SetClipRect(ui->screen, NULL);
 #ifndef MAINUI_ONION

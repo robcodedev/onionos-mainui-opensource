@@ -193,11 +193,13 @@ int mainui_setup_session(MainUIApp *ui, int argc, char **argv)
         mainui_config_load(&ui->config, ui->config_dir);
         mainui_game_menu_load(&ui->game_menu, ui->config_dir);
         mainui_console_view_load(&ui->console_view, ui->config_dir);
+        mainui_preview_style_load(&ui->preview_style, ui->config_dir);
     }
     else {
         mainui_config_parse(&ui->config, NULL, NULL, NULL, NULL);
         mainui_game_menu_defaults(&ui->game_menu);
         mainui_console_view_parse(&ui->console_view, NULL);
+        mainui_preview_style_parse(&ui->preview_style, NULL);
     }
     /* Console thumbnails: a path as config.json paths are written, absolute
      * (/mnt/SDCARD/...) or from the SD card's root, found on this host. */
