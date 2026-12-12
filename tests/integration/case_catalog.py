@@ -75,6 +75,36 @@ for mode, rompath, imgpath in (
     subprocess.run([str(BUILD / 'fixture-catalog'), str(xml_sd), mode],
                    cwd=ROOT, check=True, timeout=30)
 
+# Search's results database is Search's own (see the fixture's search-owned
+# mode): a deletion journal beside it stays, and its data folder's files are
+# never listed in its place.
+owned = Path(tempfile.mkdtemp(prefix='catalog-search-owned-', dir=BUILD))
+(owned / 'Emu/SEARCH').mkdir(parents=True)
+(owned / 'App/Search/data').mkdir(parents=True)
+(owned / 'Emu/SEARCH/config.json').write_text(json.dumps(dict(
+    label='Search', rompath='../../App/Search/data', imgpath='../../App/Search/data/Imgs',
+    extlist='nes', launch='launch.sh')))
+(owned / 'Emu/SEARCH/launch.sh').write_text('#!/bin/sh\n')
+(owned / 'App/Search/data/Stray.nes').write_bytes(b'')
+(owned / 'Emu/FC').mkdir(parents=True)
+(owned / 'Roms/FC').mkdir(parents=True)
+(owned / 'Emu/FC/config.json').write_text(json.dumps(dict(
+    label='NES', rompath='../../Roms/FC', imgpath='../../Roms/FC/Imgs', extlist='nes')))
+(owned / 'App/Search/data/data_cache6.db.delete.json').write_text('{}')
+database = sqlite3.connect(owned / 'App/Search/data/data_cache6.db')
+database.execute("CREATE TABLE 'data_roms' (id INTEGER PRIMARY KEY AUTOINCREMENT,disp TEXT "
+                 "NOT NULL,path TEXT NOT NULL,imgpath TEXT NOT NULL,type INTEGER DEFAULT 0,"
+                 "ppath TEXT NOT NULL,pinyin TEXT NOT NULL,cpinyin TEXT NOT NULL)")
+database.execute("INSERT INTO data_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) VALUES "
+                 "('Result','/mnt/SDCARD/Emu/FC/launch.sh:/mnt/SDCARD/Roms/FC/Result.nes','',0,"
+                 "'.','','')")
+database.commit()
+database.close()
+before = (owned / 'App/Search/data/data_cache6.db').read_bytes()
+subprocess.run([str(BUILD / 'fixture-catalog'), str(owned), 'search-owned'],
+               cwd=ROOT, check=True, timeout=30)
+assert (owned / 'App/Search/data/data_cache6.db').read_bytes() == before
+
 # An empty or missing extlist lists every file with an extension (NOEXT is
 # left out, as in stock), except the game lists, ROM list caches and deletion
 # copies kept beside the ROMs, and hidden files.

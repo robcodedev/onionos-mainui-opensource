@@ -32,6 +32,25 @@ int main(int argc, char **argv)
     assert(!strcmp(path, "../c"));
     MainUICatalog *c = calloc(1, sizeof *c);
     assert(c && mainui_catalog_open(c, sd, false));
+    if (argc == 3 && !strcmp(argv[2], "search-owned")) {
+        /* Search's database is Search's own: a deletion journal beside it is
+         * left alone, and a scan-only mark does not make MainUI list its data
+         * folder's files instead of its results. */
+        int search = find(&c->pages[0], "Search");
+        assert(search >= 0);
+        char journal[MAINUI_PATH_MAX];
+        snprintf(journal, sizeof journal, "%s/App/Search/data/data_cache6.db.delete.json", sd);
+        assert(mainui_catalog_scan_only(c->pages[0].entries[search].path));
+        assert(mainui_catalog_enter(c, search));
+        MainUICatalogPage *results = &c->pages[c->depth];
+        assert(results->count == 1 && !strcmp(results->entries[0].label, "Result"));
+        FILE *kept = fopen(journal, "r");
+        assert(kept);
+        fclose(kept);
+        mainui_catalog_close(c);
+        free(c);
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "count")) {
         /* Onion's ~ entries are listed and open as before, and are no games
          * in the console's count. */

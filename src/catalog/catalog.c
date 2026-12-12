@@ -1483,9 +1483,14 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
         strcpy(next->cache_file, page->cache_file);
         strcpy(next->cache_table, page->cache_table);
     }
+    /* Search's results database is Search's own: MainUI neither recovers a
+     * ROM deletion into it nor scans its folder in its place. */
+    bool owned_elsewhere =
+        search_database(catalog, catalog->depth ? catalog->pages[1].path : next->path);
     char journal[4096];
     int journal_length = snprintf(journal, sizeof journal, "%s.delete.json", next->cache_file);
-    bool pending_delete = journal_length > 0 && journal_length < (int)sizeof journal &&
+    bool pending_delete = !owned_elsewhere && journal_length > 0 &&
+                          journal_length < (int)sizeof journal &&
                           mainui_delete_journal_present(next->cache_file);
     if (pending_delete && !catalog->depth) {
         MainUIFileLock *lock = mainui_file_lock(next->cache_file);
@@ -1500,7 +1505,7 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
     /* Its cache could not be read even after a rebuild: scan the folder for
      * this visit. A scanned page's children are scanned too, so this covers
      * the console until it is left; the next entry tries the cache again. */
-    bool forced_scan = !catalog->depth && take_scan_only(next->path);
+    bool forced_scan = !catalog->depth && take_scan_only(next->path) && !owned_elsewhere;
     if (forced_scan) {
         next->cache_fallback = next->scan_visit = true;
     }
