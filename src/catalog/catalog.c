@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -255,6 +256,14 @@ static bool contains_text(const char *name, const char *part)
  * the files MainUI and Onion keep beside the ROMs: the game lists, the ROM
  * list caches with their build, journal and deletion files, and the copy of
  * a ROM held while it is deleted. */
+/* Neo Geo's BIOS, which stock always leaves out of a ROM list: neogeo.zip,
+ * in any case. The first letter is checked first, so other names cost one
+ * comparison. */
+static bool neogeo_bios(const char *name)
+{
+    return (name[0] == 'n' || name[0] == 'N') && !strcasecmp(name, "neogeo.zip");
+}
+
 static bool allowed(const char *name, const char *extensions)
 {
     const char *ext = strrchr(name, '.');
@@ -431,10 +440,10 @@ static bool visit(MainUICatalogPage *page, const char *sd, const char *name, boo
         return true;
     }
     /* As stock: with hidebios, a file whose name starts with "[BIOS]" (as
-     * spelled, in any extension) is no game. */
+     * spelled, in any extension) is no game, nor neogeo.zip ever. */
     if (!directory &&
         ((page->hide_bios && !strncmp(name, "[BIOS]", 6)) || !allowed(name, page->extensions) ||
-         cue_beside(scratch->path, page->extensions, scratch->resolved))) {
+         neogeo_bios(name) || cue_beside(scratch->path, page->extensions, scratch->resolved))) {
         return true;
     }
     snprintf(scratch->label, sizeof scratch->label, "%s", name);
