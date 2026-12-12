@@ -6,6 +6,37 @@ The active theme's `config.json` is read. If the active theme has no `config.jso
 Onion's theme overrides from Tweaks (Appearance > Theme overrides), saved in `Saves/CurrentProfile/theme/config.json`, are then applied over it field by field, as Onion does: each field in an object of the overrides (for example `batteryPercentage.size` or `hideLabels.hints`) replaces the theme's, and the object's other fields stay as the theme set them.
 A missing override file changes nothing; one that cannot be read or is not a JSON object is logged and ignored. Files in Onion's profile override folder (`Saves/CurrentProfile/theme/skin/`) take precedence over the theme's own `skin/` files.
 
+## Upgrading a stock theme
+
+A stock theme works unchanged: everything below is optional, and each step stands alone. The sections further down give the details.
+
+1. **`config.json`:** add any of these to the theme's `config.json`. A profile's theme overrides can set them too.
+   - `gamelist.bold`, `gamelist.iconLeftMargin` and `gamelist.searchColor` ([Optional settings](#optional-settings)).
+   - `hideLabels.icons` and `hideLabels.hints` ([Optional settings](#optional-settings)).
+   - `list.valuecolor` and `list.arrows` for Settings' values ([Settings values and arrows](#settings-values-and-arrows)).
+   - `title.align` set to `"left"`, with its pictures ([Left-aligned page headers](#left-aligned-page-headers)).
+   - `dialog` with `"style": "modern"` and its colors ([Modern dialogs](#modern-dialogs)).
+
+   ```json
+   {
+     "gamelist": { "iconLeftMargin": 12, "searchColor": "#9E2C45" },
+     "list": { "valuecolor": "#A3A3A8", "arrows": "selected" },
+     "title": { "align": "left" },
+     "dialog": { "style": "modern" }
+   }
+   ```
+2. **New pictures in `skin/`** ([Optional assets](#optional-assets)): `bg-list-s_N.png` for a row count, `bg-list-popup-s.png` for context menus, `icon-theme.png`, `fixit.png` and `icon-sleep-48.png` for Settings, a wide `icon-game.png` spacer, and `header/` with `header-badge.png` for left-aligned headers.
+3. **Console artwork** ([Optional assets](#optional-assets)):
+   - `consoles/<name>.png` and `consoles/_default.png`: the carousel's and the list cover's pictures. MainUI fits them itself, so one size serves every setting.
+   - `consoles/small-src/<name>.png` and `consoles/small-src/_default.png`: masters for the console list's small row pictures, which are drawn unscaled and so are generated for the row count. Never ship `consoles/small/`.
+4. **Not the theme's:** `console-view.json` (Games and Expert as grid, carousel or list, `carousel.scale`, `row_icon`), the row count and the alternative footer are the user's choices, in Onion's configuration. A theme cannot set them; design for all of them.
+5. **Check before release:**
+   - `list.color` is readable on the selection bar: `list.selectedcolor` is not used ([List colours](#list-colours)).
+   - `total.color` and `grid.color` are readable on `pop-bg.png`, the classic dialog.
+   - Borders and icons at 6 rows and at 20 ([Safe margins and borders](#safe-margins-and-borders)).
+   - The fonts have the characters of the languages offered ([Fonts and languages](#fonts-and-languages)).
+   - Dialogs classic and modern, and the consoles as grid, carousel and list.
+
 ## Optional settings
 
 A theme can set both game-list options in its top-level `config.json`:
