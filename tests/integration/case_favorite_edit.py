@@ -194,6 +194,32 @@ profile.mkdir(parents=True)
 Image.new("RGB", (52, 52), (90, 200, 90)).save(profile / "bg-btn-01-f.png")
 assert keys("keyboard-profile", "ESDE", "").getpixel((24, 126)) == (90, 200, 90)
 shutil.rmtree(keyboard / "Saves")
+# keyboard.color: the field's text and cursor for a dark input.png, and a
+# selection box in that color with black text on it; black without it.
+INK = (244, 244, 245)
+
+
+def field_colors(shot):
+    return {shot.getpixel((x, y)) for x in range(36, 600) for y in range(66, 114)}
+
+
+assert INK not in field_colors(filled) and (0, 0, 0) in field_colors(filled)
+config = json.loads((KEYS / "config.json").read_text())
+config["keyboard"] = {"color": "#F4F4F5"}
+(KEYS / "config.json").write_text(json.dumps(config))
+Image.new("RGB", (592, 52), (30, 30, 30)).save(KEYS / "skin/input.png")
+light = keys("keyboard-color", "ESDE", "Readable")
+assert INK in field_colors(light) and (0, 0, 0) not in field_colors(light)
+chosen = keys("keyboard-color-selected", "ESDES", "Readable")
+assert chosen.getpixel((37, 90)) == INK and (0, 0, 0) in field_colors(chosen)
+(KEYS / "config.json").write_bytes((THEME / "config.json").read_bytes())
+# The profile's config.json can set it alone, over a theme without it.
+override = keyboard / "Saves/CurrentProfile/theme"
+override.mkdir(parents=True)
+(override / "config.json").write_text(json.dumps({"keyboard": {"color": "#F4F4F5"}}))
+assert INK in field_colors(keys("keyboard-color-profile", "ESDE", "Readable"))
+shutil.rmtree(keyboard / "Saves")
+
 # With no keyboard pictures at all, plain keys and a light field instead.
 # The built-in theme without them is linked, or copied where links cannot
 # be made, outside OUT, which may be on FAT (MAINUI_FAT_ROOT).

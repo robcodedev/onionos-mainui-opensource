@@ -700,6 +700,14 @@ static __attribute__((noinline)) void left_title(MainUITheme *t, const cJSON *ti
     t->value_color_set = theme_color(list, "valuecolor", (SDL_Color){0, 0, 0, 1}).unused == 0;
 }
 
+/* keyboard.color, kept out of the caller for the same reason. */
+static __attribute__((noinline)) void keyboard_field(MainUITheme *t, const cJSON *root)
+{
+    t->keyboard_color = theme_color(cJSON_GetObjectItemCaseSensitive(root, "keyboard"), "color",
+                                    (SDL_Color){0, 0, 0, 1});
+    t->keyboard_color_set = t->keyboard_color.unused == 0;
+}
+
 bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, const char *sd,
                           const MainUIConfig *config)
 {
@@ -773,6 +781,7 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     t->font = font_open(t, list_face, font_size);
     t->title_font = font_open(t, json_string(title, "font"), title_size);
     left_title(t, title, list, title_size);
+    keyboard_field(t, root);
     t->color = theme_color(title, "color", t->color);
     const char *color = json_string(list, "color");
     unsigned r, g, b;

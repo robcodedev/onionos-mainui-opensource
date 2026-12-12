@@ -144,6 +144,10 @@ typedef struct {
      * (value_color_set), else in the title color. */
     TTF_Font *parent_font;
     bool value_color_set;
+    /* keyboard.color: the keyboard field's text, cursor and selection box,
+     * for a dark input.png; without it they are black, as in stock. */
+    SDL_Color keyboard_color;
+    bool keyboard_color_set;
     /* Their pictures, decoded the first time a header asks for them and
      * kept with the theme; NULL when missing or not of their exact size. */
     SDL_Surface *header_badge, *header_icons[MAINUI_HEADER_COUNT];

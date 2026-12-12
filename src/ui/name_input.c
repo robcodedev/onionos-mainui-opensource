@@ -461,15 +461,19 @@ static void draw_field(MainUINameInput *input, SDL_Surface *screen, MainUITheme 
         memcpy(shown, input->text, length + 1);
     }
     TTF_Font *font = field_font(theme);
-    /* Selected text is white on a black box: the kept surface is redrawn
-     * when the text or its selection changes. */
+    /* The text and cursor are black, as stock's, or keyboard.color. A
+     * selection is a box in that color, its text white or black, whichever
+     * stands out more. The kept surface is redrawn when the text or its
+     * selection changes. */
+    SDL_Color ink = theme->keyboard_color_set ? theme->keyboard_color : black;
+    SDL_Color selected = ink.r * 299 + ink.g * 587 + ink.b * 114 > 128000 ? black : white;
     if (strcmp(shown, input->shown) || input->field_selected != input->all_selected ||
         (*shown && !input->field_text)) {
         if (input->field_text) {
             SDL_FreeSurface(input->field_text);
         }
         input->field_text =
-            *shown ? TTF_RenderUTF8_Blended(font, shown, input->all_selected ? white : black)
+            *shown ? TTF_RenderUTF8_Blended(font, shown, input->all_selected ? selected : ink)
                    : NULL;
         input->field_selected = input->all_selected;
         strcpy(input->shown, shown);
@@ -500,13 +504,13 @@ static void draw_field(MainUINameInput *input, SDL_Surface *screen, MainUITheme 
              * own clip, but not past the field. */
             SDL_Rect box = {(Sint16)(clip.x - 4), clip.y, (Uint16)(clip.w + 8), clip.h};
             SDL_SetClipRect(screen, &box);
-            fill(screen, x - 4, 90 - height / 2, text->w + 8, height, 0, 0, 0);
+            fill(screen, x - 4, 90 - height / 2, text->w + 8, height, ink.r, ink.g, ink.b);
             SDL_SetClipRect(screen, &clip);
         }
         mainui_blit(screen, text, x, 90 - text->h / 2);
     }
     if (!input->all_selected) {
-        fill(screen, x + advance, 90 - height / 2, 2, height, 0, 0, 0);
+        fill(screen, x + advance, 90 - height / 2, 2, height, ink.r, ink.g, ink.b);
     }
     SDL_SetClipRect(screen, NULL);
 }
