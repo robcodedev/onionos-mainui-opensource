@@ -47,11 +47,29 @@ void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const ch
 /* wifi: the Wi-Fi row's value (mainui_wifi_status_text()). */
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                           const MainUIStockSettings *settings, const char *wifi);
+
 /* favorite[row], for the four rows from view->start (NULL for none): the
  * app is a Favorite, marked with the theme's skin/ic-favorite-mark.png at the
  * row's right. With that image, every row's text stops short of it. */
+/* The selected app's description, too long for its row, scrolls as a long
+ * ROM-list title does, with .romListTitleScroll's settings: enabled, bounce
+ * and speed (px/s); started once its delay has passed; offset (pixels) and
+ * moving (ms) say how far, as for a title. animate is set while it is
+ * shown, from the selection on, so frames keep coming. */
+typedef struct {
+    bool enabled, bounce, started;
+    int speed;
+    uint64_t offset, moving;
+    bool animate;
+} MainUIAppsScroll;
+
 void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
-                      const MainUIViewport *view, const bool *favorite);
+                      const MainUIViewport *view, const bool *favorite, MainUIAppsScroll *scroll);
+/* Only the selected row, over the background, for the description's next
+ * frame; the area drawn, above the footer. */
+SDL_Rect mainui_draw_apps_selected(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                                   const MainUIViewport *view, const bool *favorite,
+                                   MainUIAppsScroll *scroll);
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
                          const char *body);
 /* Draw stock Empty.png at its natural size, centered in the 640x480 surface. */

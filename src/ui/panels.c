@@ -179,8 +179,149 @@ static SDL_Surface *app_icon(MainUITheme *theme, const char *path, bool used[4],
     return icon;
 }
 
+/* Clip to rect, within bound when there is one. */
+static void clip_within(SDL_Surface *screen, SDL_Rect rect, const SDL_Rect *bound)
+{
+    if (bound) {
+        int left = rect.x > bound->x ? rect.x : bound->x;
+        int top = rect.y > bound->y ? rect.y : bound->y;
+        int right = rect.x + rect.w < bound->x + bound->w ? rect.x + rect.w : bound->x + bound->w;
+        int bottom = rect.y + rect.h < bound->y + bound->h ? rect.y + rect.h : bound->y + bound->h;
+        rect = (SDL_Rect){(Sint16)left, (Sint16)top, (Uint16)(right > left ? right - left : 0),
+                          (Uint16)(bottom > top ? bottom - top : 0)};
+    }
+    SDL_SetClipRect(screen, &rect);
+}
+
+static SDL_Surface *apps_selection(MainUITheme *theme)
+{
+    /* Apps constructor 0x1bc80 requests four rows, then sets row height90
+     * at 0x1bc94; it passes bg-list-l.png, not the console-grid tiles. */
+    if (!theme->apps_selection_loaded) {
+        theme->apps_selection = mainui_theme_image(theme, "skin/bg-list-l.png");
+        theme->apps_selection_loaded = true;
+    }
+    return theme->apps_selection;
+}
+
+/* Mark the icons a draw shows first, so a new one never takes the slot of
+ * another visible row. */
+static void mark_icons(MainUITheme *theme, MainUICatalog *apps, const MainUIViewport *view,
+                       bool used[4])
+{
+    for (int i = view->start; i <= view->end; i++) {
+        MainUIEntry *app = mainui_catalog_entry(apps, i);
+        for (int slot = 0; app && app->icon && slot < 4; slot++) {
+            if (theme->app_icon_paths[slot] && !strcmp(theme->app_icon_paths[slot], app->icon)) {
+                used[slot] = true;
+            }
+        }
+    }
+}
+
+/* The selected app's description, wider than its lane: it scrolls as a
+ * long ROM-list title does, after the delay, rolling round or bouncing. */
+static void scroll_description(SDL_Surface *screen, MainUITheme *theme, const char *description,
+                               int x, int y, int width, const SDL_Rect *bound,
+                               MainUIAppsScroll *scroll)
+{
+    SDL_Surface *text =
+        mainui_theme_text(theme, theme->menu_font, description, theme->grid_color[0]);
+    if (!text || width <= 0 || text->w <= width) {
+        mainui_label(screen, theme->menu_font, theme->grid_color[0], description, x, y + 45);
+        return;
+    }
+    scroll->animate = true;
+    clip_within(screen, (SDL_Rect){(Sint16)x, (Sint16)y, (Uint16)width, 90}, bound);
+    if (!scroll->started) {
+        mainui_blit(screen, text, x, y + 45);
+        return;
+    }
+    if (scroll->bounce) {
+        int position = mainui_marquee_bounce(scroll->moving, scroll->speed, text->w - width);
+        SDL_Rect source = {(Sint16)position, 0, (Uint16)width, (Uint16)text->h};
+        SDL_Rect destination = {(Sint16)x, (Sint16)(y + 45), 0, 0};
+        SDL_BlitSurface(text, &source, screen, &destination);
+        return;
+    }
+    MainUIBlit segments[2];
+    int n = mainui_marquee_stream(scroll->offset, 1000, text->w, width, segments);
+    for (int part = 0; part < n; part++) {
+        SDL_Rect source = {(Sint16)segments[part].source_x, 0, (Uint16)segments[part].width,
+                           (Uint16)text->h};
+        SDL_Rect destination = {(Sint16)(x + segments[part].destination_x), (Sint16)(y + 45), 0, 0};
+        SDL_BlitSurface(text, &source, screen, &destination);
+    }
+}
+
+/* Row i of the Apps list; bound, when set, limits what it draws. */
+static void app_row(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                    const MainUIViewport *view, const bool *favorite, int i, bool used[4],
+                    const SDL_Rect *bound, MainUIAppsScroll *scroll)
+{
+    MainUIEntry *app = mainui_catalog_entry(apps, i);
+    if (!app) {
+        return;
+    }
+    SDL_Surface *selection = apps_selection(theme);
+    /* Four 90px rows from y=62, as stock draws them. Each is drawn in
+     * full: the fourth's highlight reaches y=421, over the footer's top
+     * 2 px, as in stock; clipping it at 420 cut off a framed highlight. */
+    int y = 62 + (i - view->start) * 90;
+    SDL_Rect row = {0, (Sint16)y, 640, 90};
+    clip_within(screen, row, bound);
+    if (i == view->selected) {
+        mainui_blit(screen, selection, 0,
+                    y + (selection && selection->h < 90 ? (90 - selection->h) / 2 : 0));
+    }
+    bool borrowed;
+    SDL_Surface *icon = app_icon(theme, app->icon, used, &borrowed);
+    int x = 20;
+    if (icon) {
+        /* Stock 0x20090..0x201e8 reserves a fixed 71px icon lane.
+         * Only icons exceeding the row in both dimensions are center-cropped. */
+        if (icon->w > 90 && icon->h > 90) {
+            SDL_Rect source = {(Sint16)((icon->w - 71) / 2), (Sint16)((icon->h - 71) / 2), 71, 71};
+            SDL_Rect destination = {20, (Sint16)y, 0, 0};
+            SDL_BlitSurface(icon, &source, screen, &destination);
+        }
+        else {
+            mainui_blit(screen, icon, 20, y + (90 - icon->h) / 2);
+        }
+        x = 111;
+        if (!borrowed) {
+            SDL_FreeSurface(icon);
+        }
+    }
+    /* The Favorite mark, unscaled, 20 px from the right and centred in
+     * the row. The text lane ends 6 px before it on a Favorite's row and
+     * 30 px from the right on others: a toggle moves nothing, but shows
+     * or hides the end of a long label. */
+    SDL_Surface *mark = theme->favorite;
+    int mark_x = mark ? 640 - 20 - mark->w : 640;
+    bool marked = mark && favorite && favorite[i - view->start];
+    if (marked) {
+        mainui_blit(screen, mark, mark_x, y + (90 - mark->h) / 2);
+    }
+    int end = marked ? mark_x - 6 : 610;
+    if (mark) {
+        clip_within(screen, (SDL_Rect){0, (Sint16)y, (Uint16)(end > 0 ? end : 0), 90}, bound);
+    }
+    /* With a description the title sits 30 px above it, not stock's 25,
+     * so larger theme fonts keep the two apart. */
+    bool description = app->description && *app->description;
+    mainui_label(screen, theme->menu_font, theme->color, app->label, x,
+                 description ? y + 15 : y + (90 - TTF_FontHeight(theme->menu_font)) / 2);
+    if (description && i == view->selected && scroll && scroll->enabled) {
+        scroll_description(screen, theme, app->description, x, y, end - x, bound, scroll);
+    }
+    else if (description) {
+        mainui_label(screen, theme->menu_font, theme->grid_color[0], app->description, x, y + 45);
+    }
+}
+
 void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
-                      const MainUIViewport *view, const bool *favorite)
+                      const MainUIViewport *view, const bool *favorite, MainUIAppsScroll *scroll)
 {
     bool used[4] = {false};
     /* Stock counts Apps rows as it counts games: 10/15 on row 10 of 15. */
@@ -190,100 +331,38 @@ void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *ap
         mainui_draw_empty(screen, theme);
         return;
     }
-    /* Apps constructor 0x1bc80 requests four rows, then sets row height90
-     * at 0x1bc94; it passes bg-list-l.png, not the console-grid tiles. */
-    if (!theme->apps_selection_loaded) {
-        theme->apps_selection = mainui_theme_image(theme, "skin/bg-list-l.png");
-        theme->apps_selection_loaded = true;
-    }
-    SDL_Surface *selection = theme->apps_selection;
     /* TextMenu 0x1f8b0 draws row separators before selection/text. */
     SDL_Rect content = {0, 60, 640, 360};
     SDL_SetClipRect(screen, &content);
     for (int i = 1; i < 4; i++) {
         mainui_blit(screen, theme->divider, 0, 60 + i * 90);
     }
-    /* Mark the icons this draw shows first, so a new one never takes the
-     * slot of another visible row. */
+    mark_icons(theme, apps, view, used);
     for (int i = view->start; i <= view->end; i++) {
-        MainUIEntry *app = mainui_catalog_entry(apps, i);
-        for (int slot = 0; app && app->icon && slot < 4; slot++) {
-            if (theme->app_icon_paths[slot] && !strcmp(theme->app_icon_paths[slot], app->icon)) {
-                used[slot] = true;
-            }
-        }
+        app_row(screen, theme, apps, view, favorite, i, used, NULL, scroll);
     }
-    for (int i = view->start; i <= view->end; i++) {
-        MainUIEntry *app = mainui_catalog_entry(apps, i);
-        if (!app) {
-            continue;
-        }
-        /* Four 90px rows from y=62, as stock draws them. Each is drawn in
-         * full: the fourth's highlight reaches y=421, over the footer's top
-         * 2 px, as in stock; clipping it at 420 cut off a framed highlight. */
-        int y = 62 + (i - view->start) * 90;
-        SDL_Rect clip = {0, (Sint16)y, 640, 90};
-        SDL_SetClipRect(screen, &clip);
-        if (i == view->selected) {
-            mainui_blit(screen, selection, 0,
-                        y + (selection && selection->h < 90 ? (90 - selection->h) / 2 : 0));
-        }
-        bool borrowed;
-        SDL_Surface *icon = app_icon(theme, app->icon, used, &borrowed);
-        int x = 20;
-        if (icon) {
-            /* Stock 0x20090..0x201e8 reserves a fixed 71px icon lane.
-             * Only icons exceeding the row in both dimensions are center-cropped. */
-            if (icon->w > 90 && icon->h > 90) {
-                SDL_Rect source = {(Sint16)((icon->w - 71) / 2), (Sint16)((icon->h - 71) / 2), 71,
-                                   71};
-                SDL_Rect destination = {20, (Sint16)y, 0, 0};
-                SDL_BlitSurface(icon, &source, screen, &destination);
-            }
-            else {
-                mainui_blit(screen, icon, 20, y + (90 - icon->h) / 2);
-            }
-            x = 111;
-            if (!borrowed) {
-                SDL_FreeSurface(icon);
-            }
-        }
-        /* The Favorite mark, unscaled, 20 px from the right and centred in
-         * the row. The text lane ends 6 px before it on a Favorite's row and
-         * 30 px from the right on others: a toggle moves nothing, but shows
-         * or hides the end of a long label. */
-        SDL_Surface *mark = theme->favorite;
-        int mark_x = mark ? 640 - 20 - mark->w : 640;
-        bool marked = mark && favorite && favorite[i - view->start];
-        if (marked) {
-            mainui_blit(screen, mark, mark_x, y + (90 - mark->h) / 2);
-        }
-        if (mark) {
-            int end = marked ? mark_x - 6 : 610;
-            SDL_Rect lane = {0, (Sint16)y, (Uint16)(end > 0 ? end : 0), 90};
-            SDL_SetClipRect(screen, &lane);
-        }
-        /* With a description the title sits 30 px above it, not stock's 25,
-         * so larger theme fonts keep the two apart. */
-        bool description = app->description && *app->description;
-        mainui_label(screen, theme->menu_font, theme->color, app->label, x,
-                     description ? y + 15 : y + (90 - TTF_FontHeight(theme->menu_font)) / 2);
-        if (description) {
-            mainui_label(screen, theme->menu_font, theme->grid_color[0], app->description, x,
-                         y + 45);
-        }
-    }
-
     SDL_SetClipRect(screen, NULL);
-    /* Icons of rows no longer shown are freed; the shown ones stay. */
-    for (int slot = 0; slot < 4; slot++) {
-        if (!used[slot]) {
-            SDL_FreeSurface(theme->app_icons[slot]);
-            free(theme->app_icon_paths[slot]);
-            theme->app_icons[slot] = NULL;
-            theme->app_icon_paths[slot] = NULL;
-        }
+}
+
+SDL_Rect mainui_draw_apps_selected(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                                   const MainUIViewport *view, const bool *favorite,
+                                   MainUIAppsScroll *scroll)
+{
+    int y = 62 + (view->selected - view->start) * 90;
+    /* Above the footer: the fourth row's highlight over its top 2 px does
+     * not change while the description moves. */
+    SDL_Rect area = {0, (Sint16)y, 640, (Uint16)(y + 90 > 420 ? 420 - y : 90)};
+    SDL_SetClipRect(screen, &area);
+    SDL_FillRect(screen, &area, SDL_MapRGB(screen->format, 24, 24, 24));
+    mainui_blit(screen, theme->background, 0, 0);
+    for (int i = 1; i < 4; i++) {
+        mainui_blit(screen, theme->divider, 0, 60 + i * 90);
     }
+    bool used[4] = {false};
+    mark_icons(theme, apps, view, used);
+    app_row(screen, theme, apps, view, favorite, view->selected, used, &area, scroll);
+    SDL_SetClipRect(screen, NULL);
+    return area;
 }
 
 /* Length of the longest prefix of text, ending at a character boundary, that

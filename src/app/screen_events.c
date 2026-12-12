@@ -278,6 +278,11 @@ bool mainui_screen_apps(MainUIApp *ui, SDLKey key)
         snprintf(ui->message_body, 256, "App launching requires the Onion runtime.");
         SDL_WM_SetCaption("App launch requires the Onion device runtime", NULL);
     }
+    else if (key == SDLK_LEFT) {
+        /* As in a ROM list: the selected description scrolls again from its
+         * start, after the delay. */
+        ui->selected_at = SDL_GetTicks();
+    }
     else {
         int delta = mainui_input_list_delta(key, 4);
         if (delta) {

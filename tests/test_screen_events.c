@@ -1536,11 +1536,26 @@ static void coalesced_marquee(MainUIApp *ui)
     reset(ui);
 }
 
+/* Left in Apps restarts the selected description's scroll, as in a ROM
+ * list, and moves nothing. */
+static void apps_left(MainUIApp *ui)
+{
+    MainUICatalog apps = {0};
+    ui->apps = &apps;
+    ui->apps_view = (MainUIViewport){.selected = 2};
+    ui->selected_at = SDL_GetTicks() - 10000;
+    assert(mainui_screen_apps(ui, SDLK_LEFT));
+    assert(SDL_GetTicks() - ui->selected_at < 1000 && ui->apps_view.selected == 2);
+    ui->apps = NULL;
+    ui->apps_view = (MainUIViewport){0};
+}
+
 int mainui_suite_screen_events(void)
 {
     MainUIApp *ui = calloc(1, sizeof *ui);
     assert(ui);
     settings_windows(ui);
+    apps_left(ui);
     selection_identity(ui);
     carousel_hold_frame(ui);
     carousel_repeat_pacing(ui);

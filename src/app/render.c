@@ -616,6 +616,39 @@ static bool list_partial(const MainUIApp *ui, Uint32 now)
            ui->presented_video == (ui->list_video.frame != NULL);
 }
 
+static Uint32 list_elapsed(const MainUIApp *ui);
+
+/* The selected app's description scrolls with the ROM list's title
+ * settings (.romListTitleScroll), timed as a title is: from the selection,
+ * by paced frames once they run. */
+static MainUIAppsScroll apps_scroll(const MainUIApp *ui)
+{
+    Uint32 elapsed = list_elapsed(ui);
+    unsigned delay = (unsigned)ui->config.scroll_delay;
+    MainUIAppsScroll scroll = {.enabled = ui->config.scroll_status == 2,
+                               .bounce = ui->config.scroll_bounce,
+                               .started = elapsed >= delay,
+                               .speed = ui->config.scroll_speed};
+    if (scroll.started) {
+        bool instant = ui->snapshot || ui->marquee_origin != ui->selected_at;
+        scroll.moving = instant ? elapsed - delay : ui->marquee_steps * MAINUI_MARQUEE_FRAME_MS;
+        scroll.offset = instant ? mainui_marquee_pixels(elapsed - delay, scroll.speed)
+                                : mainui_marquee_step_pixels(ui->marquee_steps, scroll.speed);
+    }
+    return scroll;
+}
+
+/* A scrolling description's next frame: only the selected Apps row. */
+static bool apps_marquee_only(const MainUIApp *ui, Uint32 now)
+{
+    return ui->apps && !ui->details.open && !ui->settings_page.open && !ui->language_open &&
+           !ui->settings_open && idle_unchanged(ui, now, MARQUEE_REPAINT_MS) &&
+           ui->presented_animating && ui->apps_view.total > 0 &&
+           ui->apps_view.selected >= ui->apps_view.start &&
+           ui->apps_view.selected <= ui->apps_view.end &&
+           ui->apps_view.selected - ui->apps_view.start < 4;
+}
+
 /* Scrolling titles otherwise repaint, rotate and flip the whole frame at 30 fps. */
 bool mainui_frame_marquee_only(const MainUIApp *ui, Uint32 now)
 {
@@ -1065,7 +1098,8 @@ static bool compose_full_frame(MainUIApp *ui)
     }
     else if (ui->apps) {
         /* The shown apps that are Favorites, from the list already read. */
-        bool favorite[4] = {false};
+        bool *favorite = ui->apps_favorite;
+        memset(ui->apps_favorite, 0, sizeof ui->apps_favorite);
         for (int i = 0; i < 4 && ui->favorites && ui->favorites->count &&
                         ui->apps_view.start + i < ui->apps_view.total;
              i++) {
@@ -1075,7 +1109,9 @@ static bool compose_full_frame(MainUIApp *ui)
                 cJSON_IsString(rom) && mainui_library_contains(ui->favorites, rom->valuestring);
             cJSON_Delete(record);
         }
-        mainui_draw_apps(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite);
+        MainUIAppsScroll scroll = apps_scroll(ui);
+        mainui_draw_apps(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite, &scroll);
+        ui->animate = ui->animate || scroll.animate;
     }
     else if (ui->home) {
         mainui_menu_draw_home(&ui->menu_view, ui->screen, &ui->menu, &ui->home_view);
@@ -1445,9 +1481,51 @@ static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
     present(ui, areas, count);
 }
 
+static void draw_apps_partial(MainUIApp *ui)
+{
+    Uint32 elapsed = list_elapsed(ui);
+    MainUIAppsScroll scroll = apps_scroll(ui);
+    SDL_Rect area = mainui_draw_apps_selected(ui->screen, &ui->theme, ui->apps, &ui->apps_view,
+                                              ui->apps_favorite, &scroll);
+    ui->animate = scroll.animate || ui->letter_jump.active;
+#ifndef MAINUI_ONION
+    /* Host check: the row drawn alone equals a full frame, pixel for pixel. */
+    if (getenv("MAINUI_VERIFY_PARTIAL")) {
+        static bool reported;
+        size_t size = (size_t)ui->screen->pitch * (size_t)ui->screen->h;
+        void *partial = malloc(size);
+        bool animate = ui->animate;
+        if (partial) {
+            memcpy(partial, ui->screen->pixels, size);
+            ui->animate = ui->letter_jump.active;
+            pinned_elapsed = &elapsed;
+            bool composed = compose_full_frame(ui);
+            pinned_elapsed = NULL;
+            if (composed && memcmp(partial, ui->screen->pixels, size)) {
+                fprintf(stderr, "MAINUI_VERIFY_PARTIAL: Apps row differs from full frame\n");
+                abort();
+            }
+            if (!reported) {
+                fprintf(stderr, "MAINUI_VERIFY_PARTIAL: an Apps description frame matches\n");
+                reported = true;
+            }
+            free(partial);
+        }
+        ui->animate = animate;
+    }
+#else
+    (void)elapsed;
+#endif
+    present(ui, &area, 1);
+}
+
 bool mainui_draw_frame(MainUIApp *ui)
 {
     Uint32 now = SDL_GetTicks();
+    if (apps_marquee_only(ui, now)) {
+        draw_apps_partial(ui);
+        return true;
+    }
     bool row = mainui_frame_marquee_only(ui, now), cover = cover_only(ui, now);
     if (row || cover) {
         /* A cover-only redraw does not recompute whether the title moves. */
