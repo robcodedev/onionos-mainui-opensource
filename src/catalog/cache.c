@@ -16,6 +16,12 @@
 #define CACHE_PROGRESS_INTERVAL 1000
 #define CACHE_MAX_VALUE_BYTES 65536
 
+/* An external database's source console, by launcher directory: its ROM and
+ * artwork folders, read from its config.json. */
+struct CacheSource {
+    char launcher[MAINUI_PATH_MAX], rom_root[MAINUI_PATH_MAX], images[MAINUI_PATH_MAX];
+};
+
 struct MainUICache {
     sqlite3 *database;
     sqlite3_stmt *rows;
@@ -23,9 +29,12 @@ struct MainUICache {
     char rom_root[MAINUI_PATH_MAX];
     int total, folders;
     char table[512], parent[MAINUI_PATH_MAX];
-    bool sensitive, search_results;
-    char search_launcher[MAINUI_PATH_MAX], search_rom_root[MAINUI_PATH_MAX];
-    char search_images[MAINUI_PATH_MAX]; /* Source console's artwork directory. */
+    bool sensitive, external, search;
+
+    /* An external database's source consoles (see cache_source()),
+     * allocated on the first such row. */
+    struct CacheSource *sources;
+    int source_count, source_next;
     char file[4096];
     MainUIFileStamp stamp;
     int data_version;
@@ -58,6 +67,7 @@ void mainui_cache_close(MainUICache *cache)
     }
     sqlite3_finalize(cache->rows);
     sqlite3_close(cache->database);
+    free(cache->sources);
     free(cache);
 }
 
@@ -180,8 +190,9 @@ bool mainui_cache_readonly_open(sqlite3 **out, const char *file, int *budget)
 }
 
 bool mainui_cache_open(MainUICache **out, const char *file, const char *table, const char *parent,
-                       const char *sd_root, const char *rom_root, bool case_sensitive, int *total)
+                       const char *sd_root, const char *rom_root, unsigned flags, int *total)
 {
+    bool case_sensitive = flags & MAINUI_CACHE_CASE_SENSITIVE;
     *out = NULL;
     MainUICache *cache = calloc(1, sizeof *cache);
     if (!cache) {
@@ -200,7 +211,8 @@ bool mainui_cache_open(MainUICache **out, const char *file, const char *table, c
     cache->stamp = mainui_file_stamp(file);
     strcpy(cache->sd_root, sd_root);
     strcpy(cache->rom_root, rom_root);
-    cache->search_results = mainui_search_root(sd_root, rom_root);
+    cache->external = flags & (MAINUI_CACHE_EXTERNAL | MAINUI_CACHE_SEARCH);
+    cache->search = flags & MAINUI_CACHE_SEARCH;
 
     /* Read-only mode also prevents creation of a missing database. Connections,
      * statements and progress callbacks have one owner; worker handoff follows a join.
@@ -272,6 +284,56 @@ static const char *text_column(sqlite3_stmt *row, int column)
     return text && size < MAINUI_PATH_MAX && strlen(text) == (size_t)size ? text : NULL;
 }
 
+enum {
+    CACHE_SOURCES = 8
+};
+
+/* The source console of an external row by its launcher directory: its ROM
+ * folder ("" when its config.json has no usable rompath: absolute ROM paths
+ * need none) and artwork folder. Read once while among the last
+ * CACHE_SOURCES consoles used; NULL when its config.json is unusable. */
+static const struct CacheSource *cache_source(MainUICache *cache, const char *directory)
+{
+    for (int i = 0; i < cache->source_count; i++) {
+        if (!strcmp(cache->sources[i].launcher, directory)) {
+            return &cache->sources[i];
+        }
+    }
+    if (!cache->sources) {
+        cache->sources = calloc(CACHE_SOURCES, sizeof *cache->sources);
+        if (!cache->sources) {
+            return NULL;
+        }
+    }
+    struct CacheSource *source = &cache->sources[cache->source_next];
+    char config[MAINUI_PATH_MAX];
+    if (!mainui_catalog_path(config, cache->sd_root, directory, "config.json")) {
+        return NULL;
+    }
+    char *text = mainui_read_text(config, 1024 * 1024);
+    cJSON *json = text ? cJSON_Parse(text) : NULL;
+    const cJSON *root = cJSON_GetObjectItemCaseSensitive(json, "rompath");
+    const cJSON *images = cJSON_GetObjectItemCaseSensitive(json, "imgpath");
+    bool ok = mainui_catalog_path(source->images, cache->sd_root, directory,
+                                  cJSON_IsString(images) ? images->valuestring : "Imgs");
+    if (!cJSON_IsString(root) ||
+        !mainui_catalog_path(source->rom_root, cache->sd_root, directory, root->valuestring)) {
+        source->rom_root[0] = 0; /* Absolute ROM paths do not need rompath. */
+    }
+    cJSON_Delete(json);
+    free(text);
+    if (!ok) {
+        source->launcher[0] = 0;
+        return NULL;
+    }
+    snprintf(source->launcher, sizeof source->launcher, "%s", directory);
+    cache->source_next = (cache->source_next + 1) % CACHE_SOURCES;
+    if (cache->source_count < CACHE_SOURCES) {
+        cache->source_count++;
+    }
+    return source;
+}
+
 static bool decode_row(MainUICache *cache, MainUIEntry *entry)
 {
     const char *label = text_column(cache->rows, 0);
@@ -284,7 +346,7 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
     /* Stock cache rows use 0 for games and 1 for folders. The patcher's parent
      * row uses 2 but is synthesized by its query, never stored in the cache.
      */
-    if (!label || !path || (!*path && !(cache->search_results && type == 1)) || !artwork ||
+    if (!label || !path || (!*path && !(cache->search && type == 1)) || !artwork ||
         sqlite3_column_type(cache->rows, 3) != SQLITE_INTEGER || (type != 0 && type != 1) ||
         !mainui_catalog_path(host_path, cache->sd_root, cache->rom_root, path) ||
         (*artwork && !mainui_catalog_path(image_path, cache->sd_root, cache->rom_root, artwork))) {
@@ -293,17 +355,22 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
     }
 
     const char *search_images = "";
-    if (cache->search_results && type == 0) {
+    if (cache->external && type == 0) {
         const char *separator = strstr(path, "launch.sh:");
         if (separator) {
-            char launch[MAINUI_PATH_MAX], directory[MAINUI_PATH_MAX], config[MAINUI_PATH_MAX];
+            /* The launcher's spelling is copied to the heap: this
+             * function's stack is already large. */
+            char directory[MAINUI_PATH_MAX];
             size_t length = (size_t)(separator - path) + strlen("launch.sh");
-            if (length >= sizeof launch) {
+            char *launch = length < MAINUI_PATH_MAX ? malloc(length + 1) : NULL;
+            if (!launch) {
                 return false;
             }
             memcpy(launch, path, length);
             launch[length] = 0;
-            if (!mainui_catalog_path(directory, cache->sd_root, cache->sd_root, launch)) {
+            bool resolved = mainui_catalog_path(directory, cache->sd_root, cache->sd_root, launch);
+            free(launch);
+            if (!resolved) {
                 return false;
             }
             entry->launch = duplicate_text(directory);
@@ -313,54 +380,32 @@ static bool decode_row(MainUICache *cache, MainUIEntry *entry)
             }
             *slash = 0;
             const char *rom = path + length + 1;
-            /* Results carry no artwork, so resolve the source console's ROM and
-             * image directories from its config once per consecutive launcher. */
-            if (strcmp(cache->search_launcher, directory)) {
-                if (!mainui_catalog_path(config, cache->sd_root, directory, "config.json")) {
-                    return false;
-                }
-                char *text = mainui_read_text(config, 1024 * 1024);
-                cJSON *json = text ? cJSON_Parse(text) : NULL;
-                const cJSON *root = cJSON_GetObjectItemCaseSensitive(json, "rompath");
-                const cJSON *images = cJSON_GetObjectItemCaseSensitive(json, "imgpath");
-                bool ok =
-                    mainui_catalog_path(cache->search_images, cache->sd_root, directory,
-                                        cJSON_IsString(images) ? images->valuestring : "Imgs");
-                if (!cJSON_IsString(root) ||
-                    !mainui_catalog_path(cache->search_rom_root, cache->sd_root, directory,
-                                         root->valuestring)) {
-                    /* Absolute ROM paths do not need rompath. */
-                    cache->search_rom_root[0] = 0;
-                }
-                cJSON_Delete(json);
-                free(text);
-                if (!ok) {
-                    return false;
-                }
-                strcpy(cache->search_launcher, directory);
+            const struct CacheSource *source = cache_source(cache, directory);
+            if (!source) {
+                return false;
             }
             if (*rom == '/') {
                 if (!mainui_catalog_path(host_path, cache->sd_root, directory, rom)) {
                     return false;
                 }
             }
-            else if (!*cache->search_rom_root ||
-                     !mainui_catalog_path(host_path, cache->sd_root, cache->search_rom_root, rom)) {
+            else if (!*source->rom_root ||
+                     !mainui_catalog_path(host_path, cache->sd_root, source->rom_root, rom)) {
                 return false;
             }
-            search_images = cache->search_images;
+            search_images = source->images;
         }
     }
     /* Search owns virtual folders (empty filesystem path, display-label key)
      * and action arguments. Keep action tokens intact for its launch script. */
-    if (cache->search_results && type == 0 &&
+    if (cache->search && type == 0 &&
         (!strcmp(path, "search") || !strcmp(path, "clear") || !strncmp(path, "setstate:", 9))) {
         snprintf(host_path, sizeof host_path, "%s", path);
     }
     entry->label = duplicate_text(label);
     entry->path = duplicate_text(host_path);
-    const char *key = cache->search_results && type == 1 ? label : path;
-    if (!cache->search_results && type == 1 && path[0] == '/') {
+    const char *key = cache->search && type == 1 ? label : path;
+    if (!cache->search && type == 1 && path[0] == '/') {
         size_t root = strlen(cache->rom_root);
         if (strncmp(host_path, cache->rom_root, root) || host_path[root] != '/') {
             /* A folder outside the console's ROM folder: damaged content. */

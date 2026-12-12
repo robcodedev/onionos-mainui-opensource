@@ -408,6 +408,11 @@ static bool visit(MainUICatalogPage *page, const char *sd, const char *name, boo
             entry->shortname = cJSON_IsNumber(shortname) && shortname->valueint != 0;
             const cJSON *hidebios = cJSON_GetObjectItemCaseSensitive(json, "hidebios");
             entry->hide_bios = cJSON_IsNumber(hidebios) && hidebios->valueint != 0;
+            /* Exactly 1; anything else is an ordinary console. Search's own
+             * folder needs no setting, as before. */
+            const cJSON *external = cJSON_GetObjectItemCaseSensitive(json, "externalcache");
+            entry->external = (cJSON_IsNumber(external) && external->valuedouble == 1) ||
+                              mainui_search_root(sd, entry->path);
             entry->launch = duplicate_text(scratch->launch);
             if (!entry->config || !entry->raw_rompath || !entry->raw_imgpath || !entry->launch) {
                 ok = false;
@@ -1129,11 +1134,13 @@ static bool build_cache_unlogged(MainUICatalog *catalog, int system, bool replac
     if (n < 0 || n >= (int)sizeof file) {
         return false;
     }
-    if (search_database(catalog, path)) {
+    if (catalog->pages[0].entries[system].external) {
+        /* Another program writes it: MainUI only uses it as it is. */
         bool exists = mainui_file_stamp(file).exists;
         if (!exists) {
-            snprintf(catalog->error, sizeof catalog->error,
-                     "Run Search to create its results database.");
+            snprintf(catalog->error, sizeof catalog->error, "%s",
+                     search_database(catalog, path) ? "Run Search to create its results database."
+                                                    : "Game collection unavailable.");
         }
         return exists;
     }
@@ -1210,6 +1217,9 @@ bool mainui_catalog_remove_cache(MainUICatalog *catalog, int system)
     if (!catalog->pages[0].entries[system].directory) {
         return true; /* A standalone Expert launcher has no ROM cache. */
     }
+    if (catalog->pages[0].entries[system].external) {
+        return true; /* Search or another program owns this database. */
+    }
     const char *root = catalog->pages[0].entries[system].path;
     errno = 0;
     if (!mainui_directory_within(root, catalog->sd)) {
@@ -1219,9 +1229,6 @@ bool mainui_catalog_remove_cache(MainUICatalog *catalog, int system)
             return true;
         }
         return rom_root_ready(catalog, root);
-    }
-    if (search_database(catalog, root)) {
-        return true; /* Search owns these results. */
     }
     const char *name = strrchr(root, '/');
     name = name ? name + 1 : root;
@@ -1358,6 +1365,31 @@ static bool search_database(const MainUICatalog *catalog, const char *root)
     return mainui_search_root(catalog->sd, root);
 }
 
+/* How mainui_cache_open() reads page `next`'s database. Kept out of line:
+ * mainui_catalog_enter()'s stack is already large. */
+static __attribute__((noinline)) unsigned cache_flags(const MainUICatalog *catalog,
+                                                      const MainUICatalogPage *next)
+{
+    unsigned flags = catalog->case_sensitive ? MAINUI_CACHE_CASE_SENSITIVE : 0;
+    if (next->external) {
+        flags |= search_database(catalog, catalog->depth ? catalog->pages[1].path : next->path)
+                     ? MAINUI_CACHE_EXTERNAL | MAINUI_CACHE_SEARCH
+                     : MAINUI_CACHE_EXTERNAL;
+    }
+    return flags;
+}
+
+bool mainui_catalog_external_system(const MainUICatalog *catalog, int index)
+{
+    return index >= 0 && index < catalog->pages[0].count &&
+           catalog->pages[0].entries[index].external;
+}
+
+bool mainui_catalog_external_results(const MainUICatalog *catalog)
+{
+    return catalog->depth > 0 && catalog->pages[1].external;
+}
+
 bool mainui_catalog_search_system(const MainUICatalog *catalog, int index)
 {
     return index >= 0 && index < catalog->pages[0].count &&
@@ -1463,6 +1495,7 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
              catalog->depth ? page->extensions : e->extensions);
     snprintf(next->images, sizeof next->images, "%s", catalog->depth ? page->images : e->images);
     next->hide_bios = catalog->depth ? page->hide_bios : e->hide_bios;
+    next->external = catalog->depth ? page->external : e->external;
     /* Onion src/randomGamePicker/randomGamePicker.c derives both names from
      * the ROM root basename, which can differ from the emulator label.
      */
@@ -1483,10 +1516,9 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
         strcpy(next->cache_file, page->cache_file);
         strcpy(next->cache_table, page->cache_table);
     }
-    /* Search's results database is Search's own: MainUI neither recovers a
-     * ROM deletion into it nor scans its folder in its place. */
-    bool owned_elsewhere =
-        search_database(catalog, catalog->depth ? catalog->pages[1].path : next->path);
+    /* An external database, such as Search's, is its writer's own: MainUI
+     * neither recovers a ROM deletion into it nor scans its folder instead. */
+    bool owned_elsewhere = next->external;
     char journal[4096];
     int journal_length = snprintf(journal, sizeof journal, "%s.delete.json", next->cache_file);
     bool pending_delete = !owned_elsewhere && journal_length > 0 &&
@@ -1510,7 +1542,7 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
         next->cache_fallback = next->scan_visit = true;
     }
     if (!forced_scan && !pending_delete && !catalog->depth && !path_exists(next->cache_file) &&
-        !search_database(catalog, next->path)) {
+        !owned_elsewhere) {
         if (!mainui_catalog_build_cache(catalog, index, false)) {
             char xml[4096];
             struct stat info;
@@ -1538,7 +1570,7 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
     retry_cache:
         if (mainui_cache_open(&next->cache, next->cache_file, next->cache_table,
                               catalog->depth ? e->cache_key : ".", catalog->sd, root,
-                              catalog->case_sensitive, &next->count)) {
+                              cache_flags(catalog, next), &next->count)) {
             next->folder_count = mainui_cache_folder_count(next->cache);
             next->entries = calloc(MAINUI_CACHE_WINDOW, sizeof *next->entries);
             if (next->entries &&
@@ -1559,26 +1591,29 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
             next->entries = NULL;
             mainui_cache_close(next->cache);
             next->cache = NULL;
-            if (damaged && !pending_delete && !catalog->depth && !rebuilt &&
-                !search_database(catalog, next->path) && !mainui_cancelled(catalog->cancel)) {
+            if (damaged && !pending_delete && !catalog->depth && !rebuilt && !owned_elsewhere &&
+                !mainui_cancelled(catalog->cancel)) {
                 rebuilt = true;
                 if (mainui_catalog_repair_cache(catalog, index)) {
                     goto retry_cache;
                 }
             }
         }
-        else if (!pending_delete && !catalog->depth && !rebuilt &&
-                 !search_database(catalog, next->path) && !mainui_cancelled(catalog->cancel) &&
+        else if (!pending_delete && !catalog->depth && !rebuilt && !owned_elsewhere &&
+                 !mainui_cancelled(catalog->cancel) &&
                  cache_needs_repair(next->cache_file, next->cache_table)) {
             rebuilt = true;
             if (mainui_catalog_repair_cache(catalog, index)) {
                 goto retry_cache;
             }
         }
-        if (search_database(catalog, root)) {
-            close_page(next);
+        if (owned_elsewhere) {
+            /* Before close_page(), which clears `root` at the console list. */
             strcpy(catalog->error,
-                   "Cannot read Search database; results preserved. Run Search again.");
+                   search_database(catalog, root)
+                       ? "Cannot read Search database; results preserved. Run Search again."
+                       : "Cannot read game collection. Refresh it externally.");
+            close_page(next);
             return false;
         }
         next->count = next->loaded = next->folder_count = 0;
@@ -1589,10 +1624,11 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
     /* Search's results are its database, which only Search writes: without
      * one, scanning its data folder would list no results or unrelated
      * folders as if they were. */
-    if (!catalog->depth && !forced_scan && search_database(catalog, next->path) &&
-        !path_exists(next->cache_file)) {
+    if (owned_elsewhere) {
+        strcpy(catalog->error, search_database(catalog, root)
+                                   ? "No Search results to show. Run Search again."
+                                   : "Game collection unavailable.");
         close_page(next);
-        strcpy(catalog->error, "No Search results to show. Run Search again.");
         return false;
     }
     if (!scan(next, catalog->sd, false, catalog->case_sensitive, catalog->cancel)) {
@@ -1641,6 +1677,13 @@ cJSON *mainui_catalog_record(MainUICatalog *catalog, int index)
     }
     bool app = catalog->depth == 0;
     const char *launch = entry->launch;
+    bool external = !app && catalog->pages[1].external;
+    if (external && !launch && !search_database(catalog, catalog->pages[1].path)) {
+        /* An external collection's game runs with its own console's
+         * launcher, never the collection's; a row without one runs nothing.
+         * Only Search's own actions run with Search's launcher. */
+        return NULL;
+    }
     if (!app && !launch) {
         int system = catalog->pages[0].view.selected;
         if (mainui_cancelled(catalog->cancel) || system < 0 || system >= catalog->pages[0].count) {
@@ -1651,8 +1694,7 @@ cJSON *mainui_catalog_record(MainUICatalog *catalog, int index)
     char path[MAINUI_PATH_MAX], launcher[MAINUI_PATH_MAX], image[MAINUI_PATH_MAX];
     const char *rom = portable_path(path, catalog->sd, entry->path);
     const char *art = portable_path(image, catalog->sd, entry->artwork);
-    if (!app && !entry->launch && entry->stored_path &&
-        !search_database(catalog, catalog->pages[1].path)) {
+    if (!app && !entry->launch && entry->stored_path && !external) {
         /* The row is the identity, including XML ./ and missing image strings. */
         rom = entry->stored_path;
         art = entry->stored_image;
@@ -1671,7 +1713,7 @@ cJSON *mainui_catalog_record(MainUICatalog *catalog, int index)
             art = entry->stored_image;
         }
     }
-    else if (!app && !entry->launch && !search_database(catalog, catalog->pages[1].path)) {
+    else if (!app && !entry->launch && !external) {
         int system = catalog->pages[0].view.selected;
         if (system < 0 || system >= catalog->pages[0].count) {
             return NULL;

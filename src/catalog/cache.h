@@ -13,12 +13,23 @@ bool mainui_cache_readonly_open(sqlite3 **out, const char *file, int *budget);
 /* One read-only connection and prepared query per open folder. No user/cache
  * writes, extension loading or schema repair. Close after releasing row data. */
 typedef struct MainUICache MainUICache;
+
 /* All arguments must be non-NULL NUL-terminated strings or output pointers.
  * parent is the unmodified cache key (root is "."). Success transfers ownership
  * of *out and sets *total. Failure sets *out=NULL and leaves *total unchanged.
  */
+/* How a database's rows are read (flags): an external one's games carry
+ * their own console's launcher, "<launcher>launch.sh:<ROM>"; Search's also
+ * hold virtual folders and its actions (search, clear, setstate:); names
+ * sort by case when the card's file system does. */
+enum {
+    MAINUI_CACHE_EXTERNAL = 1,
+    MAINUI_CACHE_SEARCH = 2,
+    MAINUI_CACHE_CASE_SENSITIVE = 4
+};
+
 bool mainui_cache_open(MainUICache **out, const char *file, const char *table, const char *parent,
-                       const char *sd, const char *romroot, bool sensitive, int *total);
+                       const char *sd, const char *romroot, unsigned flags, int *total);
 /* Returns owned rows on success; on failure out stays zeroed and *loaded=0.
  * Rows own exact stored ROM/image strings plus resolved host paths; folder
  * query keys are derived relative to the ROM root for stock absolute rows.

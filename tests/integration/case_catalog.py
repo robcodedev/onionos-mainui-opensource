@@ -104,6 +104,81 @@ before = (owned / 'App/Search/data/data_cache6.db').read_bytes()
 subprocess.run([str(BUILD / 'fixture-catalog'), str(owned), 'search-owned'],
                cwd=ROOT, check=True, timeout=30)
 assert (owned / 'App/Search/data/data_cache6.db').read_bytes() == before
+# Opened from the console list, a damaged or missing Search database still
+# asks to run Search again, and is left as it is.
+(owned / 'App/Search/data/data_cache6.db').write_bytes(b'not a database' * 100)
+before = (owned / 'App/Search/data/data_cache6.db').read_bytes()
+subprocess.run([str(BUILD / 'fixture-catalog'), str(owned), 'search-corrupt'],
+               cwd=ROOT, check=True, timeout=30)
+assert (owned / 'App/Search/data/data_cache6.db').read_bytes() == before
+(owned / 'App/Search/data/data_cache6.db').unlink()
+subprocess.run([str(BUILD / 'fixture-catalog'), str(owned), 'search-missing'],
+               cwd=ROOT, check=True, timeout=30)
+assert not (owned / 'App/Search/data/data_cache6.db').exists()
+
+# "externalcache": 1: a console listing another program's database in
+# Search's format, games from several consoles (see the fixture's external
+# modes). MainUI reads it and never writes, scans or removes it.
+collection = Path(tempfile.mkdtemp(prefix='catalog-external-', dir=BUILD))
+for folder, config in (
+        ('GBA', dict(label='Game Boy Advance', rompath='../../Roms/GBA',
+                     imgpath='../../Roms/GBA/Imgs', extlist='gba')),
+        ('GBA2', dict(label='GBA (alternative)', rompath='../../Roms/GBA',
+                      imgpath='../../Roms/GBA/Imgs', extlist='gba')),
+        ('SFC', dict(label='SNES', rompath='../../Roms/SFC', imgpath='../../Roms/SFC/Imgs',
+                     extlist='sfc')),
+        ('ZERO', dict(label='Zero', rompath='../../Roms/ZERO', extlist='zz', externalcache=0)),
+        ('TEXT', dict(label='Text', rompath='../../Roms/TEXT', extlist='zz',
+                      externalcache='1')),
+        ('ALL', dict(label='All games', rompath='../../App/Games/Library',
+                     imgpath='../../App/Games/Library/Imgs', launch='launch.sh',
+                     externalcache=1))):
+    (collection / 'Emu' / folder).mkdir(parents=True)
+    (collection / 'Emu' / folder / 'config.json').write_text(json.dumps(config))
+    (collection / 'Emu' / folder / 'launch.sh').write_text('#!/bin/sh\n')
+for folder in ('GBA', 'SFC', 'ZERO', 'TEXT'):
+    (collection / 'Roms' / folder).mkdir(parents=True)
+library = collection / 'App/Games/Library'
+library.mkdir(parents=True)
+(library / 'Stray.gba').write_bytes(b'')
+(library / 'Library_cache6.db.delete.json').write_text('{}')
+database = sqlite3.connect(library / 'Library_cache6.db')
+database.execute("CREATE TABLE 'Library_roms' (id INTEGER PRIMARY KEY AUTOINCREMENT,disp TEXT "
+                 "NOT NULL,path TEXT NOT NULL,imgpath TEXT NOT NULL,type INTEGER DEFAULT 0,"
+                 "ppath TEXT NOT NULL,pinyin TEXT NOT NULL,cpinyin TEXT NOT NULL)")
+database.execute("CREATE INDEX browse ON 'Library_roms' (ppath,type DESC,disp COLLATE NOCASE)")
+database.executemany(
+    "INSERT INTO Library_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) "
+    "VALUES (?,?,?,0,'.','','')",
+    [('search', 'search', ''),
+     ('Gamma', '/mnt/SDCARD/Emu/GBA/launch.sh:/mnt/SDCARD/Roms/GBA/Gamma.gba', ''),
+     ('Beta', '/mnt/SDCARD/Emu/SFC/launch.sh:Beta.sfc', ''),
+     ('Alpha', '/mnt/SDCARD/Emu/GBA/launch.sh:/mnt/SDCARD/Emu/GBA/../../Roms/GBA/Alpha.gba',
+      '/mnt/SDCARD/Emu/GBA/../../Roms/GBA/Imgs/Alpha.png'),
+     ('Gamma', '/mnt/SDCARD/Emu/GBA2/launch.sh:/mnt/SDCARD/Roms/GBA/Gamma.gba', ''),
+     ('Lost', 'Lost.gba', '')])
+database.commit()
+database.close()
+
+
+def library_files():
+    return {entry.name: entry.read_bytes() for entry in library.iterdir()}
+
+
+before = library_files()
+subprocess.run([str(BUILD / 'fixture-catalog'), str(collection), 'external'],
+               cwd=ROOT, check=True, timeout=30)
+assert library_files() == before, "The collection's folder was changed"
+(library / 'Library_cache6.db').write_bytes(b'not a database' * 100)
+before = library_files()
+subprocess.run([str(BUILD / 'fixture-catalog'), str(collection), 'external-corrupt'],
+               cwd=ROOT, check=True, timeout=30)
+assert library_files() == before, "A damaged collection was changed"
+(library / 'Library_cache6.db').unlink()
+before = library_files()
+subprocess.run([str(BUILD / 'fixture-catalog'), str(collection), 'external-missing'],
+               cwd=ROOT, check=True, timeout=30)
+assert library_files() == before, "A missing collection was created"
 
 # An empty or missing extlist lists every file with an extension (NOEXT is
 # left out, as in stock), except the game lists, ROM list caches and deletion

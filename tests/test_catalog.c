@@ -32,6 +32,81 @@ int main(int argc, char **argv)
     assert(!strcmp(path, "../c"));
     MainUICatalog *c = calloc(1, sizeof *c);
     assert(c && mainui_catalog_open(c, sd, false));
+    if (argc == 3 && !strncmp(argv[2], "external", 8)) {
+        /* "externalcache": 1 makes a console list an external database in
+         * Search's format: its games run with their own consoles' launchers,
+         * and MainUI never builds, repairs, removes or scans it. */
+        int all = find(&c->pages[0], "All games");
+        assert(all >= 0 && mainui_catalog_external_system(c, all) &&
+               !mainui_catalog_search_system(c, all));
+        const char *ordinary[] = {"Game Boy Advance", "SNES", "Zero", "Text"};
+        for (size_t i = 0; i < sizeof ordinary / sizeof *ordinary; i++) {
+            int other = find(&c->pages[0], ordinary[i]);
+            assert(other >= 0 && !mainui_catalog_external_system(c, other));
+        }
+        c->pages[0].view.selected = all;
+        if (!strcmp(argv[2], "external-missing") || !strcmp(argv[2], "external-corrupt")) {
+            assert(!mainui_catalog_enter(c, all) && c->depth == 0);
+            assert(!strcmp(c->error, !strcmp(argv[2], "external-missing")
+                                         ? "Game collection unavailable."
+                                         : "Cannot read game collection. Refresh it externally."));
+            assert(mainui_catalog_build_cache(c, all, true) ==
+                   !strcmp(argv[2], "external-corrupt"));
+            assert(mainui_catalog_remove_cache(c, all));
+            mainui_catalog_close(c);
+            free(c);
+            return 0;
+        }
+        assert(mainui_catalog_scan_only(c->pages[0].entries[all].path));
+        assert(mainui_catalog_enter(c, all) && mainui_catalog_external_results(c));
+        MainUICatalogPage *games = &c->pages[c->depth];
+        assert(games->count == 6);
+        const char *labels[] = {"Alpha", "Beta", "Gamma", "Gamma", "Lost", "search"};
+        for (int i = 0; i < 6; i++) {
+            assert(!strcmp(games->entries[i].label, labels[i]));
+        }
+        char want[MAINUI_PATH_MAX];
+        /* Each game's own console: launcher, ROM and artwork folders. */
+        snprintf(want, sizeof want, "%s/Emu/GBA/launch.sh", sd);
+        assert(!strcmp(games->entries[0].launch, want));
+        snprintf(want, sizeof want, "%s/Roms/GBA/Alpha.gba", sd);
+        assert(!strcmp(games->entries[0].path, want));
+        snprintf(want, sizeof want, "%s/Roms/GBA/Imgs", sd);
+        assert(!strcmp(games->entries[0].images, want));
+        snprintf(want, sizeof want, "%s/Emu/SFC/launch.sh", sd);
+        assert(!strcmp(games->entries[1].launch, want));
+        snprintf(want, sizeof want, "%s/Roms/SFC/Beta.sfc", sd);
+        assert(!strcmp(games->entries[1].path, want));
+        snprintf(want, sizeof want, "%s/Roms/SFC/Imgs", sd);
+        assert(!strcmp(games->entries[1].images, want));
+        /* The same ROM under two consoles keeps each one's launcher. */
+        assert(!strcmp(games->entries[2].path, games->entries[3].path) &&
+               strcmp(games->entries[2].launch, games->entries[3].launch));
+        cJSON *record = mainui_catalog_record(c, 0);
+        assert(record);
+        assert(!strcmp(cJSON_GetObjectItemCaseSensitive(record, "launch")->valuestring,
+                       "/mnt/SDCARD/Emu/GBA/launch.sh"));
+        assert(!strcmp(cJSON_GetObjectItemCaseSensitive(record, "rompath")->valuestring,
+                       "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/Alpha.gba"));
+        assert(!strcmp(cJSON_GetObjectItemCaseSensitive(record, "imgpath")->valuestring,
+                       "/mnt/SDCARD/Emu/GBA/../../Roms/GBA/Imgs/Alpha.png"));
+        cJSON_Delete(record);
+        record = mainui_catalog_record(c, 3);
+        assert(record && !strcmp(cJSON_GetObjectItemCaseSensitive(record, "launch")->valuestring,
+                                 "/mnt/SDCARD/Emu/GBA2/launch.sh"));
+        cJSON_Delete(record);
+        /* A row without its own launcher, or a Search action, runs nothing:
+         * never with the collection's launcher. */
+        assert(!mainui_catalog_record(c, 4) && !mainui_catalog_record(c, 5));
+        assert(mainui_catalog_back(c) && c->depth == 0);
+        /* Refreshing or removing it leaves the database as it is. */
+        assert(mainui_catalog_build_cache(c, all, true));
+        assert(mainui_catalog_repair_cache(c, all));
+        assert(mainui_catalog_remove_cache(c, all));
+        mainui_catalog_close(c);
+        free(c);
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "search-owned")) {
         /* Search's database is Search's own: a deletion journal beside it is
          * left alone, and a scan-only mark does not make MainUI list its data
@@ -47,6 +122,20 @@ int main(int argc, char **argv)
         FILE *kept = fopen(journal, "r");
         assert(kept);
         fclose(kept);
+        mainui_catalog_close(c);
+        free(c);
+        return 0;
+    }
+    if (argc == 3 && (!strcmp(argv[2], "search-corrupt") || !strcmp(argv[2], "search-missing"))) {
+        /* Search's own messages, though entering clears the page's path. */
+        int search = find(&c->pages[0], "Search");
+        assert(search >= 0);
+        c->pages[0].view.selected = search;
+        assert(!mainui_catalog_enter(c, search) && c->depth == 0);
+        assert(!strcmp(c->error,
+                       !strcmp(argv[2], "search-missing")
+                           ? "No Search results to show. Run Search again."
+                           : "Cannot read Search database; results preserved. Run Search again."));
         mainui_catalog_close(c);
         free(c);
         return 0;

@@ -108,6 +108,18 @@ Existing core, catalog, cache-build and 13,002-row cache-reader checks also pass
 
 The [screen contracts](SCREEN_CONTRACTS.md) establish name lookup precedence, parent-row/cache offset separation and independent detail-metadata formats.
 
+## External game databases
+
+A console whose `config.json` has `"externalcache": 1` (exactly the number 1; 0, any other value or a string is an ordinary console) lists a database another program writes, such as a collection of games from many consoles. Search's `App/Search/data` is one without the setting, as before.
+`hide`, `label`, icons, sorting and pictures are as for any console; pictures are named after the Emu folder, lowercased, so `Emu/AllGames` uses `consoles/allgames.png` and `skin/header/consoles/allgames.png`.
+
+The database is the ROM folder's `<folder>_cache6.db` with its `<folder>_roms` table, in Search's format, named after the configured `rompath` folder like any cache: `App/Games/Library` gives `Library_cache6.db` and `Library_roms`. Rows are games, `type` 0 and `ppath` `"."`, in the stock columns, sorted as any cache is; an index on `(ppath, type DESC, disp COLLATE NOCASE)` keeps deep pages quick.
+Each game's `path` is `<launcher>launch.sh:<ROM>`, as in Search's results: the launcher is the game's own console's, `/mnt/SDCARD/Emu/GBA/launch.sh`, and the ROM either a full `/mnt/SDCARD/...` path, kept as spelled in Favorites and Recents, or a path relative to that console's `rompath`.
+`imgpath` is a full `/mnt/SDCARD/...` path or empty; when empty, artwork is looked up in the game's own console's `imgpath`, as for Search. A relative `imgpath` would be read in the database's folder, not the game's console's.
+A game runs with its own console's launcher, never the collection's: a row without `launch.sh:` is listed but does not start, and Search's actions (`search`, `clear`, `setstate:`) are actions only in Search. Each console's `config.json` is read once while among the last eight used, as an A-to-Z list alternates consoles from row to row.
+
+MainUI only reads these databases. It never builds, repairs, rebuilds, removes or scans one, and never recovers a ROM deletion into it: Refresh all roms passes over them as done, a missing one shows "Game collection unavailable.", and one that cannot be read "Cannot read game collection. Refresh it externally." (Search keeps its own messages). Their files are never listed as ROMs.
+
 ## Console-list refresh and detail lookup
 
 Every real console ROM-list context menu ends with **Refresh roms** (language ID 27), including folder, parent, and empty-list selections. It rebuilds only that console's cache and restores the open folder against the rebuilt cache.

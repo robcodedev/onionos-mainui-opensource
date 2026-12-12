@@ -24,6 +24,11 @@ typedef struct {
     /* hidebios in the console's config.json: its scanned ROM lists leave out
      * files whose names start with "[BIOS]", as stock does. */
     bool hide_bios;
+    /* A console whose ROM list is a database another program writes, in
+     * Search's format: "externalcache": 1 in its config.json, or Search's own
+     * App/Search/data. MainUI reads it and never builds, repairs, scans or
+     * removes it. */
+    bool external;
     /* Raw config spelling is part of stock saved-record identity. */
     char *raw_rompath, *raw_imgpath;
     char *config;
@@ -44,6 +49,7 @@ typedef struct {
     char title[256];
     char path[MAINUI_PATH_MAX], extensions[1024], images[MAINUI_PATH_MAX];
     bool hide_bios; /* the console's hidebios, for scans of this page */
+    bool external;  /* the console's external database (see MainUIEntry) */
     MainUIViewport view;
 } MainUICatalogPage;
 
@@ -125,6 +131,11 @@ long long mainui_catalog_game_count(const MainUICatalog *catalog, int system);
 bool mainui_search_root(const char *sd, const char *root);
 /* Console `index` of the grid is the Search system (see mainui_search_root). */
 bool mainui_catalog_search_system(const MainUICatalog *catalog, int index);
+/* Console `index` lists an external database (see MainUIEntry.external),
+ * Search's included. */
+bool mainui_catalog_external_system(const MainUICatalog *catalog, int index);
+/* The open list is such a database's, or a folder in it. */
+bool mainui_catalog_external_results(const MainUICatalog *catalog);
 /* Borrow one row by absolute index. A later accessor may replace the current
  * 64-row cache window; never retain its pointer across accessor/navigation calls.
  * NULL reports an invalid index; cache read failures also set catalog->error.

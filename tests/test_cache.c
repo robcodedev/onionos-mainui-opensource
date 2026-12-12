@@ -96,7 +96,7 @@ int main(int argc, char **argv)
         /* Quoted SQL identifiers and parent strings are data, not SQL syntax. */
         MainUICache *extra = NULL;
         int total = 0, loaded = 0;
-        assert(mainui_cache_open(&extra, p->cache_file, "quoted\"table", ".", c->sd, p->path, false,
+        assert(mainui_cache_open(&extra, p->cache_file, "quoted\"table", ".", c->sd, p->path, 0,
                                  &total));
         MainUIEntry rows[MAINUI_CACHE_WINDOW];
         assert(total == 1 && mainui_cache_window(extra, 0, rows, &loaded) && loaded == 1);
