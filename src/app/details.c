@@ -291,10 +291,33 @@ void mainui_details_key(MainUIDetails *details, MainUICatalog *catalog,
     int target = view->selected, direction = key == SDLK_UP ? -1 : 1;
     for (int checked = 0; checked < total; checked++) {
         target = (target + total + direction) % total;
-        if (!folder(catalog, library, target) &&
-            mainui_details_open(details, catalog, library, favorites, target, details->preview,
-                                config)) {
+        /* A row that cannot be read is not skipped as a folder is: Up or
+         * Down stops at the first, on this game, the failure its own, so B
+         * and A still launch it (visiting that page reports it, and
+         * recovers). With an error kept already, it stays, and no other
+         * window is read. */
+        bool clean = !library && !*catalog->error;
+        if (!library && !clean) {
+            int index = mainui_browser_index(catalog, target);
+            if (index >= 0 && !mainui_catalog_entry_loaded(catalog, index)) {
+                return;
+            }
+        }
+        bool opened = !folder(catalog, library, target) &&
+                      mainui_details_open(details, catalog, library, favorites, target,
+                                          details->preview, config);
+        /* A read that failed once and then read (a lock held a moment too
+         * long) may still have opened the game: the list follows it, so A
+         * and B go to the game shown. */
+        bool failed = clean && *catalog->error;
+        if (failed) {
+            catalog->error[0] = 0;
+        }
+        if (opened) {
             mainui_viewport_move(view, rows, target - view->selected, false);
+            return;
+        }
+        if (failed) {
             return;
         }
     }

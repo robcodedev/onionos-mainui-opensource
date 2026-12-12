@@ -32,6 +32,25 @@ static bool selected_row(MainUICatalog *catalog, int row, bool by_launch, const 
            (!*launch || !entry->launch || !strcmp(entry->launch, launch));
 }
 
+/* selected_row() for the restore's lookup, telling a row that cannot be read
+ * from one that does not match: a read that fails, setting the list's error
+ * where it had none (clean), is tried once more, as a lock held a moment
+ * too long passes; still failing, the row is no match and the error stays,
+ * as for any unreadable page. Not inlined: the caller's frame is large. */
+static __attribute__((noinline)) bool restore_match(MainUICatalog *catalog, int row, bool by_launch,
+                                                    const char *resolved, const char *selected_key,
+                                                    const char *launch, bool clean)
+{
+    if (selected_row(catalog, row, by_launch, resolved, selected_key, launch)) {
+        return true;
+    }
+    if (!clean || !*catalog->error) {
+        return false;
+    }
+    catalog->error[0] = 0;
+    return selected_row(catalog, row, by_launch, resolved, selected_key, launch);
+}
+
 static bool integer(const cJSON *object, const char *key, int *out)
 {
     const cJSON *value = cJSON_GetObjectItemCaseSensitive(object, key);
@@ -438,16 +457,22 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
                 (!*launcher || mainui_catalog_path(launch, sd, sd, launcher))) {
                 int found = -1;
                 int candidate = selected_view.selected;
+                bool clean = !*pending.catalog->error;
                 if (candidate >= 0 && candidate < mainui_browser_count(pending.catalog) &&
-                    selected_row(pending.catalog, candidate, by_launch, resolved, selected_key,
-                                 launch)) {
+                    restore_match(pending.catalog, candidate, by_launch, resolved, selected_key,
+                                  launch, clean)) {
                     found = candidate;
                 }
                 for (int row = 0; found < 0 && row < mainui_browser_count(pending.catalog); row++) {
-                    if (selected_row(pending.catalog, row, by_launch, resolved, selected_key,
-                                     launch)) {
+                    if (restore_match(pending.catalog, row, by_launch, resolved, selected_key,
+                                      launch, clean)) {
                         found = row;
                     }
+                }
+                /* The game found, read: an error only this lookup left, on
+                 * another page, is not the list's, so A launches it. */
+                if (found >= 0 && clean) {
+                    pending.catalog->error[0] = 0;
                 }
                 /* Older handoffs have no virtual-folder key. If multiple
                  * folders share a path, preserve the original selected row. */

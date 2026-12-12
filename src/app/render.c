@@ -405,11 +405,20 @@ void mainui_prepare_frame(MainUIApp *ui)
     /* A letter jump done in this frame moves before the view is saved, so B
      * as the next event, before another frame, keeps the row jumped to. */
     ui->list_labels = (MainUIListLabels){ui->catalog, ui->library, ui->list};
+    /* A jump that cannot read a row of another window stops where it was;
+     * the failure stays the jump's, so A still launches the game selected
+     * (visiting that page reports it, and recovers). An error kept already
+     * stays. */
+    MainUICatalog *jumped = ui->letter_jump.active && !ui->library ? ui->catalog : NULL;
+    bool clean = jumped && !*jumped->error;
     int destination;
     if (mainui_letter_jump_step(&ui->letter_jump, mainui_list_label_at, &ui->list_labels,
                                 &destination)) {
         mainui_viewport_move(&ui->view, ui->config.rows, destination - ui->view.selected, false);
         ui->selected_at = SDL_GetTicks();
+    }
+    if (clean) {
+        jumped->error[0] = 0;
     }
     if (!ui->home && !ui->library && ui->catalog) {
         if (ui->catalog == ui->games) {
