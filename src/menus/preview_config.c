@@ -44,6 +44,7 @@ bool mainui_preview_style_parse(MainUIPreviewStyle *style, const char *text)
     style->padding = number(root, "padding", 0, 16, 6);
     style->opacity = number(root, "opacity", 0, 100, 25);
     style->width = number(root, "width", 160, 480, 0);
+    style->selected_on_top = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "selectedontop"));
     const cJSON *color = cJSON_GetObjectItemCaseSensitive(root, "color");
     if (cJSON_IsString(color) && strlen(color->valuestring) == 7 && color->valuestring[0] == '#') {
         int digits[6];

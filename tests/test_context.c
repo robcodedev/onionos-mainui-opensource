@@ -126,6 +126,26 @@ static void preview_styles(void)
     assert(mainui_preview_style_parse(&style, "{\"style\": \"rounded\", \"width\": 400}") &&
            style.rounded);
     assert(!mainui_preview_style_parse(&style, "{\"width\": 320") && !style.width);
+
+    /* "selectedontop": only true turns it on, whatever the style; never the
+     * camelCase spelling. */
+    static const struct {
+        const char *text;
+        bool on;
+    } tops[] = {{"{\"selectedontop\": true}", true},
+                {"{\"style\": \"rounded\", \"width\": 320, \"selectedontop\": true}", true},
+                {"{\"selectedontop\": false}", false},
+                {"{\"selectedontop\": 1}", false},
+                {"{\"selectedontop\": \"true\"}", false},
+                {"{\"selectedontop\": null}", false},
+                {"{\"selectedOnTop\": true}", false},
+                {"{}", false}};
+
+    for (size_t i = 0; i < sizeof tops / sizeof *tops; i++) {
+        assert(mainui_preview_style_parse(&style, tops[i].text) &&
+               style.selected_on_top == tops[i].on);
+    }
+    assert(mainui_preview_style_parse(&style, NULL) && !style.selected_on_top);
     /* Out of range, fractional or not numbers, and bad colors: defaults. */
     static const char *const bad[] = {
         "{\"style\": \"rounded\", \"radius\": 25, \"padding\": 17, \"opacity\": 101}",

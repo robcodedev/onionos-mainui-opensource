@@ -749,37 +749,54 @@ int mainui_console_slot(const MainUIApp *ui)
 }
 
 /* Where a list's rows end: with preview.json's "width", at the pane while it
- * shows a cover or video, else at the screen's edge. Not inlined: the
- * frame's callers are large. */
-static __attribute__((noinline)) int rows_width(const MainUIApp *ui)
+ * shows a cover or video (shown), else at the screen's edge. Not inlined:
+ * the frame's callers are large. */
+static __attribute__((noinline)) int rows_width(const MainUIApp *ui, bool shown)
 {
-    return ui->theme.preview_width && cover_shown(ui) ? 640 - ui->theme.preview_width : 640;
+    return ui->theme.preview_width && shown ? 640 - ui->theme.preview_width : 640;
 }
 
 /* How far left of the screen's edge a Favorite's mark keeps: clear of the
  * pane while it shows a cover or video, else of stock's 250 px cover; with
  * a spacer icon only of the pane the rows stop at. Not inlined, as
  * rows_width(). */
-static __attribute__((noinline)) int mark_origin(const MainUIApp *ui, bool spacer)
+static __attribute__((noinline)) int mark_origin(const MainUIApp *ui, bool spacer, bool shown)
 {
     if (spacer) {
-        return 640 - rows_width(ui);
+        return 640 - rows_width(ui, shown);
     }
     /* No pane shown, stock's place clear of a cover, whatever the width. */
-    bool shown = cover_shown(ui);
     return ui->config.dynamic_favorite_position && !shown ? 0
            : shown                                        ? mainui_preview_span(&ui->theme)
                                                           : 250;
 }
 
+/* preview.json's "selectedontop": the row of a game list's selection, drawn
+ * over its cover or video, else -1. Game lists only: a console's, a
+ * collection's, Favorites, Recents and Search results, not the list of
+ * consoles. Not inlined, as rows_width(). */
+static __attribute__((noinline)) int row_over(const MainUIApp *ui)
+{
+    int row = ui->view.selected - ui->view.start;
+    bool games = ui->library || (ui->catalog && ui->catalog->depth);
+    if (!ui->preview_style.selected_on_top || !games || !cover_shown(ui) || row < 0 ||
+        row >= ui->config.rows || ui->view.selected >= ui->view.total) {
+        return -1;
+    }
+    return row;
+}
+
 /* One list row, clipped to its own rectangle and to bound when given. Shared
- * by full and partial frames so both compose the row identically. */
-static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *bound)
+ * by full and partial frames so both compose the row identically. over: the
+ * selected row drawn over the preview (row_over()), laid out as if none
+ * were shown. */
+static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *bound, bool over)
 {
     int list_origin = 0;
+    bool shown = cover_shown(ui) && !over;
     /* With preview.json's "width", the rows stop at the pane while it shows
      * a cover or video: selection bar, icons, titles and marks. */
-    int list_width = rows_width(ui);
+    int list_width = rows_width(ui, shown);
     int outer = ui->config.rows <= 9 ? 20 : (ui->config.rows >= 14 ? 15 : 29 - ui->config.rows);
     int gap = ui->config.rows <= 7 ? 15 : (ui->config.rows >= 17 ? 5 : 22 - ui->config.rows);
     int y = 60 + i * ui->config.row_height;
@@ -825,7 +842,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
         ui->theme.favorite && !ui->folder_rows[i]) {
         bool spacer = ui->theme.icon && ui->theme.icon->w >= 120 &&
                       ui->theme.icon->w >= 3 * ui->theme.icon->h;
-        int origin = mark_origin(ui, spacer);
+        int origin = mark_origin(ui, spacer, shown);
         int marker_x = 640 - ui->theme.favorite->w - origin - 20;
         blit(ui->theme.favorite, ui->screen, marker_x,
              y + (ui->config.row_height - ui->theme.favorite->h) / 2);
@@ -840,7 +857,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
     * clip. Only overflow activation uses the live ui->preview edge. */
     int activation_width = available;
     int pane_width = mainui_preview_edge(&ui->theme) - text_x;
-    if (cover_shown(ui) && pane_width > 0 && pane_width < activation_width) {
+    if (shown && pane_width > 0 && pane_width < activation_width) {
         activation_width = pane_width;
     }
     /* A right-to-left title shows its right end, where it begins: with a
@@ -1406,14 +1423,22 @@ static bool compose_full_frame(MainUIApp *ui)
                                            ui->console_view.thumbs, ui->config.rows, ui->snapshot);
         }
         Uint32 elapsed = list_elapsed(ui);
+        int over = row_over(ui);
         for (int i = 0; i < ui->config.rows && ui->view.start + i < ui->view.total; i++) {
-            draw_list_row(ui, i, elapsed, NULL);
+            if (i != over) {
+                draw_list_row(ui, i, elapsed, NULL, false);
+            }
         }
         /* Row clips must never leak into the next frame's header/background. */
         SDL_SetClipRect(ui->screen, NULL);
         mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen,
                                   ui->list_video.fullscreen ? NULL : ui->list_video.frame,
                                   &ui->preview_style);
+        /* "selectedontop": the selected row last, over the preview, once. */
+        if (over >= 0) {
+            draw_list_row(ui, over, elapsed, NULL, true);
+            SDL_SetClipRect(ui->screen, NULL);
+        }
         ui->theme.footer_preview = footer_preview(ui);
         if (!ui->view.total ||
             (ui->catalog && !ui->library && ui->catalog->depth > 1 && ui->view.total == 1) ||
@@ -1621,12 +1646,17 @@ static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
     SDL_Surface *frame = ui->list_video.frame;
     int edge = mainui_preview_edge(&ui->theme);
     bool alone = false;
+    /* "selectedontop": a selected row over the video is drawn again over
+     * each frame that reaches it. */
+    int over = row_over(ui);
+    SDL_Rect over_row = {0, (Sint16)(60 + over * ui->config.row_height), 640,
+                         (Uint16)ui->config.row_height};
     if (cover_area && !row_area && frame && !frame->format->Amask &&
         !(frame->flags & (SDL_SRCALPHA | SDL_SRCCOLORKEY))) {
         SDL_Rect place = video_place(ui, frame, edge);
         SDL_Rect target = place;
         if (place.x >= 0 && place.y >= 0 && place.x + place.w <= ui->screen->w &&
-            place.y + place.h <= ui->screen->h) {
+            place.y + place.h <= ui->screen->h && (over < 0 || !intersect(place, over_row).h)) {
             SDL_SetClipRect(ui->screen, NULL);
             if (SDL_BlitSurface(frame, NULL, ui->screen, &target) == 0) {
                 areas[count++] = place;
@@ -1662,13 +1692,16 @@ static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
         blit(ui->theme.background, ui->screen, 0, 0);
         for (int i = 0; i < ui->config.rows && ui->view.start + i < ui->view.total; i++) {
             int y = 60 + i * ui->config.row_height;
-            if (y < area->y + area->h && y + ui->config.row_height > area->y) {
-                draw_list_row(ui, i, elapsed, area);
+            if (i != over && y < area->y + area->h && y + ui->config.row_height > area->y) {
+                draw_list_row(ui, i, elapsed, area, false);
             }
         }
         SDL_SetClipRect(ui->screen, area);
         mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen, ui->list_video.frame,
                                   &ui->preview_style);
+        if (over >= 0 && intersect(over_row, *area).h) {
+            draw_list_row(ui, over, elapsed, area, true);
+        }
     }
     SDL_SetClipRect(ui->screen, NULL);
 #ifndef MAINUI_ONION

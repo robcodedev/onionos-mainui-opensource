@@ -16,12 +16,15 @@
  * number of px from 160 to 480, whatever the style, gives the preview pane
  * that width, from the screen's right edge: covers fitted within it and
  * 360 px, and the list beside it. Missing or invalid, the pane is as
- * always, by the theme's preview background and 250 px covers. */
+ * always, by the theme's preview background and 250 px covers.
+ * "selectedontop" true draws a game list's selected row over its cover or
+ * video, across the whole screen; anything else, as always. */
 typedef struct {
     bool rounded; /* "rounded", with corners, an underlay or both */
     int radius, padding, opacity;
     uint8_t red, green, blue;
-    int width; /* the pane's width, 160 to 480; 0 as always */
+    int width;            /* the pane's width, 160 to 480; 0 as always */
+    bool selected_on_top; /* "selectedontop": true */
 } MainUIPreviewStyle;
 
 /* Parse text (NULL: the defaults). False, with the defaults, when it is not

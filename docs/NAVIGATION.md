@@ -242,6 +242,7 @@ A file named `preview.json` in `.tmp_update/config` sets how covers and inline v
 | `color` | the underlay's color | `#RRGGBB` | `#000000` |
 | `opacity` | the underlay's opacity | 0 to 100 % | 25 |
 | `width` | the preview pane's width, from the right edge | 160 to 480 px, whole | as always |
+| `selectedontop` | the selected row drawn over the preview | `true`, `false` | `false` |
 
 With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
 The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
@@ -261,6 +262,18 @@ While a cover or video shows, the list's rows stop at the pane: the selection ba
 Without `width`, or with an invalid one, the pane is as always: it starts where the theme's preview background does, and covers fit 250x360. That is not the same as `"width": 250`. Game Info, full-screen video, the console grid and carousel, Saved Games and Apps are not affected.
 Game Info still shows covers at up to 250x360. When the list's cover was made for a wider pane, or smaller to save memory, Game Info reads the picture again when it opens or changes game, and keeps it while that game stays selected; a very large picture can make that a moment slower on the device.
 The theme's `skin/preview-bg.png` is drawn at its own size against the right edge, as always, cut to the pane: narrower, the theme's background shows beside it; wider, its left part is cut off. One 420 px tall runs on beneath the footer, cut the same way. A theme's narrow decorative panel can therefore end inside a wider pane.
+
+### Selected row over the preview
+
+`"selectedontop": true` in `preview.json` draws the selected row of a game list over its cover or video, across the whole screen, so a long title has the room it would have without a cover. Any other value, or none, keeps the rows beside the preview.
+
+```json
+{ "selectedontop": true }
+```
+
+It applies to ROM lists, Favorites, Recents, Search results and collections, with covers and inline videos, with either `style` and with or without `width`. The other rows stay beneath the preview, as always.
+The whole row is drawn over it: the theme's selection bar at its own size and transparency, the icon, the title and a Favorite's mark, laid out as for a game without a cover. A title that fits the screen does not scroll; a longer one scrolls across the whole row, as set in Settings.
+Nothing changes while no cover or video shows, and for the list of consoles, Apps, Game Info, Saved Games, the console grid and carousel, and full-screen video. A selection bar narrower than the screen, or see-through, leaves the preview showing beside or through it.
 
 ## Game-list context menus
 
