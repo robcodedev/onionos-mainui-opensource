@@ -29,10 +29,17 @@ static void footer(SDL_Surface *screen, MainUITheme *theme, int page, int total,
         SDL_BlitSurface(theme->background, &clip, screen, &destination);
     }
     if (preview) {
-        /* Its rows 360 to 419 (420 - 60), at the preview's own edge. */
+        /* Its rows 360 to 419 (420 - 60), against the right edge as above
+         * them; with preview.json's "width", cut to the pane as they are. */
         SDL_Rect rows = {0, 360, (Uint16)preview->w, 60};
-        SDL_Rect destination = {(Sint16)mainui_preview_edge(theme), 420, 0, 0};
+        SDL_Rect destination = {(Sint16)(640 - preview->w), 420, 0, 0};
+        SDL_Rect kept;
+        SDL_GetClipRect(screen, &kept);
+        if (theme->preview_width) {
+            mainui_preview_clip_pane(screen, &kept, mainui_preview_edge(theme), 420, 60);
+        }
         SDL_BlitSurface(preview, &rows, screen, &destination);
+        SDL_SetClipRect(screen, &kept);
     }
     /* Under a popup, the background behind the bar is darkened as the rows
      * above are, before the bar and its hints: where the bar is see-through

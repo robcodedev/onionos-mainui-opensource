@@ -12,11 +12,16 @@
  * rounds a cover's corners by radius (0 to 24 px) and draws a rounded,
  * semi-transparent underlay of color (#RRGGBB) at opacity (0 to 100 %)
  * padding px (0 to 16) around a cover or video. A missing or invalid value
- * keeps its default; radius and opacity both 0 is classic. */
+ * keeps its default; radius and opacity both 0 is classic. "width", a whole
+ * number of px from 160 to 480, whatever the style, gives the preview pane
+ * that width, from the screen's right edge: covers fitted within it and
+ * 360 px, and the list beside it. Missing or invalid, the pane is as
+ * always, by the theme's preview background and 250 px covers. */
 typedef struct {
     bool rounded; /* "rounded", with corners, an underlay or both */
     int radius, padding, opacity;
     uint8_t red, green, blue;
+    int width; /* the pane's width, 160 to 480; 0 as always */
 } MainUIPreviewStyle;
 
 /* Parse text (NULL: the defaults). False, with the defaults, when it is not

@@ -8,7 +8,8 @@
 
 /* A ROM list's video preview: once a game has stayed selected for
  * .romListVideoPreview's delay, its media/videos/<name>.mp4 plays silently
- * in place of its cover, fitted to the cover's 250x360 area, or over the
+ * in place of its cover, fitted to the cover's 250x360 area (or the pane's
+ * width with preview.json's "width", by 360), or over the
  * whole screen, fitted to it, and stops as soon as the selection or the
  * screen changes. One video at a time; its decoder thread runs only while it
  * plays. UI thread only. */
@@ -22,6 +23,7 @@ typedef struct {
     bool waiting;       /* the selection waits for start_at */
     Uint32 start_at;
     bool fullscreen;    /* over the whole screen, not the cover */
+    int width;          /* preview.json's "width", the pane's; 0 for 250 px */
     bool dismissed;     /* closed by a key: not again for this selection */
     bool swallow;       /* B or unbound X closed it: repeat ignored until release */
     SDLKey swallow_key; /* physical key which dismissed the fullscreen video */

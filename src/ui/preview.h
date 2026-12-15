@@ -12,8 +12,15 @@
 
 /* Owns up to 32 scaled thumbnails (at most about 11 MiB at 32 bpp). The selected
  * image borrows a cache surface. Failed reads occupy a slot too. */
+/* With preview.json's "width", covers are larger, so the thumbnails keep to
+ * what 32 legacy ones can take at most: 32 x 250 x 360 x 4 bytes. */
+#define MAINUI_THUMBNAIL_BUDGET (32u * 250u * 360u * 4u)
+
 typedef struct {
     SDL_Surface *image;
+    /* preview.json's "width", 0 as always: covers are fitted within it and
+     * 360 px. Set once at startup; mainui_preview_close() keeps it. */
+    int width;
     /* The console page's thumbnails folder (console-view.json), or NULL:
      * borrowed, set before each request. */
     const char *thumbs;
@@ -27,6 +34,8 @@ typedef struct {
         SDL_Surface *image;
         uint64_t used;
     } cache[MAINUI_THUMBNAIL_CACHE_SIZE];
+
+    uint32_t reduced; /* bit i: cache[i] was scaled down from a larger picture */
 
     /* The consoles of the last 6 saved games whose saved imgpath could not
      * be used (mainui_catalog_source()), by a hash of catalog, launcher and
@@ -42,6 +51,7 @@ typedef struct {
     SDL_Thread *thread;
     atomic_bool done;
     SDL_Surface *decoded;
+    bool decoded_reduced;
     char loading[MAINUI_PATH_MAX];
     bool loading_console;
     /* A console's pictures to try, best first, copied for the worker. */
@@ -83,7 +93,21 @@ void mainui_preview_request_within(MainUIPreview *, MainUICatalog *, const MainU
                                    int selected, Uint32 wait_ms);
 void mainui_preview_update(MainUIPreview *preview, MainUICatalog *catalog,
                            const MainUILibrary *library, int selected);
+/* The preview pane's left edge: 640 less preview.json's "width", else the
+ * theme's preview background's edge, or 390 without one, as always. */
 int mainui_preview_edge(const MainUITheme *theme);
+/* Clip to the part of clip right of edge, from top for height px, as a
+ * pane's picture is cut to it. */
+void mainui_preview_clip_pane(SDL_Surface *screen, const SDL_Rect *clip, int edge, int top,
+                              int height);
+/* The width a cover is centred in, from the edge: the pane's, else 250. */
+int mainui_preview_span(const MainUITheme *theme);
+/* picture scaled down, never up, to fit within width x 360, keeping its
+ * proportions, as covers are; NULL, freeing it, when it cannot be.
+ * *reduced, when given, tells whether it was. */
+SDL_Surface *mainui_preview_scale(SDL_Surface *picture, int width, bool *reduced);
+/* image, a cover the cache holds, was scaled down from a larger picture. */
+bool mainui_preview_reduced(const MainUIPreview *preview, const SDL_Surface *image);
 void mainui_preview_draw(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen);
 /* As mainui_preview_draw(), with image (a video frame) in place of the
  * cover, or the cover when image is NULL. With style "rounded"

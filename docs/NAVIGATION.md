@@ -241,11 +241,26 @@ A file named `preview.json` in `.tmp_update/config` sets how covers and inline v
 | `padding` | how far the underlay reaches past the picture | 0 to 16 px | 6 |
 | `color` | the underlay's color | `#RRGGBB` | `#000000` |
 | `opacity` | the underlay's opacity | 0 to 100 % | 25 |
+| `width` | the preview pane's width, from the right edge | 160 to 480 px, whole | as always |
 
 With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
 The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
 `radius` 0 keeps square corners and `opacity` 0 draws no underlay; both 0 is classic. A missing, invalid or out-of-range value keeps its default, and a missing or malformed file is classic.
 A video preview gets the underlay but keeps square corners, so that its frames still draw as fast as without the style. Nothing changes for full-screen video, Game Info, the console grid and carousel, or the small console pictures.
+
+### Preview width
+
+`width` in `preview.json` gives the preview pane a fixed width, in the screen's 640x480 pixels, from the right edge, between the header and the footer: 320 is half the screen. Any whole number from 160 to 480 works, with either `style`.
+
+```json
+{ "width": 320 }
+```
+
+A cover is scaled down to fit the pane's width and 360 px, never up and never cropped, keeping its proportions, and centred in the pane; a 640x480 cover is 320x240 at 320, a 200x200 one stays 200x200. An inline video is fitted to the pane the same way, as a full-screen one is to the screen.
+While a cover or video shows, the list's rows stop at the pane: the selection bar, icons and titles, which scroll within what is left. A Favorite's mark sits 20 px left of the pane. A game without a cover has the whole width, as always, and its mark stock's place, 20 px left of where a 250 px cover would start, or the right edge with `.romListDynamicFavPos`.
+Without `width`, or with an invalid one, the pane is as always: it starts where the theme's preview background does, and covers fit 250x360. That is not the same as `"width": 250`. Game Info, full-screen video, the console grid and carousel, Saved Games and Apps are not affected.
+Game Info still shows covers at up to 250x360. When the list's cover was made for a wider pane, or smaller to save memory, Game Info reads the picture again when it opens or changes game, and keeps it while that game stays selected; a very large picture can make that a moment slower on the device.
+The theme's `skin/preview-bg.png` is drawn at its own size against the right edge, as always, cut to the pane: narrower, the theme's background shows beside it; wider, its left part is cut off. One 420 px tall runs on beneath the footer, cut the same way. A theme's narrow decorative panel can therefore end inside a wider pane.
 
 ## Game-list context menus
 

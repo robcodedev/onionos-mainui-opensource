@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/details.h"
 #include "app/browser.h"
+#include "ui/artwork.h"
 #include "ui/drawing.h"
 #include "ui/panels.h"
 #include <stdio.h>
@@ -13,6 +14,10 @@ void mainui_details_close(MainUIDetails *details)
     free(details->description_lines);
     free(details->summary);
     mainui_media_close(&details->media);
+    if (details->cover) {
+        SDL_FreeSurface(details->cover->image);
+        free(details->cover);
+    }
     *details = (MainUIDetails){0};
     details->media.sleeping = sleeping;
 }
@@ -598,6 +603,30 @@ bool mainui_details_auto_step(MainUIDetails *details, Uint32 now)
     return true;
 }
 
+/* Game Info's cover as always, within 250 x 360. With preview.json's
+ * "width" the list's covers are fitted to the pane instead: one it scaled
+ * down, or one wider than 250 px, is read again and fitted as always, once
+ * a cover, so Game Info looks as without it. Read in vain, the list's. */
+static SDL_Surface *details_cover(MainUIDetails *details, const MainUITheme *theme,
+                                  SDL_Surface *image)
+{
+    if (!theme->preview_width || !image ||
+        (!mainui_preview_reduced(details->preview, image) && image->w <= 250)) {
+        return image;
+    }
+    if (!details->cover && !(details->cover = calloc(1, sizeof *details->cover))) {
+        return image;
+    }
+    MainUIDetailsCover *cover = details->cover;
+    if (cover->source != image || strcmp(cover->key, details->preview->key)) {
+        SDL_FreeSurface(cover->image);
+        cover->source = image;
+        snprintf(cover->key, sizeof cover->key, "%s", details->preview->key);
+        cover->image = mainui_preview_scale(mainui_artwork_load(details->preview->key), 250, NULL);
+    }
+    return cover->image ? cover->image : image;
+}
+
 void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface *screen)
 {
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 24, 24, 24));
@@ -616,10 +645,15 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
         mainui_blit(screen, theme->favorite, x < 274 ? 274 : x, 60);
     }
     SDL_Surface *image = details->preview && details->preview->image
-                             ? details->preview->image
+                             ? details_cover(details, theme, details->preview->image)
                              : mainui_theme_detail_default(theme);
     if (image) {
+        /* With preview.json's "width", left of the text, should a cover
+         * read in vain be the list's wider one. */
+        SDL_Rect column = {0, 0, 274, 480};
+        SDL_SetClipRect(screen, theme->preview_width ? &column : NULL);
         mainui_blit(screen, image, (250 - image->w) / 2, 67);
+        SDL_SetClipRect(screen, NULL);
     }
     SDL_Rect clip = {274, 98, 360, 322};
     SDL_SetClipRect(screen, &clip);

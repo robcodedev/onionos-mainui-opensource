@@ -337,6 +337,10 @@ int mainui_setup_video(MainUIApp *ui)
     if (ui->sd) {
         mainui_language_load(ui->sd, ui->theme.fallback);
     }
+    /* preview.json's "width", for the pane, its covers and its videos. */
+    ui->theme.preview_width = ui->preview_style.width;
+    ui->preview.width = ui->preview_style.width;
+    ui->list_video.width = ui->preview_style.width;
     /* Which build runs where, for reports that come with only a log. */
     fprintf(stderr, "[startup] Open MainUI %s, device %d, sd %s, theme %s\n", MAINUI_VERSION,
             ui->device_status.model.id, ui->sd ? ui->sd : "-", ui->theme.directory);

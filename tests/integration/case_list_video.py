@@ -288,6 +288,38 @@ for title, message in (("100,200,bounce", "a video preview frame matches"),
     process.kill()
     _, errors = process.communicate(timeout=10)
     assert alive and "differs" not in errors and message in errors, errors
+# preview.json "width": the video fitted to the pane by 360 px, as covers
+# are, and centred in it; the list stops at the pane while it plays; its
+# frames drawn alone, and partial frames, as full frames.
+(CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
+for width in (160, 320, 480):
+    STYLE.write_text(json.dumps({"width": width}))
+    playing = shot(elapsed=1000)
+    points = [(x, y) for x in range(0, 640) for y in range(60, 420)
+              if playing.getpixel((x, y)) == FRAME0]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    found = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+    w = min(width, 320 * 360 // 240)
+    h = 240 * w // 320
+    assert abs(found[2] - found[0] - w) <= 1 and abs(found[3] - found[1] - h) <= 1, \
+        (width, found)
+    assert abs((found[0] + found[2]) / 2 - (640 - width / 2)) <= 1, (width, found)
+    assert abs((found[1] + found[3]) / 2 - 240) <= 1, (width, found)
+STYLE.write_text(json.dumps({"width": 320}))
+for title, message in (("100,200,bounce", "a video preview frame matches"),
+                       (None, "a video frame drawn alone matches")):
+    (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
+    if title:
+        (CONFIG / ".romListTitleScroll").write_text(title)
+    process = subprocess.Popen([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme",
+                                str(ONION_THEME), "--system", "NES"], cwd=ROOT, env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    time.sleep(2.5)
+    alive = process.poll() is None
+    process.kill()
+    _, errors = process.communicate(timeout=10)
+    assert alive and "differs" not in errors and message in errors, (title, errors)
+(CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
 STYLE.unlink()
 print("video previews play in place of the cover or fullscreen after the delay, only on lists; "
       "keys close a fullscreen one, and partial frames match full frames")

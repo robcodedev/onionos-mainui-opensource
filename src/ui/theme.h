@@ -159,6 +159,9 @@ typedef struct {
      * part below y 420 behind their bar (mainui_preview_footer_rows). Not a
      * theme setting. */
     bool footer_preview;
+    /* preview.json's "width": the preview pane's, from the right edge; 0 as
+     * always (mainui_preview_edge()). Set once at startup. */
+    int preview_width;
     SDL_Color grid_color[2], hint_color, title_color, page_color, total_color;
     /* gamelist.searchColor for the matched part of a title in an in-list
      * search; without it (search_color_set false) a colour that stands out

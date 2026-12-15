@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The cover area a video is fitted to (see mainui_preview_draw()). */
+/* The cover area a video is fitted to (see mainui_preview_draw()), without
+ * preview.json's "width". */
 enum {
     COVER_WIDTH = 250,
     COVER_HEIGHT = 360
@@ -130,9 +131,11 @@ void mainui_list_video_start(MainUIListVideo *preview, const char *key, const ch
     if (!path) {
         return;
     }
-    preview->video =
-        mainui_video_open(path, library_dir, screen, fullscreen ? screen->w : COVER_WIDTH,
-                          fullscreen ? screen->h : COVER_HEIGHT, 0);
+    preview->video = mainui_video_open(path, library_dir, screen,
+                                       fullscreen       ? screen->w
+                                       : preview->width ? preview->width
+                                                        : COVER_WIDTH,
+                                       fullscreen ? screen->h : COVER_HEIGHT, 0);
     preview->shown_at = now;
     preview->snapshot = snapshot;
     if (preview->video && snapshot) {

@@ -5,6 +5,13 @@
 #include "ui/media_viewer.h"
 #include "ui/preview.h"
 
+/* Game Info's own cover, for the list's source surface under key. */
+typedef struct {
+    SDL_Surface *image;
+    const SDL_Surface *source;
+    char key[MAINUI_PATH_MAX];
+} MainUIDetailsCover;
+
 /* Owns copied text and metadata; borrows the list preview and source models.
  * UI-thread only. Close before changing/freeing a source model or theme. */
 typedef struct {
@@ -23,6 +30,11 @@ typedef struct {
     char title[4096], system[4096], rom[MAINUI_PATH_MAX];
     MainUIMetadata metadata;
     MainUIPreview *preview;
+
+    /* With preview.json's "width": the cover read again and fitted to 250 x
+     * 360, as always. Owned, allocated when first needed. */
+    MainUIDetailsCover *cover;
+
     /* The shown game, for its cover: borrowed like the list models. */
     MainUICatalog *catalog;
     const MainUILibrary *library;

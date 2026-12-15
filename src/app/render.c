@@ -748,12 +748,38 @@ int mainui_console_slot(const MainUIApp *ui)
     return ui->theme.folder ? ui->theme.folder->w : 48;
 }
 
+/* Where a list's rows end: with preview.json's "width", at the pane while it
+ * shows a cover or video, else at the screen's edge. Not inlined: the
+ * frame's callers are large. */
+static __attribute__((noinline)) int rows_width(const MainUIApp *ui)
+{
+    return ui->theme.preview_width && cover_shown(ui) ? 640 - ui->theme.preview_width : 640;
+}
+
+/* How far left of the screen's edge a Favorite's mark keeps: clear of the
+ * pane while it shows a cover or video, else of stock's 250 px cover; with
+ * a spacer icon only of the pane the rows stop at. Not inlined, as
+ * rows_width(). */
+static __attribute__((noinline)) int mark_origin(const MainUIApp *ui, bool spacer)
+{
+    if (spacer) {
+        return 640 - rows_width(ui);
+    }
+    /* No pane shown, stock's place clear of a cover, whatever the width. */
+    bool shown = cover_shown(ui);
+    return ui->config.dynamic_favorite_position && !shown ? 0
+           : shown                                        ? mainui_preview_span(&ui->theme)
+                                                          : 250;
+}
+
 /* One list row, clipped to its own rectangle and to bound when given. Shared
  * by full and partial frames so both compose the row identically. */
 static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *bound)
 {
     int list_origin = 0;
-    int list_width = 640;
+    /* With preview.json's "width", the rows stop at the pane while it shows
+     * a cover or video: selection bar, icons, titles and marks. */
+    int list_width = rows_width(ui);
     int outer = ui->config.rows <= 9 ? 20 : (ui->config.rows >= 14 ? 15 : 29 - ui->config.rows);
     int gap = ui->config.rows <= 7 ? 15 : (ui->config.rows >= 17 ? 5 : 22 - ui->config.rows);
     int y = 60 + i * ui->config.row_height;
@@ -799,7 +825,7 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
         ui->theme.favorite && !ui->folder_rows[i]) {
         bool spacer = ui->theme.icon && ui->theme.icon->w >= 120 &&
                       ui->theme.icon->w >= 3 * ui->theme.icon->h;
-        int origin = spacer || (ui->config.dynamic_favorite_position && !cover_shown(ui)) ? 0 : 250;
+        int origin = mark_origin(ui, spacer);
         int marker_x = 640 - ui->theme.favorite->w - origin - 20;
         blit(ui->theme.favorite, ui->screen, marker_x,
              y + (ui->config.row_height - ui->theme.favorite->h) / 2);
@@ -1576,6 +1602,15 @@ static bool draw_full_frame(MainUIApp *ui)
  * fill, background, the rows in it, cover. The header (y < 60) and footer
  * (y >= 420) keep their own clips, so nothing else is drawn in the list band
  * on these screens. */
+/* Where a video frame goes, centred in the cover's 250 px or the pane, as
+ * mainui_preview_draw_image() places it. Not inlined, as rows_width(). */
+static __attribute__((noinline)) SDL_Rect video_place(const MainUIApp *ui, const SDL_Surface *frame,
+                                                      int edge)
+{
+    return (SDL_Rect){(Sint16)(edge + (mainui_preview_span(&ui->theme) - frame->w) / 2),
+                      (Sint16)(60 + (360 - frame->h) / 2), (Uint16)frame->w, (Uint16)frame->h};
+}
+
 static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
 {
     SDL_Rect areas[2];
@@ -1588,8 +1623,7 @@ static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
     bool alone = false;
     if (cover_area && !row_area && frame && !frame->format->Amask &&
         !(frame->flags & (SDL_SRCALPHA | SDL_SRCCOLORKEY))) {
-        SDL_Rect place = {(Sint16)(edge + (250 - frame->w) / 2),
-                          (Sint16)(60 + (360 - frame->h) / 2), (Uint16)frame->w, (Uint16)frame->h};
+        SDL_Rect place = video_place(ui, frame, edge);
         SDL_Rect target = place;
         if (place.x >= 0 && place.y >= 0 && place.x + place.w <= ui->screen->w &&
             place.y + place.h <= ui->screen->h) {

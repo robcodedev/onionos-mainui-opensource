@@ -104,6 +104,28 @@ static void preview_styles(void)
            style.rounded && !style.radius && style.opacity == 25);
     assert(mainui_preview_style_parse(&style, "{\"style\": \"rounded\", \"opacity\": 0}") &&
            style.rounded && style.radius == 8 && !style.opacity);
+
+    /* "width": a whole number from 160 to 480, whatever the style; else 0,
+     * the pane as always. */
+    static const struct {
+        const char *text;
+        int width;
+    } widths[] = {{"{\"width\": 160}", 160},   {"{\"width\": 480}", 480},
+                  {"{\"width\": 315}", 315},   {"{\"width\": 250}", 250},
+                  {"{\"width\": 320.0}", 320}, {"{\"style\": \"rounded\", \"width\": 400}", 400},
+                  {"{\"width\": 159}", 0},     {"{\"width\": 481}", 0},
+                  {"{\"width\": 320.5}", 0},   {"{\"width\": \"320\"}", 0},
+                  {"{\"width\": true}", 0},    {"{\"width\": null}", 0},
+                  {"{\"width\": [320]}", 0},   {"{\"width\": -320}", 0},
+                  {"{\"width\": 1e400}", 0},   {"{}", 0}};
+
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; i++) {
+        assert(mainui_preview_style_parse(&style, widths[i].text) &&
+               style.width == widths[i].width);
+    }
+    assert(mainui_preview_style_parse(&style, "{\"style\": \"rounded\", \"width\": 400}") &&
+           style.rounded);
+    assert(!mainui_preview_style_parse(&style, "{\"width\": 320") && !style.width);
     /* Out of range, fractional or not numbers, and bad colors: defaults. */
     static const char *const bad[] = {
         "{\"style\": \"rounded\", \"radius\": 25, \"padding\": 17, \"opacity\": 101}",

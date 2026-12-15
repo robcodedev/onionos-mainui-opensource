@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ui/preview.h"
 #include "menus/console_view.h"
+#include "platform/timing.h"
 #include "ui/artwork.h"
 #include "ui/carousel_worker.h"
 #include <stdio.h>
@@ -15,6 +16,7 @@ static const char *json_string(const cJSON *object, const char *key)
 
 void mainui_preview_close(MainUIPreview *preview)
 {
+    int width = preview->width;
     if (preview->thread) {
         SDL_WaitThread(preview->thread, NULL);
     }
@@ -33,6 +35,7 @@ void mainui_preview_close(MainUIPreview *preview)
         SDL_FreeSurface(preview->effect.rounded);
     }
     *preview = (MainUIPreview){0};
+    preview->width = width;
 }
 
 static uint64_t mix(uint64_t hash, const void *data, size_t length)
@@ -150,16 +153,22 @@ static bool image_path(MainUIPreview *preview, char out[MAINUI_PATH_MAX], MainUI
     return mainui_catalog_path(out, catalog->sd, images, png);
 }
 
-static SDL_Surface *scale_image(SDL_Surface *image)
+SDL_Surface *mainui_preview_scale(SDL_Surface *image, int bound, bool *reduced)
 {
+    if (reduced) {
+        *reduced = false;
+    }
     if (!image) {
         return NULL;
     }
     /* Opaque cover art is drawn as a plain copy, not blended: it is drawn
      * again on every frame of a scrolling title. */
-    if (image->w <= 250 && image->h <= 360) {
+    if (image->w <= bound && image->h <= 360) {
         mainui_artwork_blend(image);
         return image;
+    }
+    if (reduced) {
+        *reduced = true;
     }
     /* Normalize indexed artwork before stretching: a new paletted surface would
      * otherwise have an unrelated palette. Keep alpha for theme compositing. */
@@ -170,7 +179,7 @@ static SDL_Surface *scale_image(SDL_Surface *image)
     }
     image = normalized;
     /* Downscale only, preserving aspect ratio. */
-    int width = 250, height = (int)((int64_t)image->h * 250 / image->w);
+    int width = bound, height = (int)((int64_t)image->h * bound / image->w);
     if (height > 360) {
         height = 360;
         width = (int)((int64_t)image->w * 360 / image->h);
@@ -199,10 +208,13 @@ static SDL_Surface *scale_image(SDL_Surface *image)
 /* The listed console cover follows the carousel's fallback order without
  * probing the SD card on every frame: its pictures in order, then the
  * theme icon. */
-static SDL_Surface *preview_load(const MainUIPreview *preview)
+/* The cover loading, scaled for the pane; *reduced tells whether it was
+ * scaled down. */
+static SDL_Surface *preview_load(const MainUIPreview *preview, bool *reduced)
 {
+    int bound = preview->width ? preview->width : 250;
     if (!preview->loading_console) {
-        return scale_image(mainui_artwork_load(preview->loading));
+        return mainui_preview_scale(mainui_artwork_load(preview->loading), bound, reduced);
     }
     SDL_Surface *image = NULL;
     for (int i = 0; i < preview->loading_thumb_count && !image; i++) {
@@ -211,7 +223,7 @@ static SDL_Surface *preview_load(const MainUIPreview *preview)
     if (!image && *preview->loading_icon) {
         image = mainui_carousel_theme_icon(preview->loading_icon, preview->loading_fallback);
     }
-    return scale_image(image);
+    return mainui_preview_scale(image, bound, reduced);
 }
 
 /* Copy all path data before starting the worker: catalog rediscovery can
@@ -243,7 +255,7 @@ static int decode_image(void *context)
     /* The worker owns only this copied path and decoded surface. It never reads
      * catalog entries, which paging can invalidate, or touches the display.
      * Scaling uses software surfaces only, so it stays off the UI thread too. */
-    preview->decoded = preview_load(preview);
+    preview->decoded = preview_load(preview, &preview->decoded_reduced);
     atomic_store_explicit(&preview->done, true, memory_order_release);
     SDL_Event event = {.type = SDL_USEREVENT};
     SDL_PushEvent(&event);
@@ -264,8 +276,34 @@ static bool cached_image(MainUIPreview *preview, const char *path, bool select)
     return false;
 }
 
+/* Free slot's picture, letting go of what borrows it. */
+static void drop_image(MainUIPreview *preview, int slot)
+{
+    if (!preview->cache[slot].image) {
+        return;
+    }
+    if (preview->image == preview->cache[slot].image) {
+        preview->image = NULL;
+    }
+    if (preview->effect.source == preview->cache[slot].image) {
+        /* Its rounded copy goes with it: the address may come back. */
+        SDL_FreeSurface(preview->effect.rounded);
+        preview->effect.rounded = NULL;
+        preview->effect.source = NULL;
+    }
+    SDL_FreeSurface(preview->cache[slot].image);
+    preview->cache[slot].image = NULL;
+}
+
+_Static_assert(MAINUI_THUMBNAIL_CACHE_SIZE <= 32, "one bit of reduced a thumbnail");
+
+static size_t image_bytes(const SDL_Surface *image)
+{
+    return image ? (size_t)image->pitch * (size_t)image->h : 0;
+}
+
 /* Takes ownership of an already scaled surface, or NULL for a failed read. */
-static void cache_image(MainUIPreview *preview, const char *path, SDL_Surface *scaled)
+static void cache_image(MainUIPreview *preview, const char *path, SDL_Surface *scaled, bool reduced)
 {
     int slot = 0;
     for (int i = 1; i < MAINUI_THUMBNAIL_CACHE_SIZE; ++i) {
@@ -273,21 +311,44 @@ static void cache_image(MainUIPreview *preview, const char *path, SDL_Surface *s
             slot = i;
         }
     }
-    if (preview->cache[slot].image) {
-        if (preview->image == preview->cache[slot].image) {
-            preview->image = NULL;
-        }
-        if (preview->effect.source == preview->cache[slot].image) {
-            /* Its rounded copy goes with it: the address may come back. */
-            SDL_FreeSurface(preview->effect.rounded);
-            preview->effect.rounded = NULL;
-            preview->effect.source = NULL;
-        }
-        SDL_FreeSurface(preview->cache[slot].image);
-    }
+    drop_image(preview, slot);
     snprintf(preview->cache[slot].key, sizeof preview->cache[slot].key, "%s", path);
     preview->cache[slot].image = scaled;
+    preview->reduced = reduced ? preview->reduced | (1u << slot) : preview->reduced & ~(1u << slot);
     preview->cache[slot].used = ++preview->clock;
+    if (!preview->width) {
+        return;
+    }
+    /* Wider covers: the least recently used others go while the pictures
+     * take more than the budget; never the one just kept, or the one shown. */
+    for (;;) {
+        size_t total = 0;
+        int oldest = -1;
+        for (int i = 0; i < MAINUI_THUMBNAIL_CACHE_SIZE; ++i) {
+            total += image_bytes(preview->cache[i].image);
+            if (i != slot && preview->cache[i].image && preview->cache[i].image != preview->image &&
+                (oldest < 0 || preview->cache[i].used < preview->cache[oldest].used)) {
+                oldest = i;
+            }
+        }
+        if (total <= MAINUI_THUMBNAIL_BUDGET || oldest < 0) {
+            return;
+        }
+        drop_image(preview, oldest);
+        mainui_count_add("preview-budget-evictions", 1);
+        preview->cache[oldest].key[0] = 0;
+        preview->cache[oldest].used = 0;
+    }
+}
+
+bool mainui_preview_reduced(const MainUIPreview *preview, const SDL_Surface *image)
+{
+    for (int i = 0; image && i < MAINUI_THUMBNAIL_CACHE_SIZE; ++i) {
+        if (preview->cache[i].image == image) {
+            return preview->reduced >> i & 1u;
+        }
+    }
+    return false;
 }
 
 /* Wait for the current decode until the deadline; forever ignores it. */
@@ -307,7 +368,7 @@ static void reap_decode(MainUIPreview *preview, const char *path)
 {
     SDL_WaitThread(preview->thread, NULL);
     preview->thread = NULL;
-    cache_image(preview, preview->loading, preview->decoded);
+    cache_image(preview, preview->loading, preview->decoded, preview->decoded_reduced);
     preview->decoded = NULL;
     if (*path && cached_image(preview, path, true)) {
         preview->pending = false;
@@ -383,7 +444,9 @@ void mainui_preview_request_within(MainUIPreview *preview, MainUICatalog *catalo
         if (synchronous) {
             snprintf(preview->loading, sizeof preview->loading, "%s", path);
             preview_sources(preview, catalog, library, selected);
-            cache_image(preview, path, preview_load(preview));
+            bool reduced = false;
+            SDL_Surface *loaded = preview_load(preview, &reduced);
+            cache_image(preview, path, loaded, reduced);
             cached_image(preview, path, true);
             preview->pending = false;
         }
@@ -444,7 +507,28 @@ void mainui_preview_update(MainUIPreview *preview, MainUICatalog *catalog,
 
 int mainui_preview_edge(const MainUITheme *theme)
 {
+    if (theme->preview_width) {
+        return 640 - theme->preview_width;
+    }
     return 640 - (theme->preview_background ? theme->preview_background->w : 250);
+}
+
+void mainui_preview_clip_pane(SDL_Surface *screen, const SDL_Rect *clip, int edge, int top,
+                              int height)
+{
+    edge = edge < 0 ? 0 : edge > 640 ? 640 : edge;
+    int left = clip->x > edge ? clip->x : edge;
+    int up = clip->y > top ? clip->y : top;
+    int right = clip->x + clip->w < 640 ? clip->x + clip->w : 640;
+    int bottom = clip->y + clip->h < top + height ? clip->y + clip->h : top + height;
+    SDL_Rect pane = {(Sint16)left, (Sint16)up, (Uint16)(right > left ? right - left : 0),
+                     (Uint16)(bottom > up ? bottom - up : 0)};
+    SDL_SetClipRect(screen, &pane);
+}
+
+int mainui_preview_span(const MainUITheme *theme)
+{
+    return theme->preview_width ? theme->preview_width : 250;
 }
 
 void mainui_preview_draw(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen)
@@ -592,6 +676,7 @@ static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_S
         }
         /* Within the preview pane and whatever is being redrawn now. */
         SDL_Rect clip, pane = {(Sint16)mainui_preview_edge(theme), 60, 0, 360};
+        pane.x = pane.x < 0 ? 0 : pane.x;
         pane.w = (Uint16)(640 - pane.x);
         SDL_GetClipRect(screen, &clip);
         int left = clip.x > pane.x ? clip.x : pane.x;
@@ -622,13 +707,22 @@ void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
         return;
     }
     /* Stock 0x31698 overlays the theme background after the list. At 0x31794
-     * the cover is centered in a 250x360 area starting at that background's edge. */
+     * the cover is centered in a 250x360 area starting at that background's
+     * edge. With preview.json's "width", the background, at its own size
+     * against the right edge as always, is cut to the pane, and the cover is
+     * centred in the pane. */
     int edge = mainui_preview_edge(theme);
     if (theme->preview_background) {
-        SDL_Rect background = {(Sint16)edge, 60, 0, 0};
+        SDL_Rect background = {(Sint16)(640 - theme->preview_background->w), 60, 0, 0};
+        SDL_Rect clip;
+        SDL_GetClipRect(screen, &clip);
+        if (theme->preview_width) {
+            mainui_preview_clip_pane(screen, &clip, edge, 60, 360);
+        }
         SDL_BlitSurface(theme->preview_background, NULL, screen, &background);
+        SDL_SetClipRect(screen, &clip);
     }
-    SDL_Rect destination = {(Sint16)(edge + (250 - image->w) / 2),
+    SDL_Rect destination = {(Sint16)(edge + (mainui_preview_span(theme) - image->w) / 2),
                             (Sint16)(60 + (360 - image->h) / 2), 0, 0};
     if (style && style->rounded &&
         draw_rounded(preview, theme, screen, image, video, destination, style)) {
