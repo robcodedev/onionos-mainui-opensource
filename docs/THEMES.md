@@ -14,13 +14,14 @@ A stock theme works unchanged: everything below is optional, and each step stand
    - `gamelist.bold`, `gamelist.iconLeftMargin` and `gamelist.searchColor` ([Optional settings](#optional-settings)).
    - `hideLabels.icons` and `hideLabels.hints` ([Optional settings](#optional-settings)).
    - `list.valuecolor` and `list.arrows` for Settings' values ([Settings values and arrows](#settings-values-and-arrows)).
+   - `list.settingsicons` set to `"compact"` for smaller Settings icons ([Compact Settings icons](#compact-settings-icons)).
    - `title.align` set to `"left"`, with its pictures ([Left-aligned page headers](#left-aligned-page-headers)).
    - `dialog` with `"style": "modern"` and its colors ([Modern dialogs](#modern-dialogs)).
 
    ```json
    {
      "gamelist": { "iconLeftMargin": 12, "searchColor": "#9E2C45" },
-     "list": { "valuecolor": "#A3A3A8", "arrows": "selected" },
+     "list": { "valuecolor": "#A3A3A8", "arrows": "selected", "settingsicons": "compact" },
      "title": { "align": "left" },
      "dialog": { "style": "modern" }
    }
@@ -81,6 +82,20 @@ A theme can set both game-list options in its top-level `config.json`:
 
 All list rows, including the selected one, use `list.color`. `list.selectedcolor` has no effect on list rows in stock MainUI, with one exception: stock draws the first row of its Wi-Fi screen (the on/off toggle) in that colour.
 Open MainUI does not read `list.selectedcolor` at all, so its Wi-Fi toggle row uses `list.color` like every other row. This differs from stock on purpose: themes set `list.selectedcolor` without that one row in mind, and it can clash with the rest of the list. Make sure `list.color` is readable on the selection background.
+
+## Compact Settings icons
+
+`list.settingsicons` set to `"compact"` in the theme's `config.json`, or a profile's, lays Settings' rows out as RedOnion's Tweaks does, for icons smaller than stock's 48 px, or 48 px pictures with a smaller icon in the middle:
+
+```json
+{
+  "list": { "settingsicons": "compact" }
+}
+```
+
+The icons keep their files, such as `skin/icon-brightness-48.png` (the `48` in a name is not a size), and are centred on x 34, and in their 60 px rows, at their own size: none is scaled, cropped or recoloured. A 28x28 icon is drawn from x 20, and a 48x48 picture from x 10, its middle where a 28 px icon's is. The names start at x 65.
+Every name starts at the same x: 7 px right of the widest icon of the rows Settings lists, when that is further right than x 65, as for icons wider than 50 px, so no name meets an icon, also when a larger one comes from the built-in theme. Rows without an icon line up with the others.
+Missing, `"classic"` or any other value keeps the classic layout, names at x 80. Only Settings' own list changes; its pages, values, arrows, selection bar and rows do not.
 
 ## Settings values and arrows
 

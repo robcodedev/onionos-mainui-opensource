@@ -685,6 +685,15 @@ bool mainui_theme_open(MainUITheme *t, const char *dir, const char *base,
     return mainui_theme_open_sd(t, dir, base, NULL, config);
 }
 
+/* list.settingsicons: exactly "compact" for the compact layout; anything
+ * else, or nothing, is classic. */
+static bool settings_compact(const cJSON *root)
+{
+    const char *layout =
+        json_string(cJSON_GetObjectItemCaseSensitive(root, "list"), "settingsicons");
+    return layout && !strcmp(layout, "compact");
+}
+
 /* title.align "left", and its header's parent page: the title font at 70%
  * of its size (1 to 120, so at least 1), rounded, whatever the hint font's
  * size, and in list.valuecolor if that is set. Without that font, no parent
@@ -833,6 +842,7 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     t->title_font = font_open(t, json_string(title, "font"), title_size);
     left_title(t, title, list, title_size);
     keyboard_field(t, root);
+    t->settings_compact = settings_compact(root);
     t->color = theme_color(title, "color", t->color);
     const char *color = json_string(list, "color");
     unsigned r, g, b;

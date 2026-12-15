@@ -49,6 +49,11 @@ void mainui_draw_footer(SDL_Surface *screen, MainUITheme *theme, int page, int t
  * text_y is the value's top. */
 void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const char *value, int y,
                                int text_y, bool selected);
+/* Where every Settings row's label starts: x 80, as stock; with the theme's
+ * list.settingsicons "compact", where the icons are centred on x 34, x 65,
+ * or 7 px right of the widest icon of the rows listed when that is further,
+ * so no label meets an icon. */
+int mainui_settings_text_x(MainUITheme *theme, const MainUIStockSettings *settings);
 /* wifi: the Wi-Fi row's value (mainui_wifi_status_text()). */
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                           const MainUIStockSettings *settings, const char *wifi);

@@ -181,6 +181,9 @@ typedef struct {
     SDL_Color value_color;
     /* list.arrows "selected": a value's arrows only on the selected row. */
     bool arrows_selected;
+    /* list.settingsicons "compact": Settings' labels start nearer their
+     * icons, as far as the widest icon allows. */
+    bool settings_compact;
     /* title.align "left": page headers start at the left, after a picture
      * and the parent page; "center", missing or invalid keeps stock's. */
     bool title_left;

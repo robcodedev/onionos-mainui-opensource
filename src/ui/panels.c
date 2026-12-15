@@ -72,6 +72,27 @@ void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const ch
     SDL_FreeSurface(text);
 }
 
+/* The compact layout's icon column: centred on x 34, as Tweaks' 28 px icons
+ * from x 20 are. */
+enum {
+    SETTINGS_ICON_CENTRE = 34
+};
+
+int mainui_settings_text_x(MainUITheme *theme, const MainUIStockSettings *settings)
+{
+    if (!theme->settings_compact) {
+        return 80;
+    }
+    const MainUISettingsArtwork *art = mainui_theme_settings_artwork(theme);
+    int widest = 0;
+    for (int i = 0; i < settings->count; i++) {
+        SDL_Surface *icon = art->icons[settings->rows[i]];
+        widest = icon && icon->w > widest ? icon->w : widest;
+    }
+    int clear = SETTINGS_ICON_CENTRE + (widest + 1) / 2 + 7;
+    return clear > 65 ? clear : 65;
+}
+
 void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
                           const MainUIStockSettings *settings, const char *wifi)
 {
@@ -84,6 +105,7 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
     /* With the left header the rows start at y 62, as on Settings' pages. */
     int top = theme->title_left ? 62 : 60;
     int start = settings->start;
+    int text_x = mainui_settings_text_x(theme, settings);
     for (int i = start; i < settings->count && i < start + 6; i++) {
         int y = top + (i - start) * 60;
         SDL_Rect clip = {0, (Sint16)y, 640, (Uint16)(y + 60 > 420 ? 420 - y : 60)};
@@ -93,7 +115,9 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
         }
         SDL_Surface *icon = art->icons[settings->rows[i]];
         if (icon) {
-            mainui_blit(screen, icon, 20, y + (60 - icon->h) / 2);
+            mainui_blit(screen, icon,
+                        theme->settings_compact ? SETTINGS_ICON_CENTRE - icon->w / 2 : 20,
+                        y + (60 - icon->h) / 2);
         }
         MainUISettingKind kind = settings->rows[i];
         /* Wi-Fi's label stops before its value's left arrow. */
@@ -104,7 +128,7 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
             SDL_SetClipRect(screen, &label);
         }
         mainui_label(screen, theme->menu_font, theme->color,
-                     mainui_stock_setting_label(settings->rows[i]), 80,
+                     mainui_stock_setting_label(settings->rows[i]), text_x,
                      y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
         SDL_SetClipRect(screen, &clip);
         if (kind == SET_WIFI) {
