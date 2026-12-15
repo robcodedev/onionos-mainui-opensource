@@ -593,6 +593,13 @@ static const char *json_string(const cJSON *obj, const char *name)
     return cJSON_IsString(item) ? item->valuestring : NULL;
 }
 
+/* A key spelled in lowercase, as the others are, else in the camelCase
+ * earlier versions read: the name to read, lowercase when it is there. */
+static const char *spelled(const cJSON *object, const char *lowercase, const char *camel)
+{
+    return cJSON_GetObjectItemCaseSensitive(object, lowercase) ? lowercase : camel;
+}
+
 static SDL_Color theme_color(const cJSON *object, const char *key, SDL_Color fallback)
 {
     const char *value = json_string(object, key);
@@ -855,9 +862,10 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     const char *arrows = json_string(list, "arrows");
     t->arrows_selected = arrows && !strcmp(arrows, "selected");
     /* A sentinel fallback tells a valid colour from a missing or bad one. */
-    t->search_color = theme_color(gamelist, "searchColor", (SDL_Color){0, 0, 0, 1});
+    t->search_color = theme_color(gamelist, spelled(gamelist, "searchcolor", "searchColor"),
+                                  (SDL_Color){0, 0, 0, 1});
     t->search_color_set = t->search_color.unused == 0;
-    int margin = json_int(gamelist, "iconLeftMargin", -1);
+    int margin = json_int(gamelist, spelled(gamelist, "iconleftmargin", "iconLeftMargin"), -1);
     if (margin >= 0) {
         t->icon_margin = margin > 300 ? 300 : margin;
     }

@@ -11,7 +11,7 @@ A missing override file changes nothing; one that cannot be read or is not a JSO
 A stock theme works unchanged: everything below is optional, and each step stands alone. The sections further down give the details.
 
 1. **`config.json`:** add any of these to the theme's `config.json`. A profile's theme overrides can set them too.
-   - `gamelist.bold`, `gamelist.iconLeftMargin` and `gamelist.searchColor` ([Optional settings](#optional-settings)).
+   - `gamelist.bold`, `gamelist.iconleftmargin` and `gamelist.searchcolor` ([Optional settings](#optional-settings)).
    - `hideLabels.icons` and `hideLabels.hints` ([Optional settings](#optional-settings)).
    - `list.valuecolor` and `list.arrows` for Settings' values ([Settings values and arrows](#settings-values-and-arrows)).
    - `list.settingsicons` set to `"compact"` for smaller Settings icons ([Compact Settings icons](#compact-settings-icons)).
@@ -20,7 +20,7 @@ A stock theme works unchanged: everything below is optional, and each step stand
 
    ```json
    {
-     "gamelist": { "iconLeftMargin": 12, "searchColor": "#9E2C45" },
+     "gamelist": { "iconleftmargin": 12, "searchcolor": "#9E2C45" },
      "list": { "valuecolor": "#A3A3A8", "arrows": "selected", "settingsicons": "compact" },
      "title": { "align": "left" },
      "dialog": { "style": "modern" }
@@ -46,15 +46,17 @@ A theme can set both game-list options in its top-level `config.json`:
 {
   "gamelist": {
     "bold": false,
-    "iconLeftMargin": 12,
-    "searchColor": "#9E2C45"
+    "iconleftmargin": 12,
+    "searchcolor": "#9E2C45"
   }
 }
 ```
 
-- **Game-list icon left margin:** `gamelist.iconLeftMargin` places the folder and game icons, and with them the start of the title, at an absolute distance from the left edge. It applies at every row count, including the stock six rows.
+Keys are lowercase, as in `list`. Themes made for earlier versions can keep `iconLeftMargin` and `searchColor`, which are still read; when a theme has both spellings, the lowercase one is used.
+
+- **Game-list icon left margin:** `gamelist.iconleftmargin` places the folder and game icons, and with them the start of the title, at an absolute distance from the left edge. It applies at every row count, including the stock six rows.
   `0` is valid and lets artwork start at the list edge; values above 300 are treated as 300. A missing, negative or invalid value keeps the normal layout, which depends on the row count. One value controls both folder and game rows.
-- **Search match colour:** `gamelist.searchColor` (`#RRGGBB`) colours the part of a title that matches an in-list search. Missing or invalid, it is purple on a light `list.color` and yellow on a dark one, as before.
+- **Search match colour:** `gamelist.searchcolor` (`#RRGGBB`) colours the part of a title that matches an in-list search. Missing or invalid, it is purple on a light `list.color` and yellow on a dark one, as before.
 - **Game-list font weight:** `gamelist.bold` set to `false` draws ROM, Favorites, Recents and Search result rows in the normal (not bold) style. Missing, invalid or `true` keeps the stock bold style. Other text (Settings, Apps, titles, game details, the keyboard) is not affected.
 - **Hidden labels:** `hideLabels.icons` and `hideLabels.hints` hide the main-menu icon labels and the footer hint text, as in Onion. The older `hideIconTitle` still hides both.
 - **Font size 0:** as in stock, a size of 0 hides that text: `hint.size` the footer hints and page counter, `grid.grid1x4` the main-menu labels and the Games console labels, `grid.grid3x4` the Expert console labels, and `title.size` the screen title.
@@ -187,7 +189,7 @@ y = 420..479   footer (hints and counter)
 The areas above `y = 60` and from `y = 420` down are outside list rows, though the title and footer use them. Inside the list band there is no fixed top or bottom margin: the row height changes with the row count, and selection and icon artwork may fill the whole row.
 Borders that must never touch a row should stay outside the 360 px band. Borders inside `bg-list-s_N.png` should fit within that row's own `floor(360 / N)` height.
 
-Horizontally, do not rely on the stock 20 px inset. At high row counts the outer padding shrinks to 15 px, and `gamelist.iconLeftMargin` can move icons and titles further left, down to zero. For a permanent left border of `B` pixels, set `iconLeftMargin` to at least `B` plus the gap you want.
+Horizontally, do not rely on the stock 20 px inset. At high row counts the outer padding shrinks to 15 px, and `gamelist.iconleftmargin` can move icons and titles further left, down to zero. For a permanent left border of `B` pixels, set `iconleftmargin` to at least `B` plus the gap you want.
 On the right, keep important border artwork conservative: dense rows can approach the 15 px inset, Favorite markers can use the far-right lane, and wide-spacer layouts use more width than stock. Test border-heavy themes at the smallest and largest row counts they support.
 
 Main-menu labels may wrap to two centred lines within a 136 px width. Dialog action labels use the theme's hint style.

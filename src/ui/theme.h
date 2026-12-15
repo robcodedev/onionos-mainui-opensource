@@ -163,7 +163,7 @@ typedef struct {
      * always (mainui_preview_edge()). Set once at startup. */
     int preview_width;
     SDL_Color grid_color[2], hint_color, title_color, page_color, total_color;
-    /* gamelist.searchColor for the matched part of a title in an in-list
+    /* gamelist.searchcolor for the matched part of a title in an in-list
      * search; without it (search_color_set false) a colour that stands out
      * from list.color is chosen. */
     SDL_Color search_color;
@@ -208,7 +208,7 @@ typedef struct {
      * replaced by the next console's. */
     SDL_Surface *header_console;
     char header_console_name[320];
-    int icon_margin;
+    int icon_margin; /* gamelist.iconleftmargin, or -1 */
     /* A non-English language is saved: prefer wqy-microhei.ttc as fallback font.
      * Read when the theme is opened; a language change that needs another
      * fallback restarts MainUI (docs/THEMES.md). */
