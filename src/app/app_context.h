@@ -223,9 +223,9 @@ typedef struct {
     bool marquee_paced;
     Uint32 marquee_due, marquee_origin, marquee_steps;
     bool presented_animating;
-    /* The shown Apps rows that are Favorites, as the last full frame found
-     * them: a scrolling description's frames reuse them. */
-    bool apps_favorite[4];
+    /* The shown Apps rows, or grid cells, that are Favorites, as the last
+     * full frame found them: a scrolling description's frames reuse them. */
+    bool apps_favorite[8];
     /* The last full frame drew the Games or Expert console grid. */
     bool systems_drawn;
     Uint32 active_at, presented_at;

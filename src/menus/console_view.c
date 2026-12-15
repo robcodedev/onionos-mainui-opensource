@@ -18,6 +18,13 @@ static int mode(const cJSON *root, const char *key)
                                                    : MAINUI_CONSOLE_GRID;
 }
 
+/* Apps: the grid only when asked for, exactly; the list otherwise. */
+static bool apps_grid(const cJSON *root)
+{
+    const cJSON *value = cJSON_GetObjectItemCaseSensitive(root, "apps");
+    return cJSON_IsString(value) && !strcmp(value->valuestring, "grid");
+}
+
 /* "#RRGGBB", opaque, or "#RRGGBBAA", in either case. */
 static bool colour(const char *text, SDL_Color *out, Uint8 *alpha)
 {
@@ -83,6 +90,7 @@ bool mainui_console_view_parse(MainUIConsoleView *view, const char *text)
     }
     view->games = mode(root, "games");
     view->expert = mode(root, "expert");
+    view->apps_grid = apps_grid(root);
     const cJSON *thumbs = cJSON_GetObjectItemCaseSensitive(root, "thumbs");
     if (cJSON_IsString(thumbs) && strlen(thumbs->valuestring) < sizeof view->thumbs) {
         strcpy(view->thumbs, thumbs->valuestring);

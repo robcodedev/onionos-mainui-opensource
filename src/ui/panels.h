@@ -75,6 +75,24 @@ void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *ap
 SDL_Rect mainui_draw_apps_selected(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
                                    const MainUIViewport *view, const bool *favorite,
                                    MainUIAppsScroll *scroll);
+/* Apps as a grid ("apps": "grid" in console-view.json), laid out as the
+ * Games grid: eight apps a page, four columns and two rows of 155x170 cells
+ * from (10, 75), each app's name under its icon in the grid font and colors,
+ * the selected one scrolling within its cell when too long, as a list's
+ * long title does with scroll, and the page counter in the footer. Theme
+ * tiles and icons are drawn at their own size, cut to their cell.
+ * favorite[cell], for the cells from view->start (NULL for none): the app
+ * is a Favorite, marked at the cell's top right. */
+#define MAINUI_APPS_GRID_COLUMNS 4
+#define MAINUI_APPS_GRID_ROWS 2
+void mainui_draw_apps_grid(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                           const MainUIViewport *view, const bool *favorite,
+                           MainUIAppsScroll *scroll);
+/* Only the selected cell's name, over what a full frame has under it, for
+ * the scrolling name's next frame; the area drawn. */
+SDL_Rect mainui_draw_apps_grid_label(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                                     const MainUIViewport *view, const bool *favorite,
+                                     MainUIAppsScroll *scroll);
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
                          const char *body);
 /* Draw stock Empty.png at its natural size, centered in the 640x480 surface. */

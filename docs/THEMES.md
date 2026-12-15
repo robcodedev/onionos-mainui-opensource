@@ -183,6 +183,7 @@ Expert console labels use `grid.fontascii`, or without it the list font (`list.f
 Main-menu and Games console labels are drawn bold in the default font; a `grid.font` the theme names keeps its own weight. This differs from stock on purpose: stock makes them bold in any font, which visibly thickens pixel fonts.
 
 The Games grid uses `bg-game-item-n.png` and `bg-game-item-f.png` for every console; Expert draws only `bg-ra-list-item.png` (214x120), behind the selected console and 2 px right of and below its cell, as stock does; Expert icons and labels sit 1 px lower than the Games rule would put them, as in stock.
+The [Apps grid](NAVIGATION.md#apps-grid) uses the same two tiles, placed the same way, with the apps' names in `grid.color` and `grid.selectedcolor`.
 
 On the home screen `skin/miyoo-topbar.png` replaces the title, drawn at x 20 and centered on the 60 px header, without clipping, as in stock: a taller image also draws below the header, under the home icons.
 The battery icon is `power-0%-icon.png` up to 4 %, `power-20%-icon.png` up to 14 %, `power-50%-icon.png` up to 44 %, `power-80%-icon.png` up to 69 % and `power-full-icon.png` above, as in stock MainUI (Onion's own screens change at 5, 30, 60 and 90 %), and `ic-power-charge-100%.png` while charging.

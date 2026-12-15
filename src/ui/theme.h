@@ -10,6 +10,10 @@
 /* A skin/preview-bg.png at least this tall reaches the bottom of the screen
  * from y 60: on lists showing a preview it runs on behind the footer. */
 #define MAINUI_PREVIEW_FOOTER_HEIGHT 420
+/* Decoded Apps icons kept (MainUITheme's app_icons): the Apps list uses
+ * four, the grid all of them, enough for a page's eight, the selected
+ * app's own selected icon, and some of the page before. */
+#define MAINUI_APP_ICONS 16
 
 typedef struct {
     bool loaded;
@@ -76,10 +80,15 @@ typedef struct {
     bool loading_background_loaded;
     SDL_Surface *apps_selection;
     bool apps_selection_loaded;
-    /* The Apps list's decoded icons for its visible rows, by icon path, so a
-     * redraw does not decode them again (mainui_draw_apps()). */
-    SDL_Surface *app_icons[4];
-    char *app_icon_paths[4];
+    /* Apps' decoded icons, by icon path, so a redraw does not decode them
+     * again: the list's visible rows in the first four slots
+     * (mainui_draw_apps()), the grid's visible cells and selected icons, and
+     * those last shown, in all of them (mainui_draw_apps_grid()). A path
+     * with no surface is one that did not decode. app_icon_used orders the
+     * slots by last use (app_icon_clock). */
+    SDL_Surface *app_icons[MAINUI_APP_ICONS];
+    char *app_icon_paths[MAINUI_APP_ICONS];
+    unsigned app_icon_used[MAINUI_APP_ICONS], app_icon_clock;
 
     struct {
         TTF_Font *font;

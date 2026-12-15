@@ -450,6 +450,7 @@ bool mainui_reap_jobs(MainUIApp *ui)
                 }
                 ui->apps = completed.catalog;
                 ui->apps_view = completed.view;
+                mainui_apps_fit(ui);
                 ui->home = true;
             }
             else {

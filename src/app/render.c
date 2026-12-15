@@ -95,6 +95,19 @@ int mainui_console_mode(const MainUIApp *ui)
     return ui->catalog == ui->expert ? ui->console_view.expert : ui->console_view.games;
 }
 
+bool mainui_apps_grid(const MainUIApp *ui)
+{
+    return ui->console_view.apps_grid;
+}
+
+void mainui_apps_fit(MainUIApp *ui)
+{
+    if (ui->apps && mainui_apps_grid(ui)) {
+        mainui_grid_restore(&ui->apps_view, ui->apps->pages[0].count, ui->apps_view.selected,
+                            MAINUI_APPS_GRID_COLUMNS, MAINUI_APPS_GRID_ROWS);
+    }
+}
+
 const char *mainui_catalog_heading(const MainUICatalog *catalog)
 {
     return catalog->pages[catalog->depth > 0 ? 1 : 0].title;
@@ -668,7 +681,8 @@ static MainUIAppsScroll apps_scroll(const MainUIApp *ui)
     return scroll;
 }
 
-/* A scrolling description's next frame: only the selected Apps row. */
+/* A scrolling description's next frame: only the selected Apps row; in the
+ * grid, a scrolling name's: only its strip of the cell. */
 static bool apps_marquee_only(const MainUIApp *ui, Uint32 now)
 {
     return ui->apps && !ui->details.open && !ui->settings_page.open && !ui->language_open &&
@@ -676,7 +690,7 @@ static bool apps_marquee_only(const MainUIApp *ui, Uint32 now)
            ui->presented_animating && ui->apps_view.total > 0 &&
            ui->apps_view.selected >= ui->apps_view.start &&
            ui->apps_view.selected <= ui->apps_view.end &&
-           ui->apps_view.selected - ui->apps_view.start < 4;
+           ui->apps_view.selected - ui->apps_view.start < (mainui_apps_grid(ui) ? 8 : 4);
 }
 
 /* Scrolling titles otherwise repaint, rotate and flip the whole frame at 30 fps. */
@@ -1177,8 +1191,10 @@ static bool compose_full_frame(MainUIApp *ui)
     else if (ui->apps) {
         /* The shown apps that are Favorites, from the list already read. */
         bool *favorite = ui->apps_favorite;
+        bool grid = mainui_apps_grid(ui);
+        int shown = grid ? MAINUI_APPS_GRID_COLUMNS * MAINUI_APPS_GRID_ROWS : 4;
         memset(ui->apps_favorite, 0, sizeof ui->apps_favorite);
-        for (int i = 0; i < 4 && ui->favorites && ui->favorites->count &&
+        for (int i = 0; i < shown && ui->favorites && ui->favorites->count &&
                         ui->apps_view.start + i < ui->apps_view.total;
              i++) {
             cJSON *record = mainui_catalog_record(ui->apps, ui->apps_view.start + i);
@@ -1188,7 +1204,13 @@ static bool compose_full_frame(MainUIApp *ui)
             cJSON_Delete(record);
         }
         MainUIAppsScroll scroll = apps_scroll(ui);
-        mainui_draw_apps(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite, &scroll);
+        if (grid) {
+            mainui_draw_apps_grid(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite,
+                                  &scroll);
+        }
+        else {
+            mainui_draw_apps(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite, &scroll);
+        }
         ui->animate = ui->animate || scroll.animate;
     }
     else if (ui->home) {
@@ -1648,8 +1670,11 @@ static void draw_apps_partial(MainUIApp *ui)
 {
     Uint32 elapsed = list_elapsed(ui);
     MainUIAppsScroll scroll = apps_scroll(ui);
-    SDL_Rect area = mainui_draw_apps_selected(ui->screen, &ui->theme, ui->apps, &ui->apps_view,
-                                              ui->apps_favorite, &scroll);
+    bool grid = mainui_apps_grid(ui);
+    SDL_Rect area = grid ? mainui_draw_apps_grid_label(ui->screen, &ui->theme, ui->apps,
+                                                       &ui->apps_view, ui->apps_favorite, &scroll)
+                         : mainui_draw_apps_selected(ui->screen, &ui->theme, ui->apps,
+                                                     &ui->apps_view, ui->apps_favorite, &scroll);
     ui->animate = scroll.animate || ui->letter_jump.active;
 #ifndef MAINUI_ONION
     /* Host check: the row drawn alone equals a full frame, pixel for pixel. */
@@ -1665,11 +1690,13 @@ static void draw_apps_partial(MainUIApp *ui)
             bool composed = compose_full_frame(ui);
             pinned_elapsed = NULL;
             if (composed && memcmp(partial, ui->screen->pixels, size)) {
-                fprintf(stderr, "MAINUI_VERIFY_PARTIAL: Apps row differs from full frame\n");
+                fprintf(stderr, "MAINUI_VERIFY_PARTIAL: Apps %s differs from full frame\n",
+                        grid ? "name" : "row");
                 abort();
             }
             if (!reported) {
-                fprintf(stderr, "MAINUI_VERIFY_PARTIAL: an Apps description frame matches\n");
+                fprintf(stderr, "MAINUI_VERIFY_PARTIAL: an Apps %s frame matches\n",
+                        grid ? "name" : "description");
                 reported = true;
             }
             free(partial);

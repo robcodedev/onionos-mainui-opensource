@@ -134,19 +134,24 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
     SDL_SetClipRect(screen, NULL);
 }
 
-/* The decoded icon for path, kept in the theme's Apps slots so a redraw
- * reuses it; *borrowed is false when the caller must free the surface (no
- * slot was free). Slots not marked `used` by this draw are freed after it. */
-static SDL_Surface *app_icon(MainUITheme *theme, const char *path, bool used[4], bool *borrowed)
+/* The decoded icon for path, kept in the first `slots` of the theme's Apps
+ * slots so a redraw reuses it; *borrowed is false when the caller must free
+ * the surface (no slot was free). A slot not marked `used` by this draw may
+ * take a new icon. The list's four go in order, so an icon goes once its
+ * row is no longer shown; the grid's sixteen keep icons no longer shown
+ * too, an empty slot taken first, else the one used longest ago. */
+static SDL_Surface *app_icon(MainUITheme *theme, const char *path, bool used[MAINUI_APP_ICONS],
+                             int slots, bool *borrowed)
 {
     *borrowed = true;
     if (!path || !*path) {
         return NULL;
     }
     size_t retained = 0;
-    for (int i = 0; i < 4; i++) {
-        if (theme->app_icon_paths[i] && !strcmp(theme->app_icon_paths[i], path)) {
+    for (int i = 0; i < MAINUI_APP_ICONS; i++) {
+        if (i < slots && theme->app_icon_paths[i] && !strcmp(theme->app_icon_paths[i], path)) {
             used[i] = true;
+            theme->app_icon_used[i] = ++theme->app_icon_clock;
             return theme->app_icons[i];
         }
         if (theme->app_icons[i]) {
@@ -156,8 +161,17 @@ static SDL_Surface *app_icon(MainUITheme *theme, const char *path, bool used[4],
     /* The icon this one replaces, off screen, is freed before the decode, so
      * it does not count against the budget. */
     int slot = -1;
-    for (int i = 0; i < 4 && slot < 0; i++) {
-        if (!used[i]) {
+    for (int i = 0; i < slots; i++) {
+        if (used[i]) {
+            continue;
+        }
+        if (slots <= 4) {
+            slot = i;
+            break;
+        }
+        if (slot < 0 || (!theme->app_icon_paths[i] && theme->app_icon_paths[slot]) ||
+            (!theme->app_icon_paths[i] == !theme->app_icon_paths[slot] &&
+             theme->app_icon_used[i] < theme->app_icon_used[slot])) {
             slot = i;
         }
     }
@@ -173,6 +187,7 @@ static SDL_Surface *app_icon(MainUITheme *theme, const char *path, bool used[4],
     SDL_Surface *icon = mainui_menu_view_icon(theme, path, retained, 0, 0);
     if (slot >= 0 && (theme->app_icon_paths[slot] = strdup(path))) {
         theme->app_icons[slot] = icon;
+        theme->app_icon_used[slot] = ++theme->app_icon_clock;
         used[slot] = true;
         return icon;
     }
@@ -180,16 +195,22 @@ static SDL_Surface *app_icon(MainUITheme *theme, const char *path, bool used[4],
     return icon;
 }
 
+/* rect cut to bound. */
+static void clip_to(SDL_Rect *rect, const SDL_Rect *bound)
+{
+    int left = rect->x > bound->x ? rect->x : bound->x;
+    int top = rect->y > bound->y ? rect->y : bound->y;
+    int right = rect->x + rect->w < bound->x + bound->w ? rect->x + rect->w : bound->x + bound->w;
+    int bottom = rect->y + rect->h < bound->y + bound->h ? rect->y + rect->h : bound->y + bound->h;
+    *rect = (SDL_Rect){(Sint16)left, (Sint16)top, (Uint16)(right > left ? right - left : 0),
+                       (Uint16)(bottom > top ? bottom - top : 0)};
+}
+
 /* Clip to rect, within bound when there is one. */
 static void clip_within(SDL_Surface *screen, SDL_Rect rect, const SDL_Rect *bound)
 {
     if (bound) {
-        int left = rect.x > bound->x ? rect.x : bound->x;
-        int top = rect.y > bound->y ? rect.y : bound->y;
-        int right = rect.x + rect.w < bound->x + bound->w ? rect.x + rect.w : bound->x + bound->w;
-        int bottom = rect.y + rect.h < bound->y + bound->h ? rect.y + rect.h : bound->y + bound->h;
-        rect = (SDL_Rect){(Sint16)left, (Sint16)top, (Uint16)(right > left ? right - left : 0),
-                          (Uint16)(bottom > top ? bottom - top : 0)};
+        clip_to(&rect, bound);
     }
     SDL_SetClipRect(screen, &rect);
 }
@@ -206,15 +227,20 @@ static SDL_Surface *apps_selection(MainUITheme *theme)
 }
 
 /* Mark the icons a draw shows first, so a new one never takes the slot of
- * another visible row. */
+ * another visible row or cell: each app's icon, and in the grid the
+ * selected app's selected icon too. */
 static void mark_icons(MainUITheme *theme, MainUICatalog *apps, const MainUIViewport *view,
-                       bool used[4])
+                       bool used[MAINUI_APP_ICONS], int slots, bool grid)
 {
     for (int i = view->start; i <= view->end; i++) {
         MainUIEntry *app = mainui_catalog_entry(apps, i);
-        for (int slot = 0; app && app->icon && slot < 4; slot++) {
-            if (theme->app_icon_paths[slot] && !strcmp(theme->app_icon_paths[slot], app->icon)) {
-                used[slot] = true;
+        const char *paths[2] = {app ? app->icon : NULL,
+                                app && grid && i == view->selected ? app->icon_selected : NULL};
+        for (int n = 0; n < 2; n++) {
+            for (int slot = 0; paths[n] && slot < slots; slot++) {
+                if (theme->app_icon_paths[slot] && !strcmp(theme->app_icon_paths[slot], paths[n])) {
+                    used[slot] = true;
+                }
             }
         }
     }
@@ -257,8 +283,8 @@ static void scroll_description(SDL_Surface *screen, MainUITheme *theme, const ch
 
 /* Row i of the Apps list; bound, when set, limits what it draws. */
 static void app_row(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
-                    const MainUIViewport *view, const bool *favorite, int i, bool used[4],
-                    const SDL_Rect *bound, MainUIAppsScroll *scroll)
+                    const MainUIViewport *view, const bool *favorite, int i,
+                    bool used[MAINUI_APP_ICONS], const SDL_Rect *bound, MainUIAppsScroll *scroll)
 {
     MainUIEntry *app = mainui_catalog_entry(apps, i);
     if (!app) {
@@ -276,7 +302,7 @@ static void app_row(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps
                     y + (selection && selection->h < 90 ? (90 - selection->h) / 2 : 0));
     }
     bool borrowed;
-    SDL_Surface *icon = app_icon(theme, app->icon, used, &borrowed);
+    SDL_Surface *icon = app_icon(theme, app->icon, used, 4, &borrowed);
     int x = 20;
     if (icon) {
         /* Stock 0x20090..0x201e8 reserves a fixed 71px icon lane.
@@ -328,7 +354,7 @@ static void app_row(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps
 void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
                       const MainUIViewport *view, const bool *favorite, MainUIAppsScroll *scroll)
 {
-    bool used[4] = {false};
+    bool used[MAINUI_APP_ICONS] = {false};
     /* Stock counts Apps rows as it counts games: 10/15 on row 10 of 15. */
     list_frame(screen, theme, NULL, mainui_translate(107, "Apps"), MAINUI_HEADER_APPS,
                view->total ? view->selected + 1 : 0, view->total ? view->total : -1);
@@ -342,7 +368,7 @@ void mainui_draw_apps(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *ap
     for (int i = 1; i < 4; i++) {
         mainui_blit(screen, theme->divider, 0, 60 + i * 90);
     }
-    mark_icons(theme, apps, view, used);
+    mark_icons(theme, apps, view, used, 4, false);
     for (int i = view->start; i <= view->end; i++) {
         app_row(screen, theme, apps, view, favorite, i, used, NULL, scroll);
     }
@@ -363,9 +389,191 @@ SDL_Rect mainui_draw_apps_selected(SDL_Surface *screen, MainUITheme *theme, Main
     for (int i = 1; i < 4; i++) {
         mainui_blit(screen, theme->divider, 0, 60 + i * 90);
     }
-    bool used[4] = {false};
-    mark_icons(theme, apps, view, used);
+    bool used[MAINUI_APP_ICONS] = {false};
+    mark_icons(theme, apps, view, used, 4, false);
     app_row(screen, theme, apps, view, favorite, view->selected, used, &area, scroll);
+    SDL_SetClipRect(screen, NULL);
+    return area;
+}
+
+/* The Apps grid, laid out as the Games grid: four columns and two rows of
+ * 155x170 cells from (10, 75), each app's name 45 px from its cell's
+ * bottom. */
+enum {
+    APPS_GRID_COLUMNS = MAINUI_APPS_GRID_COLUMNS,
+    APPS_GRID_ROWS = MAINUI_APPS_GRID_ROWS,
+    APPS_CELL_WIDTH = 155,
+    APPS_CELL_HEIGHT = 170,
+    APPS_GRID_X = 10,
+    APPS_GRID_Y = 75,
+    APPS_LABEL_OFFSET = 45,
+    /* A name keeps this far from its cell's sides, inside tiles narrower
+     * than the cell, such as RedOnion's. */
+    APPS_LABEL_MARGIN = 10,
+    /* How much higher than a console's picture an app's icon sits. */
+    APPS_ICON_LIFT = 15,
+    /* The Favorite mark's distance from the cell's top and right. */
+    APPS_MARK_TOP = 10,
+    APPS_MARK_RIGHT = 12
+};
+
+/* The cell of the page's n-th app. */
+static SDL_Rect apps_cell_area(int n)
+{
+    return (SDL_Rect){(Sint16)(APPS_GRID_X + n % APPS_GRID_COLUMNS * APPS_CELL_WIDTH),
+                      (Sint16)(APPS_GRID_Y + n / APPS_GRID_COLUMNS * APPS_CELL_HEIGHT),
+                      APPS_CELL_WIDTH, APPS_CELL_HEIGHT};
+}
+
+/* Where a cell's name is drawn and cut: the Games grid labels' strip, 10 px
+ * in from the cell's sides. */
+static SDL_Rect apps_label_area(SDL_Rect cell)
+{
+    return (SDL_Rect){(Sint16)(cell.x + APPS_LABEL_MARGIN),
+                      (Sint16)(cell.y + APPS_CELL_HEIGHT - APPS_LABEL_OFFSET - 15),
+                      APPS_CELL_WIDTH - 2 * APPS_LABEL_MARGIN, 50};
+}
+
+/* The app's name in its cell, in the grid font and the grid's colors, as a
+ * console's in the Games grid: centred within the name's lane, 10 px in
+ * from the cell's sides. One longer than the lane shows its start, cut at
+ * the lane's right end; the selected one scrolls within the lane instead,
+ * as a long title does in a list, from its start. */
+static void apps_label(SDL_Surface *screen, MainUITheme *theme, const char *label, SDL_Rect cell,
+                       bool selected, MainUIAppsScroll *scroll)
+{
+    SDL_Surface *text =
+        label && *label && !theme->hide_grid_text
+            ? mainui_theme_text(theme, theme->grid_font, label, theme->grid_color[selected])
+            : NULL;
+    if (!text) {
+        return;
+    }
+    int x = cell.x + APPS_LABEL_MARGIN, width = APPS_CELL_WIDTH - 2 * APPS_LABEL_MARGIN;
+    int y = cell.y + APPS_CELL_HEIGHT - APPS_LABEL_OFFSET + (18 - text->h) / 2;
+    if (text->w <= width) {
+        mainui_blit(screen, text, x + (width - text->w) / 2, y);
+    }
+    else if (!selected || !scroll || !scroll->enabled || !scroll->started) {
+        if (selected && scroll && scroll->enabled) {
+            scroll->animate = true;
+        }
+        mainui_blit(screen, text, x, y);
+    }
+    else if (scroll->bounce) {
+        scroll->animate = true;
+        int position = mainui_marquee_bounce(scroll->moving, scroll->speed, text->w - width);
+        SDL_Rect source = {(Sint16)position, 0, (Uint16)width, (Uint16)text->h};
+        SDL_Rect destination = {(Sint16)x, (Sint16)y, 0, 0};
+        SDL_BlitSurface(text, &source, screen, &destination);
+    }
+    else {
+        scroll->animate = true;
+        MainUIBlit segments[2];
+        int n = mainui_marquee_stream(scroll->offset, 1000, text->w, width, segments);
+        for (int part = 0; part < n; part++) {
+            SDL_Rect source = {(Sint16)segments[part].source_x, 0, (Uint16)segments[part].width,
+                               (Uint16)text->h};
+            SDL_Rect destination = {(Sint16)(x + segments[part].destination_x), (Sint16)y, 0, 0};
+            SDL_BlitSurface(text, &source, screen, &destination);
+        }
+    }
+}
+
+/* Cell i of the page, cut to the cell and to bound when given: the theme's
+ * Games grid tile and the app's icon placed as the Games grid places them,
+ * the tile 2 px right and down of centre, the icon centred 10 px above the
+ * middle, both at their own size; the Favorite mark at the top right; then
+ * the name. The selected app shows its selected icon, else its icon. */
+static void apps_cell(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                      const MainUIViewport *view, const bool *favorite, int i,
+                      bool used[MAINUI_APP_ICONS], const SDL_Rect *bound, MainUIAppsScroll *scroll)
+{
+    MainUIEntry *app = mainui_catalog_entry(apps, i);
+    if (!app) {
+        return;
+    }
+    int n = i - view->start;
+    SDL_Rect cell = apps_cell_area(n);
+    int x = cell.x, y = cell.y;
+    SDL_Rect previous, area = cell;
+    SDL_GetClipRect(screen, &previous);
+    if (bound) {
+        clip_to(&area, bound);
+    }
+    SDL_SetClipRect(screen, &area);
+    bool selected = i == view->selected;
+    SDL_Surface *tile = theme->tiles[selected];
+    if (tile) {
+        mainui_blit(screen, tile, x + (APPS_CELL_WIDTH - tile->w) / 2 + 2,
+                    y + (APPS_CELL_HEIGHT - tile->h) / 2 + 2);
+    }
+    bool borrowed = true;
+    SDL_Surface *icon = NULL;
+    if (selected && app->icon_selected && (!app->icon || strcmp(app->icon_selected, app->icon))) {
+        icon = app_icon(theme, app->icon_selected, used, MAINUI_APP_ICONS, &borrowed);
+    }
+    if (!icon) {
+        icon = app_icon(theme, app->icon, used, MAINUI_APP_ICONS, &borrowed);
+    }
+    if (icon) {
+        /* 25 px above the middle, as apps' icons are smaller than consoles'
+         * pictures, centred 10 px above it; one so tall it would reach above
+         * the cell goes up only as far as the cell's top, or not at all. */
+        int top = y + (APPS_CELL_HEIGHT - icon->h) / 2 - 10;
+        int lift = top - y < APPS_ICON_LIFT ? top - y : APPS_ICON_LIFT;
+        mainui_blit(screen, icon, x + (APPS_CELL_WIDTH - icon->w) / 2, top - (lift > 0 ? lift : 0));
+        if (!borrowed) {
+            SDL_FreeSurface(icon);
+        }
+    }
+    SDL_Surface *mark = theme->favorite;
+    if (mark && favorite && favorite[n]) {
+        mainui_blit(screen, mark, x + APPS_CELL_WIDTH - APPS_MARK_RIGHT - mark->w,
+                    y + APPS_MARK_TOP);
+    }
+    SDL_Rect lane = apps_label_area(cell);
+    clip_to(&lane, &area);
+    SDL_SetClipRect(screen, &lane);
+    apps_label(screen, theme, app->label, cell, selected, scroll);
+    SDL_SetClipRect(screen, &previous);
+}
+
+void mainui_draw_apps_grid(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                           const MainUIViewport *view, const bool *favorite,
+                           MainUIAppsScroll *scroll)
+{
+    /* The page counter, as the Games grid's; none without apps, as the
+     * list. */
+    int capacity = APPS_GRID_COLUMNS * APPS_GRID_ROWS;
+    list_frame(screen, theme, NULL, mainui_translate(107, "Apps"), MAINUI_HEADER_APPS,
+               view->total ? view->start / capacity + 1 : 0,
+               view->total ? (view->total + capacity - 1) / capacity : -1);
+    if (!view->total) {
+        mainui_draw_empty(screen, theme);
+        return;
+    }
+    bool used[MAINUI_APP_ICONS] = {false};
+    mark_icons(theme, apps, view, used, MAINUI_APP_ICONS, true);
+    for (int i = view->start; i <= view->end && i - view->start < capacity; i++) {
+        apps_cell(screen, theme, apps, view, favorite, i, used, NULL, scroll);
+    }
+}
+
+SDL_Rect mainui_draw_apps_grid_label(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps,
+                                     const MainUIViewport *view, const bool *favorite,
+                                     MainUIAppsScroll *scroll)
+{
+    SDL_Rect cell = apps_cell_area(view->selected - view->start);
+    SDL_Rect area = apps_label_area(cell);
+    clip_to(&area, &cell);
+    /* What a full frame has there: the background, then the cell. */
+    SDL_SetClipRect(screen, &area);
+    SDL_FillRect(screen, &area, SDL_MapRGB(screen->format, 24, 24, 24));
+    mainui_blit(screen, theme->background, 0, 0);
+    bool used[MAINUI_APP_ICONS] = {false};
+    mark_icons(theme, apps, view, used, MAINUI_APP_ICONS, true);
+    apps_cell(screen, theme, apps, view, favorite, view->selected, used, &area, scroll);
     SDL_SetClipRect(screen, NULL);
     return area;
 }

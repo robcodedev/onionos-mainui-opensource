@@ -570,6 +570,7 @@ static __attribute__((noinline)) void apply_restored(MainUIApp *ui, MainUISessio
         ui->apps = restored->catalog;
         restored->catalog = NULL;
         ui->apps_view = restored->view;
+        mainui_apps_fit(ui);
         ui->home = true;
     }
     else {

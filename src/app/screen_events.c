@@ -252,6 +252,33 @@ bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
     return true;
 }
 
+/* The Apps grid moves as the Games grid does, with its "grid" settings in
+ * console-view.json: the D-pad by one app, L1 and R1, and L2 and R2, by a
+ * page. */
+static void apps_grid_move(MainUIApp *ui, SDLKey key)
+{
+    MainUIViewport *view = &ui->apps_view;
+    int columns = MAINUI_APPS_GRID_COLUMNS, rows = MAINUI_APPS_GRID_ROWS;
+    bool wrap = !ui->console_view.grid_no_wrap;
+    int horizontal = (key == SDLK_RIGHT) - (key == SDLK_LEFT);
+    int vertical = (key == SDLK_DOWN) - (key == SDLK_UP);
+    int pages =
+        (key == SDLK_BACKSPACE || key == SDLK_PAGEDOWN) - (key == SDLK_TAB || key == SDLK_PAGEUP);
+    if (ui->console_view.grid_stock && horizontal) {
+        mainui_grid_move_stock(view, horizontal, columns, rows, wrap);
+    }
+    else if (ui->console_view.grid_stock && vertical) {
+        mainui_grid_move_stock_vertical(view, vertical, columns, rows, wrap);
+    }
+    else if (!wrap && ((horizontal > 0 && view->selected >= view->total - 1) ||
+                       (horizontal < 0 && view->selected <= 0))) {
+        return;
+    }
+    else if (horizontal || vertical || pages) {
+        mainui_grid_move(view, horizontal, vertical, pages, columns, rows);
+    }
+}
+
 bool mainui_screen_apps(MainUIApp *ui, SDLKey key)
 {
     if (!ui->apps) {
@@ -277,6 +304,9 @@ bool mainui_screen_apps(MainUIApp *ui, SDLKey key)
         snprintf(ui->message_title, 256, "%s", app->label);
         snprintf(ui->message_body, 256, "App launching requires the Onion runtime.");
         SDL_WM_SetCaption("App launch requires the Onion device runtime", NULL);
+    }
+    else if (mainui_apps_grid(ui)) {
+        apps_grid_move(ui, key);
     }
     else if (key == SDLK_LEFT) {
         /* As in a ROM list: the selected description scrolls again from its

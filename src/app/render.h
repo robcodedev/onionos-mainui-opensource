@@ -21,6 +21,11 @@ const char *mainui_catalog_heading(const MainUICatalog *catalog);
 /* How the console page in front shows its consoles (MAINUI_CONSOLE_*), or -1
  * when no console page is. */
 int mainui_console_mode(const MainUIApp *ui);
+/* Apps are shown as the grid ("apps": "grid" in console-view.json). */
+bool mainui_apps_grid(const MainUIApp *ui);
+/* Apps' view fitted to how they are shown: in the grid, the page of the
+ * selected app, which a list's view (a return, a discovery) gives as rows. */
+void mainui_apps_fit(MainUIApp *ui);
 /* The slot of a listed console's picture ("row_icon": "console"): as wide
  * as the theme's folder icon, else 48. */
 int mainui_console_slot(const MainUIApp *ui);

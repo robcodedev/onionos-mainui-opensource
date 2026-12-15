@@ -127,6 +127,32 @@ static void console_views(void)
     MainUIConsoleView view;
     assert(mainui_console_view_parse(&view, NULL) && view.games == MAINUI_CONSOLE_GRID &&
            view.expert == MAINUI_CONSOLE_GRID && !*view.thumbs);
+    /* Apps: a list, unless "apps" is exactly "grid"; on its own, whatever
+     * Games and Expert are. */
+    assert(!view.apps_grid);
+    assert(mainui_console_view_parse(&view, "{\"apps\": \"grid\"}") && view.apps_grid &&
+           view.games == MAINUI_CONSOLE_GRID && view.expert == MAINUI_CONSOLE_GRID);
+    assert(mainui_console_view_parse(&view, "{\"apps\": \"list\", \"games\": \"list\"}") &&
+           !view.apps_grid && view.games == MAINUI_CONSOLE_LIST);
+    assert(mainui_console_view_parse(&view, "{\"games\": \"list\", \"expert\": \"carousel\", "
+                                            "\"apps\": \"grid\"}") &&
+           view.apps_grid && view.games == MAINUI_CONSOLE_LIST &&
+           view.expert == MAINUI_CONSOLE_CAROUSEL);
+    static const char *not_grid[] = {"{\"apps\": \"carousel\"}",
+                                     "{\"apps\": \"Grid\"}",
+                                     "{\"apps\": \"\"}",
+                                     "{\"apps\": 1}",
+                                     "{\"apps\": true}",
+                                     "{\"apps\": null}",
+                                     "{\"apps\": [\"grid\"]}",
+                                     "{\"apps\": {}}",
+                                     "{}"};
+    for (size_t i = 0; i < sizeof not_grid / sizeof *not_grid; i++) {
+        assert(mainui_console_view_parse(&view, not_grid[i]) && !view.apps_grid);
+    }
+    /* Not an object: the defaults, Apps the list. */
+    assert(!mainui_console_view_parse(&view, "[\"apps\", \"grid\"]") && !view.apps_grid);
+    assert(!mainui_console_view_parse(&view, "{\"apps\": \"grid\"") && !view.apps_grid);
     assert(mainui_console_view_parse(&view, "{// comment\n\"games\": \"carousel\",}") &&
            view.games == MAINUI_CONSOLE_CAROUSEL);
     assert(mainui_console_view_parse(&view, "{\"games\": \"carousel\"}") &&

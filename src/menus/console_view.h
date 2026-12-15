@@ -20,7 +20,10 @@
  * (sfc.png, fc.png): missing files use _default.png, then the theme's
  * console icon. The list shows it as a game's cover, unless "list":
  * {"thumbs": false}, the carousel in place of the console's icon. "count" and "menu" are for every view, the
- * "carousel" and "list" objects for theirs. Read once at startup. */
+ * "carousel" and "list" objects for theirs. "apps": "grid" shows Apps as
+ * a 4x2 grid; Apps are a list without it, and none of the consoles' other
+ * settings but the grid's navigation applies to them. Read once at
+ * startup. */
 enum {
     MAINUI_CONSOLE_GRID,
     MAINUI_CONSOLE_CAROUSEL,
@@ -29,6 +32,7 @@ enum {
 
 typedef struct {
     int games, expert;            /* MAINUI_CONSOLE_* */
+    bool apps_grid;               /* "apps": "grid"; Apps are a list without it */
     char thumbs[MAINUI_PATH_MAX]; /* as the file gives it, "" for none */
     bool hide_count;              /* "count": false: no numbers of games, in any view */
     /* "menu": the console page's context menu, as game-menu.json's sections
@@ -64,7 +68,8 @@ typedef struct {
     bool smooth_easing; /* "carousel": {"easing": "smooth"} for an ease-in/out slide. */
     bool vsync;         /* "carousel": {"vsync": false} turns off the device's VSync wait. */
     /* "grid": {"navigation": "stock"} pages with Right and Left at a row's
-     * ends; "wrap": false stops them at the first and last console. */
+     * ends; "wrap": false stops them at the first and last console. The
+     * Apps grid moves as these say too. */
     bool grid_stock, grid_no_wrap;
 } MainUIConsoleView;
 
@@ -80,16 +85,17 @@ enum {
     MAINUI_CONSOLE_SELECTION_COLOUR
 };
 
-/* The defaults: every console page as the grid, as without the file. */
+/* The defaults: every console page as the grid, and Apps as the list, as
+ * without the file. */
 void mainui_console_view_defaults(MainUIConsoleView *view);
 /* Parse the file's text. NULL is a missing file and returns true; text that
  * is not a JSON object returns false. Both, a missing key and any value but
- * "carousel" or "list" give the grid; a "thumbs" that is not a non-empty
- * string, no thumbnails; only false hides what "count", "labels",
- * "folder_icon" and the list's "thumbs" show; a "row_icon" other than
- * "folder", "console" or "none" is ignored; a "selection" that is not false, "" or a colour as
- * above is the default; numbers are kept within their ranges, and anything
- * else is the default. */
+ * "carousel" or "list" give the grid; Apps are the grid only for "grid"; a
+ * "thumbs" that is not a non-empty string, no thumbnails; only false hides
+ * what "count", "labels", "folder_icon" and the list's "thumbs" show; a
+ * "row_icon" other than "folder", "console" or "none" is ignored; a
+ * "selection" that is not false, "" or a colour as above is the default;
+ * numbers are kept within their ranges, and anything else is the default. */
 bool mainui_console_view_parse(MainUIConsoleView *view, const char *text);
 /* Read directory/console-view.json; a malformed file logs one line. Never
  * writes the file. */

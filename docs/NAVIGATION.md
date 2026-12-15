@@ -77,6 +77,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 {
   "games": "carousel",
   "expert": "list",
+  "apps": "grid",
   "thumbs": "/mnt/SDCARD/Thumbs",
   "count": true,
   "menu": ["refresh_all", "refresh"],
@@ -101,6 +102,7 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 | Key | For | Values | Without it |
 | --- | --- | --- | --- |
 | `games`, `expert` | that section's console page | `grid`, `carousel` or `list`, in lowercase | `grid` |
+| `apps` | Apps | `grid` for the [Apps grid](#apps-grid), in lowercase | the list |
 | `thumbs` | carousel and list | a folder of console pictures, below, with `_default.png` for consoles without their own | the theme's icons |
 | `count` | carousel and list | `false` hides the number of games | shown |
 | `menu` | every view, also the grid | the context menu's rows, below | the default menu |
@@ -118,8 +120,8 @@ Past the last page Right goes round to the first, unless `"wrap": false`, which 
 | `carousel.repeat_ms` | carousel | least ms between moves with Right and Left, 0 to 400; while slides are on, a move also waits for the slide | 0: one move per slide, or with slides off no limit |
 | `carousel.vsync` | carousel | `false`: draw each frame without waiting for the screen's refresh. On the device only; the wait stops by itself where the screen refuses it or it takes over 50 ms | `true`: wait for the refresh before each frame is copied |
 | `carousel.wrap` | carousel | `false`: nothing left of the first console or right of the last, and Right, Left, R2 and L2 stop there | `true`: the row goes round, the last consoles left of the first, and the reverse |
-| `grid.navigation` | grid | `"stock"`: Right and Left page at a row's ends, and Up and Down go round the page's column, below | `"linear"` |
-| `grid.wrap` | grid | `false`: Right and Left stop at the first and last console, and with stock navigation Up and Down at the column's ends | `true` |
+| `grid.navigation` | grid, the Apps grid too | `"stock"`: Right and Left page at a row's ends, and Up and Down go round the page's column, below | `"linear"` |
+| `grid.wrap` | grid, the Apps grid too | `false`: Right and Left stop at the first and last console, and with stock navigation Up and Down at the column's ends | `true` |
 | `list.row_icon` | list | before each name: `"folder"` the theme's folder icon, `"console"` the console's small picture from the theme's `consoles/small` or `<thumbs>/small` folder, `"none"` nothing | `"folder"`, or `"none"` with `folder_icon` set to `false` |
 | `list.folder_icon` | list | `false` hides the folder icon; the older way of `"row_icon": "none"`, which `row_icon` overrides | shown |
 | `list.thumbs` | list | `false`: no console covers in the list, though the carousel still shows its pictures | shown with `thumbs` |
@@ -280,6 +282,17 @@ Without it the list is `["ARCADE"]` (see [Cores and save states](#cores-and-save
 `layout`, `"overlay"`, shows Saved Games' pictures over the whole screen with their labels on boxes the picture shows through; anything else is `"framed"`, the default, which fits them between the theme's title bar and a footer of their own.
 The file is read when MainUI starts and never written. Confirmations still ask as before. The main menu's context menu (`main-menu.json`) and Apps are not affected; the console page's menu is set with `menu` in [`console-view.json`](#carousel-and-list).
 
+## Apps grid
+
+With `"apps": "grid"` in [`console-view.json`](#carousel-and-list), Apps shows its apps as a grid of eight a page, four across and two down, instead of the list, which stays the default. The other keys of that file are for consoles and do not apply to Apps, except `grid.navigation` and `grid.wrap`.
+It is laid out as the Games grid: 155x170 cells from the same place, each with the theme's Games grid tile, `skin/bg-game-item-n.png` or `skin/bg-game-item-f.png` for the selected app, placed as the Games grid places it.
+In it is the app's `icon`, or its `iconsel` when selected, centred 25 px above the cell's middle, 15 px higher than a console's picture, as app icons are smaller; one so tall that this would take it above the cell goes up only as far as the cell's top.
+Each app's name is under its icon, in the grid font, size and colors, as console names are (`grid.grid1x4` at 0 hides them too).
+Icons are not scaled: one larger than its cell is cut to it. Names keep 10 px from the cell's sides, inside tiles narrower than the cell. A name too long for that shows its start, cut at its right end; the selected app's scrolls instead, as a long title does in a list, with `.romListTitleScroll` ([Lists](#lists)).
+An app whose `iconsel` is missing or cannot be read shows its `icon`; one without a readable `icon` shows its tile and name, and is selected and launched as any other. A Favorite shows the theme's Favorite mark at its cell's top right.
+The D-pad, L1 and R1, and L2 and R2 move as in the Games grid; A launches the selected app and B goes back to the main menu. Select and Menu open the app's context menu, and X and Y keep their shortcuts, as in the list. The footer counts pages, such as `1/4`.
+A return from an app, or a start after MainUI was stopped, selects the app launched and shows its page, also when Apps changed between the list and the grid meanwhile.
+
 ## Descriptions in Apps
 
 An app's description, below its name, is in the theme's `grid.color`, as stock draws it, except on the selected row: there it is in `list.color`, as the app's name is, so it stays readable on the theme's highlight, whatever its color. A long one scrolls there ([Lists](#lists)).
@@ -287,6 +300,7 @@ An app's description, below its name, is in the theme's `grid.color`, as stock d
 ## Favorites in Apps
 
 An app that is a Favorite shows the theme's Favorite mark, `skin/ic-favorite-mark.png` at its own size, at the right of its row in Apps, centred in the row. With that image in the theme, every row's name and description stop short of it, so adding or removing a Favorite moves nothing; a theme without it shows no mark, and Apps is as before.
+In the [Apps grid](#apps-grid) it is at the top right of the app's cell.
 Apps are added and removed with the context menu, as before, or with `fav` as the X or Y shortcut ([Lists](#lists)). Onion's FavFix must keep app Favorites: an older FavFix removed them again after the change to `favourite.json`.
 
 ## Game Info's description
