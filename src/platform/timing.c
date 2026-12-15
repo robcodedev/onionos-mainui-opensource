@@ -71,6 +71,7 @@ static const char *const names[] = {"frames",
                                     "miniature-entry-placeholders",
                                     "miniature-entry-timeouts",
                                     "preview-budget-evictions",
+                                    "preview-visible-scans",
                                     "verified-partial"};
 static atomic_long counters[sizeof names / sizeof *names];
 static char exchange[4096], boot_id[64];

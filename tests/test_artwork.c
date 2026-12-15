@@ -3,12 +3,14 @@
 #include "ui/artwork.h"
 #include "ui/image_scale.h"
 #include "ui/panels.h"
+#include "ui/preview.h"
 #include "ui/theme.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -180,6 +182,109 @@ static void framed_scale_tests(void)
     SDL_FreeSurface(image);
 }
 
+/* The plain way: every pixel, alpha above 0 and not the key, any format. */
+static int reference_visible(SDL_Surface *image, SDL_Rect *bounds)
+{
+    const SDL_PixelFormat *f = image->format;
+    bool keyed = image->flags & SDL_SRCCOLORKEY;
+    int left = image->w, top = image->h, right = -1, bottom = -1, bytes = f->BytesPerPixel;
+    for (int y = 0; y < image->h; y++) {
+        for (int x = 0; x < image->w; x++) {
+            const Uint8 *at = (const Uint8 *)image->pixels + y * image->pitch + x * bytes;
+            Uint32 pixel = 0;
+            memcpy(&pixel, at, (size_t)bytes); /* little-endian host */
+            if ((keyed && pixel == f->colorkey) || (f->Amask && !(pixel & f->Amask))) {
+                continue;
+            }
+            left = x < left ? x : left, right = x > right ? x : right;
+            top = y < top ? y : top, bottom = y;
+        }
+    }
+    if (right < 0) {
+        *bounds = (SDL_Rect){0, 0, (Uint16)image->w, (Uint16)image->h};
+        return MAINUI_VISIBLE_NONE;
+    }
+    *bounds = (SDL_Rect){(Sint16)left, (Sint16)top, (Uint16)(right - left + 1),
+                         (Uint16)(bottom - top + 1)};
+    return MAINUI_VISIBLE_FOUND;
+}
+
+static void same_bounds(SDL_Surface *image)
+{
+    SDL_Rect fast, slow;
+    int a = mainui_preview_visible(image, &fast), b = reference_visible(image, &slow);
+    if (!image->format->Amask && !(image->flags & SDL_SRCCOLORKEY)) {
+        b = image->w && image->h ? MAINUI_VISIBLE_FOUND : MAINUI_VISIBLE_NONE;
+        slow = (SDL_Rect){0, 0, (Uint16)image->w, (Uint16)image->h};
+    }
+    assert(a == b && fast.x == slow.x && fast.y == slow.y && fast.w == slow.w && fast.h == slow.h);
+}
+
+/* mainui_preview_visible() against every pixel looked at: random masks and
+ * the usual shapes, 32-bit with alpha (padded rows too), 32-bit keyed,
+ * 24-bit keyed and 16-bit with alpha; faint pixels (alpha 1) count. */
+static void visible_bounds_tests(void)
+{
+    static const struct {
+        int depth;
+        Uint32 r, g, b, a;
+        bool keyed;
+    } formats[] = {{32, 0xff0000, 0xff00, 0xff, 0xff000000, false},
+                   {32, 0xff0000, 0xff00, 0xff, 0, true},
+                   {24, 0xff0000, 0xff00, 0xff, 0, true},
+                   {16, 0x0f00, 0x00f0, 0x000f, 0xf000, false}};
+
+    unsigned seed = 12345;
+    for (size_t f = 0; f < sizeof formats / sizeof *formats; f++) {
+        for (int trial = 0; trial < 400; trial++) {
+            int w = 1 + (int)((seed = seed * 1103515245u + 12345u) >> 16) % 37;
+            int h = 1 + (int)((seed = seed * 1103515245u + 12345u) >> 16) % 29;
+            int bytes = formats[f].depth / 8, pad = trial % 3 * 4;
+            int pitch = (w * bytes + 3) / 4 * 4 + pad;
+            Uint8 *memory = calloc((size_t)pitch, (size_t)h);
+            assert(memory);
+            SDL_Surface *image =
+                SDL_CreateRGBSurfaceFrom(memory, w, h, formats[f].depth, pitch, formats[f].r,
+                                         formats[f].g, formats[f].b, formats[f].a);
+            assert(image && image->pitch == pitch);
+            Uint32 key = SDL_MapRGB(image->format, 255, 0, 255);
+            if (formats[f].keyed) {
+                SDL_SetColorKey(image, SDL_SRCCOLORKEY, key);
+            }
+            /* Hidden: the key, or a color with alpha 0. */
+            Uint32 hidden = formats[f].keyed ? key : formats[f].g;
+            Uint32 faint = formats[f].a ? (formats[f].a & ~(formats[f].a << 1)) | 0x1 : 0x010203;
+            /* 0 all hidden, 1 one pixel, 2 opaque, 3 a rectangle with
+             * margins, 4 rounded corners, else random. */
+            int shape = trial % 8;
+            int x0 = w / 4, y0 = h / 3, x1 = w - 1 - w / 5, y1 = h - 1 - h / 6;
+            int px = trial % w, py = trial % h;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    bool on = shape == 1   ? x == px && y == py
+                              : shape == 2 ? true
+                              : shape == 3 ? x >= x0 && x <= x1 && y >= y0 && y <= y1
+                              : shape == 4 ? x + y >= 3 && (w - 1 - x) + (h - 1 - y) >= 3
+                              : shape == 0 ? false
+                                           : ((seed = seed * 1103515245u + 12345u) >> 16) % 13 == 0;
+                    Uint32 value =
+                        on ? ((seed >> 20) & 1 ? faint : faint | formats[f].a | 0x80) : hidden;
+                    memcpy(memory + y * pitch + x * bytes, &value, (size_t)bytes);
+                }
+            }
+            same_bounds(image);
+            SDL_FreeSurface(image);
+            free(memory);
+        }
+    }
+    /* Opaque and unkeyed: the whole image, unread. */
+    SDL_Surface *opaque = SDL_CreateRGBSurface(SDL_SWSURFACE, 9, 7, 24, 0xff0000, 0xff00, 0xff, 0);
+    assert(opaque);
+    same_bounds(opaque);
+    SDL_FreeSurface(opaque);
+    printf("ok visible bounds\n");
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -189,6 +294,7 @@ int main(int argc, char **argv)
     assert(SDL_Init(0) == 0);
     image_scale_tests();
     framed_scale_tests();
+    visible_bounds_tests();
     /* Carousel fading requires an alpha channel even for opaque RGB art. */
     SDL_Surface *rgb = SDL_CreateRGBSurface(SDL_SWSURFACE, 12, 8, 24, 0xff0000, 0xff00, 0xff, 0);
     assert(rgb);

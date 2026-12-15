@@ -246,6 +246,8 @@ A file named `preview.json` in `.tmp_update/config` sets how covers and inline v
 
 With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
 The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
+Both follow the cover's visible part: the smallest rectangle around its pixels that are not fully transparent. A cover with clear margins, such as a ScreenScraper mix, gets its corners and underlay around what it shows, not around the margins; holes inside that rectangle still show the underlay. A cover with nothing visible gets neither.
+It is a rectangle, not the artwork's outline, so a panel with corners of its own keeps them, and the padding can still leave a border around it.
 `radius` 0 keeps square corners and `opacity` 0 draws no underlay; both 0 is classic. A missing, invalid or out-of-range value keeps its default, and a missing or malformed file is classic.
 A video preview gets the underlay but keeps square corners, so that its frames still draw as fast as without the style. Nothing changes for full-screen video, Game Info, the console grid and carousel, or the small console pictures.
 

@@ -16,6 +16,14 @@
  * what 32 legacy ones can take at most: 32 x 250 x 360 x 4 bytes. */
 #define MAINUI_THUMBNAIL_BUDGET (32u * 250u * 360u * 4u)
 
+/* Whether a thumbnail's visible bounds are known: not yet, none (every
+ * pixel transparent), or in visible. */
+enum {
+    MAINUI_VISIBLE_UNKNOWN,
+    MAINUI_VISIBLE_NONE,
+    MAINUI_VISIBLE_FOUND
+};
+
 typedef struct {
     SDL_Surface *image;
     /* preview.json's "width", 0 as always: covers are fitted within it and
@@ -33,6 +41,10 @@ typedef struct {
         char key[MAINUI_PATH_MAX];
         SDL_Surface *image;
         uint64_t used;
+        /* The rounded style's bounds of image's visible pixels (alpha above
+         * 0): x, y, w, h, found when first drawn rounded. */
+        Sint16 visible[4];
+        uint8_t visible_state; /* MAINUI_VISIBLE_* */
     } cache[MAINUI_THUMBNAIL_CACHE_SIZE];
 
     uint32_t reduced; /* bit i: cache[i] was scaled down from a larger picture */
@@ -118,4 +130,10 @@ void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
                                SDL_Surface *screen, SDL_Surface *image,
                                const MainUIPreviewStyle *style);
 void mainui_preview_close(MainUIPreview *preview);
+
+/* image's visible bounds, its smallest rectangle holding every pixel with
+ * alpha above 0 that is not its color key: MAINUI_VISIBLE_FOUND with them
+ * in bounds, MAINUI_VISIBLE_NONE with bounds the whole image, or -1 when it
+ * cannot be read. Without alpha or a key, the whole image at once. */
+int mainui_preview_visible(SDL_Surface *image, SDL_Rect *bounds);
 #endif

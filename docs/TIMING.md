@@ -31,6 +31,7 @@ After workers stop, teardown emits one block to stdout, including peak RSS from 
 - miniature-image-loads, miniature-load-ms, miniature-cache-evict: a console list's row pictures (`"row_icon": "console"`): pictures started on the worker, its time reading them, and pictures dropped from the 64 kept.
 - miniature-late-draws and miniature-late-ms: pages drawn by their 150 ms deadline itself, a read still under way, and how long after the pictures were asked for.
 - miniature-entry-placeholders and miniature-entry-timeouts: the console list shown on entry with a picture still to come, and entries that waited the full 150 ms for its pictures.
+- preview-visible-scans: covers whose visible part the rounded preview style looked for, once each while it is kept.
 - verified-partial: with `MAINUI_VERIFY_PARTIAL` set on a host build, partial frames checked against a full frame.
 - -1 means unavailable or an unreached boundary, not zero elapsed time.
 

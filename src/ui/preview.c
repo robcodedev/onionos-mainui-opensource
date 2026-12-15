@@ -314,6 +314,7 @@ static void cache_image(MainUIPreview *preview, const char *path, SDL_Surface *s
     drop_image(preview, slot);
     snprintf(preview->cache[slot].key, sizeof preview->cache[slot].key, "%s", path);
     preview->cache[slot].image = scaled;
+    preview->cache[slot].visible_state = MAINUI_VISIBLE_UNKNOWN;
     preview->reduced = reduced ? preview->reduced | (1u << slot) : preview->reduced & ~(1u << slot);
     preview->cache[slot].used = ++preview->clock;
     if (!preview->width) {
@@ -338,6 +339,7 @@ static void cache_image(MainUIPreview *preview, const char *path, SDL_Surface *s
         mainui_count_add("preview-budget-evictions", 1);
         preview->cache[oldest].key[0] = 0;
         preview->cache[oldest].used = 0;
+        preview->cache[oldest].visible_state = MAINUI_VISIBLE_UNKNOWN;
     }
 }
 
@@ -556,20 +558,21 @@ static void corner_coverage(uint8_t *mask, int radius)
     }
 }
 
-/* Multiply the alpha of image's four radius-sized corners by mask. image is
- * 32-bit with an alpha channel. */
-static void round_corners(SDL_Surface *image, int radius, const uint8_t *mask)
+/* Multiply the alpha of the four radius-sized corners of the part r of image
+ * by mask. image is 32-bit with an alpha channel. */
+static void round_corners(SDL_Surface *image, SDL_Rect r, int radius, const uint8_t *mask)
 {
     if (SDL_MUSTLOCK(image) && SDL_LockSurface(image)) {
         return;
     }
     const SDL_PixelFormat *format = image->format;
+    int left = r.x, top = r.y, right = r.x + r.w - 1, bottom = r.y + r.h - 1;
     for (int y = 0; y < radius; y++) {
         for (int x = 0; x < radius; x++) {
-            int corners[4][2] = {{x, y},
-                                 {image->w - 1 - x, y},
-                                 {x, image->h - 1 - y},
-                                 {image->w - 1 - x, image->h - 1 - y}};
+            int corners[4][2] = {{left + x, top + y},
+                                 {right - x, top + y},
+                                 {left + x, bottom - y},
+                                 {right - x, bottom - y}};
             for (int c = 0; c < 4; c++) {
                 Uint32 *pixel = (Uint32 *)((Uint8 *)image->pixels + corners[c][1] * image->pitch) +
                                 corners[c][0];
@@ -608,7 +611,7 @@ static SDL_Surface *make_underlay(int width, int height, int radius,
         SDL_MapRGBA(underlay->format, style->red, style->green, style->blue, (Uint8)alpha));
     if (mask) {
         corner_coverage(mask, outer);
-        round_corners(underlay, outer, mask);
+        round_corners(underlay, (SDL_Rect){0, 0, (Uint16)w, (Uint16)h}, outer, mask);
         free(mask);
     }
     SDL_SetAlpha(underlay, SDL_SRCALPHA, SDL_ALPHA_OPAQUE);
@@ -626,12 +629,148 @@ static const char *cover_key(const MainUIPreview *preview, const SDL_Surface *im
     return "";
 }
 
-/* The rounded style: false when it could not be prepared, to draw classic. */
+/* The bounds of image's pixels that are not fully transparent, read as
+ * they are: alpha above 0, and not the color key. -1 when the pixels
+ * cannot be read, else MAINUI_VISIBLE_NONE or _FOUND, with *bounds. */
+/* The pixel at x in row, of bytes 1 to 4, as SDL keeps it. */
+static inline __attribute__((always_inline)) Uint32 pixel_at(const Uint8 *row, int x, int bytes)
+{
+    const Uint8 *at = row + x * bytes;
+    if (bytes == 4) {
+        return *(const Uint32 *)at;
+    }
+    if (bytes == 2) {
+        return *(const Uint16 *)at;
+    }
+    if (bytes == 1) {
+        return *at;
+    }
+    return SDL_BYTEORDER == SDL_BIG_ENDIAN ? (Uint32)(at[2] | at[1] << 8 | at[0] << 16)
+                                           : (Uint32)(at[0] | at[1] << 8 | at[2] << 16);
+}
+
+/* Visible: alpha above 0 when there is alpha, and not the color key. */
+static inline __attribute__((always_inline)) bool seen(Uint32 pixel, Uint32 alpha, bool keyed,
+                                                       Uint32 key)
+{
+    return !(keyed && pixel == key) && (!alpha || (pixel & alpha));
+}
+
+/* The edges, each found by stopping at it: the first and last rows with a
+ * visible pixel, then in the rows between, only the pixels left of the
+ * leftmost and right of the rightmost so far. Inlined with bytes 4, the
+ * usual case, and once more for any other. */
+static inline __attribute__((always_inline)) int scan_edges(const SDL_Surface *image, int bytes,
+                                                            Uint32 alpha, bool keyed, Uint32 key,
+                                                            SDL_Rect *bounds)
+{
+    const Uint8 *pixels = image->pixels;
+    int w = image->w, h = image->h, top = 0, bottom = h - 1, left = w, right = -1;
+    for (bool found = false; top < h && !found; top += !found) {
+        const Uint8 *row = pixels + top * image->pitch;
+        for (int x = 0; x < w && !found; x++) {
+            found = seen(pixel_at(row, x, bytes), alpha, keyed, key);
+        }
+    }
+    if (top == h) {
+        return MAINUI_VISIBLE_NONE;
+    }
+    for (bool found = false; bottom > top && !found; bottom -= !found) {
+        const Uint8 *row = pixels + bottom * image->pitch;
+        for (int x = 0; x < w && !found; x++) {
+            found = seen(pixel_at(row, x, bytes), alpha, keyed, key);
+        }
+    }
+    for (int y = top; y <= bottom && (left > 0 || right < w - 1); y++) {
+        const Uint8 *row = pixels + y * image->pitch;
+        for (int x = 0; x < left; x++) {
+            if (seen(pixel_at(row, x, bytes), alpha, keyed, key)) {
+                left = x;
+                break;
+            }
+        }
+        for (int x = w - 1; x > right && x >= left; x--) {
+            if (seen(pixel_at(row, x, bytes), alpha, keyed, key)) {
+                right = x;
+                break;
+            }
+        }
+    }
+    *bounds = (SDL_Rect){(Sint16)left, (Sint16)top, (Uint16)(right - left + 1),
+                         (Uint16)(bottom - top + 1)};
+    return MAINUI_VISIBLE_FOUND;
+}
+
+int mainui_preview_visible(SDL_Surface *image, SDL_Rect *bounds)
+{
+    const SDL_PixelFormat *format = image->format;
+    bool keyed = image->flags & SDL_SRCCOLORKEY;
+    *bounds = (SDL_Rect){0, 0, (Uint16)image->w, (Uint16)image->h};
+    if (!format->Amask && !keyed) {
+        return image->w && image->h ? MAINUI_VISIBLE_FOUND : MAINUI_VISIBLE_NONE;
+    }
+    int bytes = format->BytesPerPixel;
+    if (bytes < 1 || bytes > 4 || (SDL_MUSTLOCK(image) && SDL_LockSurface(image))) {
+        return -1;
+    }
+    int state = !image->w || !image->h ? MAINUI_VISIBLE_NONE
+                : bytes == 4
+                    ? scan_edges(image, 4, format->Amask, keyed, format->colorkey, bounds)
+                    : scan_edges(image, bytes, format->Amask, keyed, format->colorkey, bounds);
+    if (SDL_MUSTLOCK(image)) {
+        SDL_UnlockSurface(image);
+    }
+    if (state == MAINUI_VISIBLE_NONE) {
+        *bounds = (SDL_Rect){0, 0, (Uint16)image->w, (Uint16)image->h};
+    }
+    return state;
+}
+
+/* image's visible bounds, scanned once for a cached cover and kept with it.
+ * Not inlined: draw_rounded()'s callers are large. */
+static __attribute__((noinline)) int visible_bounds(MainUIPreview *preview, SDL_Surface *image,
+                                                    SDL_Rect *bounds)
+{
+    for (int i = 0; i < MAINUI_THUMBNAIL_CACHE_SIZE; ++i) {
+        if (preview->cache[i].image != image) {
+            continue;
+        }
+        Sint16 *kept = preview->cache[i].visible;
+        if (preview->cache[i].visible_state == MAINUI_VISIBLE_UNKNOWN) {
+            int state = mainui_preview_visible(image, bounds);
+            if (state < 0) {
+                return state;
+            }
+            preview->cache[i].visible_state = (uint8_t)state;
+            kept[0] = bounds->x, kept[1] = bounds->y;
+            kept[2] = (Sint16)bounds->w, kept[3] = (Sint16)bounds->h;
+            mainui_count_add("preview-visible-scans", 1);
+        }
+        *bounds = (SDL_Rect){kept[0], kept[1], (Uint16)kept[2], (Uint16)kept[3]};
+        return preview->cache[i].visible_state;
+    }
+    return mainui_preview_visible(image, bounds);
+}
+
+/* The rounded style: false when it could not be prepared, to draw classic.
+ * A cover's corners and underlay follow its visible pixels' bounds, so a
+ * transparent margin gets neither; a video's frame is all visible. */
 static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen,
                          SDL_Surface *image, bool video, SDL_Rect place,
                          const MainUIPreviewStyle *style)
 {
-    int shortest = image->w < image->h ? image->w : image->h;
+    SDL_Rect seen = {0, 0, (Uint16)image->w, (Uint16)image->h};
+    if (!video) {
+        int state = visible_bounds(preview, image, &seen);
+        if (state < 0) {
+            return false;
+        }
+        if (state == MAINUI_VISIBLE_NONE) {
+            SDL_BlitSurface(image, NULL, screen, &place);
+            return true;
+        }
+    }
+    int shortest = seen.w < seen.h ? seen.w : seen.h;
     int radius = video ? 0 : style->radius < shortest / 2 ? style->radius : shortest / 2;
     SDL_Surface *picture = image;
     if (radius > 0) {
@@ -653,21 +792,21 @@ static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_S
                 preview->effect.source = NULL;
                 return false;
             }
-            round_corners(preview->effect.rounded, radius, preview->effect.corner);
+            round_corners(preview->effect.rounded, seen, radius, preview->effect.corner);
             mainui_artwork_blend(preview->effect.rounded);
         }
         picture = preview->effect.rounded;
     }
     if (style->opacity > 0) {
-        if (!preview->effect.underlay || preview->effect.width != image->w ||
-            preview->effect.height != image->h || preview->effect.radius != radius ||
+        if (!preview->effect.underlay || preview->effect.width != seen.w ||
+            preview->effect.height != seen.h || preview->effect.radius != radius ||
             memcmp(&preview->effect.style, style, sizeof *style)) {
             if (preview->effect.underlay) {
                 SDL_FreeSurface(preview->effect.underlay);
             }
-            preview->effect.underlay = make_underlay(image->w, image->h, radius, style);
-            preview->effect.width = image->w;
-            preview->effect.height = image->h;
+            preview->effect.underlay = make_underlay(seen.w, seen.h, radius, style);
+            preview->effect.width = seen.w;
+            preview->effect.height = seen.h;
             preview->effect.radius = radius;
             preview->effect.style = *style;
             if (!preview->effect.underlay) {
@@ -686,8 +825,8 @@ static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_S
         if (right > left && bottom > top) {
             SDL_Rect inner = {(Sint16)left, (Sint16)top, (Uint16)(right - left),
                               (Uint16)(bottom - top)};
-            SDL_Rect at = {(Sint16)(place.x - style->padding), (Sint16)(place.y - style->padding),
-                           0, 0};
+            SDL_Rect at = {(Sint16)(place.x + seen.x - style->padding),
+                           (Sint16)(place.y + seen.y - style->padding), 0, 0};
             SDL_SetClipRect(screen, &inner);
             SDL_BlitSurface(preview->effect.underlay, NULL, screen, &at);
             SDL_SetClipRect(screen, &clip);

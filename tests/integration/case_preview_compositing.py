@@ -247,13 +247,18 @@ style('{"style": "rounded", "radius": 0, "padding": 4, "color": "#FFFFFF", "opac
 underlay = shot('style-underlay')
 assert underlay.getpixel((X, Y)) == RED and underlay.getpixel((mid, Y - 3)) == (255, 255, 255)
 assert underlay.getpixel((mid, Y - 5)) == classic.getpixel((mid, Y - 5))
-# A cover's own transparency kept: the underlay shows through it.
+# A cover's own transparency kept, and the corners and underlay follow its
+# visible pixels: its clear left half gets neither, but for the padding.
 style('{"style": "rounded"}')
 cover(100, 60, half_clear=True)
 clear_half = shot('style-transparent')
 style(None)
-assert darker(clear_half.getpixel((X + 25, Y + 30)),
-              shot('style-transparent-classic').getpixel((X + 25, Y + 30)))
+clear_classic = shot('style-transparent-classic')
+assert clear_half.getpixel((X + 25, Y + 30)) == clear_classic.getpixel((X + 25, Y + 30))
+assert clear_half.getpixel((X + 43, Y + 30)) == clear_classic.getpixel((X + 43, Y + 30))
+assert darker(clear_half.getpixel((X + 46, Y + 30)), clear_classic.getpixel((X + 46, Y + 30)))
+assert clear_half.getpixel((X + 50, Y)) != RED and clear_half.getpixel((X + 50, Y + 30)) == RED
+assert clear_half.getpixel((X + 58, Y)) == RED
 # A cover filling the pane: the underlay stays within it, never over the
 # list, the header or the footer.
 cover(250, 360)
@@ -301,6 +306,165 @@ finally:
     log, errors = process.communicate(timeout=10)
 assert process.returncode == 0 and 'differs' not in errors, errors[-2000:]
 assert int(re.search(r'verified-partial (\d+)', log).group(1)) > 0, log[-1000:]
+
+# Alpha-aware bounds: the smallest rectangle of pixels with alpha above 0.
+# The picture keeps its place; its corners and the underlay follow those
+# bounds. A 240x360 cover is drawn at (PANE + 5, 60).
+CX, CY = PANE + 5, 60
+WHITE = (255, 255, 255)
+
+
+def art(image, name_=name):
+    image.save(SD/'Roms/FC/Imgs'/(name_+'.png'))
+    for cache in (SD/'Roms/FC').glob('*cache*'):
+        cache.unlink()
+
+
+def margins(box, size=(240, 360), fill=RED + (255,)):
+    image = Image.new('RGBA', size, (0, 0, 0, 0))
+    image.paste(fill, box)
+    return image
+
+
+def underlay_box(image, under):
+    """The box of white, with a white underlay at 100 %, where under has none."""
+    spots = [(x, y) for y in range(60, 420) for x in range(PANE, 640)
+             if image.getpixel((x, y)) == WHITE and under.getpixel((x, y)) != WHITE]
+    return (min(p[0] for p in spots), min(p[1] for p in spots),
+            max(p[0] for p in spots) + 1, max(p[1] for p in spots) + 1)
+
+
+WHITE_UNDER = '{"style": "rounded", "radius": 0, "padding": 4, "color": "#FFFFFF", "opacity": 100}'
+# Visible from (5, 6) to (242, 353) of a 250x360 cover, as a ScreenScraper
+# mix: the bounds x 5, y 6, w 238, h 348; here a 240 px cover, from (5, 6)
+# to (232, 353).
+asymmetric = margins((5, 6, 233, 354))
+art(asymmetric)
+style(None)
+base = shot('alpha-classic')
+reds = [(x, y) for y in range(60, 420) for x in range(PANE, 640) if base.getpixel((x, y)) == RED]
+assert (min(p[0] for p in reds), min(p[1] for p in reds)) == (CX + 5, CY + 6)
+style(WHITE_UNDER)
+assert underlay_box(shot('alpha-underlay'), base) == (CX + 1, CY + 2, CX + 237, CY + 358)
+style('{"style": "rounded", "opacity": 0}')
+corners = shot('alpha-corners')
+assert corners.getpixel((CX + 5, CY + 6)) != RED and corners.getpixel((CX + 232, CY + 353)) != RED
+assert corners.getpixel((CX + 5, CY + 100)) == RED and corners.getpixel((CX + 100, CY + 6)) == RED
+reds = [(x, y) for y in range(60, 420) for x in range(PANE, 640) if corners.getpixel((x, y)) == RED]
+assert (min(p[0] for p in reds), max(p[0] for p in reds)) == (CX + 5, CX + 232)  # in place
+# A pixel at alpha 1 counts; a hole inside stays under the underlay.
+faint = asymmetric.copy()
+faint.putpixel((2, 180), (0, 0, 255, 1))
+faint.paste((0, 0, 0, 0), (100, 100, 140, 140))
+art(faint)
+style(None)
+base = shot('alpha-faint-classic')
+style(WHITE_UNDER)
+faint_shot = shot('alpha-faint')
+assert underlay_box(faint_shot, base) == (CX - 2, CY + 2, CX + 237, CY + 358)
+assert faint_shot.getpixel((CX + 120, CY + 120)) == WHITE  # the hole
+# A panel with its own rounded, semi-transparent corners: its bounds alike.
+panel_art = Image.new('RGBA', (240, 360), (0, 0, 0, 0))
+from PIL import ImageDraw  # noqa: E402
+ImageDraw.Draw(panel_art).rounded_rectangle((5, 6, 232, 353), 16, fill=RED + (160,))
+art(panel_art)
+style(None)
+base = shot('alpha-panel-classic')
+style(WHITE_UNDER)
+assert underlay_box(shot('alpha-panel'), base) == (CX + 1, CY + 2, CX + 237, CY + 358)
+# Scaled down from 480x720 with margins twice as wide: the scaled cover's
+# bounds, give or take a pixel the filter blends.
+art(margins((10, 12, 466, 708), (480, 720)))
+style(None)
+base = shot('alpha-scaled-classic')
+style(WHITE_UNDER)
+found = underlay_box(shot('alpha-scaled'), base)
+assert all(abs(a - b) <= 1 for a, b in zip(found, (CX + 1, CY + 2, CX + 237, CY + 358))), found
+# A tiny visible part: the radius kept to half its shorter side.
+art(margins((100, 200, 106, 204)))
+style(None)
+base = shot('alpha-tiny-classic')
+style('{"style": "rounded", "radius": 24, "padding": 4, "color": "#FFFFFF", "opacity": 100}')
+tiny = shot('alpha-tiny')
+assert underlay_box(tiny, base) == (CX + 96, CY + 196, CX + 110, CY + 208)
+assert tiny.getpixel((CX + 100, CY + 200)) != RED and tiny.getpixel((CX + 102, CY + 201)) == RED
+# Fully transparent: no underlay, no corners; as classic.
+art(Image.new('RGBA', (240, 360), (0, 0, 0, 0)))
+style(None)
+base = shot('alpha-none-classic')
+style(WHITE_UNDER)
+assert shot('alpha-none').tobytes() == base.tobytes()
+style('{"style": "rounded", "padding": 16, "opacity": 100}')
+assert shot('alpha-none-padded').tobytes() == base.tobytes()
+# Opaque RGB, and a palette with a transparent index: as their RGBA twins.
+cover(100, 60)
+style('{"style": "rounded"}')
+opaque_rgba = shot('alpha-rgba')
+Image.new('RGB', (100, 60), RED).save(SD/'Roms/FC/Imgs'/(name+'.png'))
+for cache in (SD/'Roms/FC').glob('*cache*'):
+    cache.unlink()
+assert shot('alpha-rgb').tobytes() == opaque_rgba.tobytes() == rounded.tobytes()
+paletted = Image.new('P', (100, 60), 1)
+paletted.putpalette([0, 0, 0, 255, 0, 0] + [0] * 762)
+paletted.paste(0, (0, 0, 50, 60))
+paletted.save(SD/'Roms/FC/Imgs'/(name+'.png'), transparency=0)
+for cache in (SD/'Roms/FC').glob('*cache*'):
+    cache.unlink()
+assert shot('alpha-palette').tobytes() == clear_half.tobytes()
+# Two covers with visible parts of one size at other offsets: the underlay
+# made for the first is placed for the second, and again for the first; a
+# cover drawn again is not scanned again.
+other = 'O' * 5
+(SD/'Roms/FC'/(other+'.nes')).write_bytes(b'')
+art(asymmetric)
+art(margins((20, 30, 248 - 20, 377 - 30)), other)
+
+
+def scanned(keys):
+    path = OUT/'alpha-moves.bmp'
+    result = subprocess.run([str(BUILD/'MainUI-dev'), '--sd-root', str(SD), '--theme', str(THEME),
+                             '--fallback', str(FALLBACK), '--system', 'NES', '--snapshot',
+                             str(path), '--input', keys], cwd=ROOT, check=True, timeout=20,
+                            capture_output=True, text=True)
+    return Image.open(path).convert('RGB'), int(re.search(r'preview-visible-scans (\d+)',
+                                                          result.stdout).group(1))
+
+
+style(None)
+second_classic = shot('alpha-second-classic', 'DD')
+first_classic = shot('alpha-first-classic')
+style(WHITE_UNDER)
+second, count = scanned('DD')
+assert underlay_box(second, second_classic) == (CX + 16, CY + 26, CX + 232, CY + 351), \
+    underlay_box(second, second_classic)
+assert count == 2, count
+first, count = scanned('DDUUDDUU')
+assert underlay_box(first, first_classic) == (CX + 1, CY + 2, CX + 237, CY + 358)
+assert count == 2, count
+# Live, with selectedontop and a width too: partial frames as full ones; a
+# title long enough to scroll across the whole screen then.
+for extra in ({}, {"width": 320, "selectedontop": True}):
+    style(json.dumps(dict({"style": "rounded", "padding": 8}, **extra)))
+    if extra:
+        (SD/'Roms/FC'/(name+'.nes')).rename(SD/'Roms/FC'/(name * 3+'.nes'))
+        (SD/'Roms/FC/Imgs'/(name+'.png')).rename(SD/'Roms/FC/Imgs'/(name * 3+'.png'))
+        for cache in (SD/'Roms/FC').glob('*cache*'):
+            cache.unlink()
+    (SD/'.tmp_update/config/.romListTitleScroll').write_text('700,120')
+    process = subprocess.Popen(
+        [str(BUILD/'MainUI-dev'), '--sd-root', str(SD), '--theme', str(THEME), '--fallback',
+         str(FALLBACK), '--system', 'NES', '--handoff-dir', str(handoff)],
+        cwd=ROOT, env=dict(os.environ, MAINUI_VERIFY_PARTIAL='1'), stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True)
+    try:
+        time.sleep(2.5)
+    finally:
+        process.send_signal(signal.SIGTERM)
+        log, errors = process.communicate(timeout=10)
+    assert process.returncode == 0 and 'differs' not in errors, errors[-2000:]
+    assert int(re.search(r'verified-partial (\d+)', log).group(1)) > 0, (extra, log[-1000:])
+    assert int(re.search(r'preview-visible-scans (\d+)', log).group(1)) == 1, log[-1000:]
+(SD/'.tmp_update/config/.romListTitleScroll').unlink()
 style(None)
 print('Preview alpha compositing, full-width labels, theme pane edge, overflow activation, the '
       'tall preview background under the footer and the rounded preview style passed:', OUT)
