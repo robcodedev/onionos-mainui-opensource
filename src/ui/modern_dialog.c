@@ -3,6 +3,8 @@
 #include "ui/drawing.h"
 #include "ui/image_scale.h"
 #include "ui/panels.h"
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -652,6 +654,118 @@ bool mainui_draw_modern_dialog(SDL_Surface *screen, MainUITheme *theme, const Ma
         m->key = key;
         m->panel = build(theme, m, dialog);
     }
+    if (!m->panel) {
+        return false;
+    }
+    mainui_blit(screen, m->panel, (640 - m->panel->w) / 2, (480 - m->panel->h) / 2);
+    return true;
+}
+
+static int measure(const char *text, void *font)
+{
+    return width_of(font, text);
+}
+
+/* The text's panel: the title as a dialog's, shown lines of text from top
+ * in a message's font, in room for size, then the message's box. */
+static SDL_Surface *compose_text(MainUITheme *theme, struct MainUIModernDialog *m,
+                                 TTF_Font *title_font, const char *title, TTF_Font *body,
+                                 const MainUITextReader *text, int shown, int size)
+{
+    int title_height = *title ? TTF_FontHeight(title_font) + TITLE_GAP : 0;
+    int skip = TTF_FontLineSkip(body);
+    int height = PADDING + title_height + size * skip + PADDING + BUTTON_HEIGHT + PADDING;
+    SDL_Surface *panel =
+        SDL_CreateRGBSurface(SDL_SWSURFACE, WIDTH, height, 32, 0xff0000, 0xff00, 0xff, 0xff000000);
+    if (!panel) {
+        return NULL;
+    }
+    SDL_FillRect(panel, NULL, 0);
+    round_rect(panel, 0, 0, WIDTH, height, RADIUS, theme->dialog.background);
+    int y = PADDING;
+    if (*title) {
+        text_at(panel, title_font, theme->dialog.title, title, PADDING, y);
+        y += title_height;
+    }
+    /* Without the text, no panel: an empty one would be kept for it. */
+    char *line = malloc(MAINUI_TEXT_LINE_BYTES);
+    if (!line) {
+        SDL_FreeSurface(panel);
+        return NULL;
+    }
+    for (int i = 0; i < shown; i++) {
+        mainui_text_line(text, text->top + i, line);
+        text_at(panel, body, theme->dialog.text, line, PADDING, y);
+        y += skip;
+    }
+    free(line);
+    MainUIDialog close = {MAINUI_DIALOG_MESSAGE, NULL, NULL, "CLOSE", NULL};
+    button_row(panel, theme, m, &close, WIDTH, height - PADDING - BUTTON_HEIGHT);
+    SDL_SetAlpha(panel, SDL_SRCALPHA, 255);
+    return panel;
+}
+
+bool mainui_draw_modern_text(SDL_Surface *screen, MainUITheme *theme, const char *title,
+                             MainUITextReader *text, int *page)
+{
+    struct MainUIModernDialog *m = theme->dialog.modern ? resources(theme) : NULL;
+    if (!m || !text || !text->data) {
+        return false;
+    }
+    int inner = WIDTH - 2 * PADDING;
+    char upper[512], fitted[512];
+    mainui_dialog_upper(title ? title : "", upper, sizeof upper);
+    TTF_Font *title_font = NULL;
+    if (*upper) {
+        const char *texts[] = {upper};
+        title_font = fitting(theme, m, MAINUI_DIALOG_TITLE_FONT, 7, texts, &inner, 1);
+        if (!title_font) {
+            return false;
+        }
+        m->pinned[0] = title_font;
+        if (width_of(title_font, upper) > inner &&
+            mainui_fit_label(title_font, upper, inner, fitted)) {
+            snprintf(upper, sizeof upper, "%s", fitted);
+        }
+    }
+    /* A short message's text: the title's font at its size. */
+    TTF_Font *body =
+        font_at(theme, m, MAINUI_DIALOG_TITLE_FONT, theme->dialog.sizes[MAINUI_DIALOG_TITLE_FONT]);
+    int skip = body ? TTF_FontLineSkip(body) : 0;
+    if (skip < 1) {
+        m->pinned[0] = NULL;
+        return false;
+    }
+    m->pinned[1] = body;
+    /* A page: as many lines as fit the screen, from text->top. */
+    int title_height = *upper ? TTF_FontHeight(title_font) + TITLE_GAP : 0;
+    int rows = (480 - 2 * OUTLINE - 3 * PADDING - BUTTON_HEIGHT - title_height) / skip;
+    rows = rows < 1 ? 1 : rows;
+    if (page) {
+        *page = rows;
+    }
+    int shown = mainui_text_view(text, inner, measure, body, rows);
+    int size = text->top > 0 || text->count > rows ? rows : shown;
+    /* The panel kept as a dialog's is, while the page shown is the same: by
+     * the text's contents (its hash, made once as it opened), as another
+     * app's text can come at the same address, and where the page is. */
+    char key[704];
+    snprintf(key, sizeof key, "text%c%016llx%c%zu%c%d%c%d%c%d%c%d%c%s", 1,
+             (unsigned long long)text->hash, 1, text->bytes, 1, text->top, 1, shown, 1, size, 1,
+             inner, 1, upper);
+    if (!m->key || strcmp(m->key, key)) {
+        if (m->panel) {
+            SDL_FreeSurface(m->panel);
+        }
+        free(m->key);
+        m->key = strdup(key);
+        m->panel = compose_text(theme, m, title_font, upper, body, text, shown, size);
+        if (!m->panel) { /* tried again on the next draw */
+            free(m->key);
+            m->key = NULL;
+        }
+    }
+    m->pinned[0] = m->pinned[1] = NULL;
     if (!m->panel) {
         return false;
     }

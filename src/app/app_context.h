@@ -11,6 +11,7 @@
 #include "menus/console_view.h"
 #include "menus/game_menu.h"
 #include "menus/preview_config.h"
+#include "ui/app_info.h"
 #include "ui/list_video.h"
 #include "ui/menu_view.h"
 #include "ui/name_input.h"
@@ -173,6 +174,8 @@ typedef struct {
     /* The key being handled repeats one held down (SDL key repeat). */
     bool key_repeat;
     MainUICatalog *apps;
+    /* Info from the Apps context menu: an app's description, over Apps. */
+    MainUIAppInfo app_info;
     MainUICatalog *games;
     MainUICatalog *expert;
     MainUIViewport games_view;

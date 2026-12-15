@@ -1057,6 +1057,7 @@ int mainui_teardown(MainUIApp *ui)
         mainui_catalog_close(ui->apps);
     }
     free(ui->apps);
+    mainui_app_info_close(&ui->app_info);
     cJSON_Delete(ui->context_record);
     mainui_name_input_close(&ui->name_input);
     mainui_favorite_editor_close(&ui->favorite_editor);

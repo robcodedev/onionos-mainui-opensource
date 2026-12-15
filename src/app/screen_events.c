@@ -739,6 +739,13 @@ bool mainui_screen_context_menu_key(MainUIApp *ui, SDLKey key, int *requested_se
         saved_list_update(ui, entry, ui->context_record);
         return true;
     }
+    if (entry->action == CONTEXT_APP_INFO) {
+        MainUIEntry *app = ui->apps ? mainui_catalog_entry(ui->apps, ui->apps_view.selected) : NULL;
+        if (app) {
+            mainui_app_info_open(&ui->app_info, app->label, app->description);
+        }
+        return true;
+    }
     if (entry->action == CONTEXT_FAVORITE_DELETE) {
         /* It removes the Favorites inside too: asked first. */
         open_confirmation(ui, CONTEXT_FAVORITE_DELETE);
@@ -872,6 +879,9 @@ static bool screen_context_open_key(MainUIApp *ui, SDLKey key)
     cJSON_Delete(ui->context_record);
     ui->context_record = NULL;
     const MainUIContextAction app_actions[] = {CONTEXT_START, CONTEXT_ADD_FAVORITE};
+    /* An app's own menu: Info too, when it has a description to show. */
+    const MainUIContextAction apps_actions[] = {CONTEXT_START, CONTEXT_ADD_FAVORITE,
+                                                CONTEXT_APP_INFO};
     const MainUIContextAction game_actions[] = {CONTEXT_START, CONTEXT_ADD_FAVORITE,
                                                 CONTEXT_DELETE_ROM};
     const MainUIContextAction rom_actions[] = {CONTEXT_START, CONTEXT_ADD_FAVORITE,
@@ -889,7 +899,12 @@ static bool screen_context_open_key(MainUIApp *ui, SDLKey key)
     /* Search, or another external database, is not a ROM folder to refresh. */
     if (ui->apps) {
         ui->context_record = mainui_catalog_record(ui->apps, ui->apps_view.selected);
-        mainui_context_rows(&ui->context, app_actions, ui->context_record ? 2 : 0);
+        MainUIEntry *app =
+            ui->context_record ? mainui_catalog_entry(ui->apps, ui->apps_view.selected) : NULL;
+        mainui_context_rows(&ui->context, apps_actions,
+                            !app                                      ? 0
+                            : mainui_app_info_shown(app->description) ? 3
+                                                                      : 2);
     }
     else if (ui->library) {
         /* An empty list has no row 0: its slot may hold a removed row. */
@@ -1359,9 +1374,9 @@ static bool game_selected(MainUIApp *ui)
 /* Apps in front with nothing over it, and an app selected. */
 static bool app_selected(const MainUIApp *ui)
 {
-    return ui->apps && !ui->settings_open && !ui->context_open && ui->confirmation < 0 &&
-           !*ui->message_title && !ui->name_input.open && ui->apps_view.selected >= 0 &&
-           ui->apps_view.selected < ui->apps->pages[0].count;
+    return ui->apps && !ui->app_info.open && !ui->settings_open && !ui->context_open &&
+           ui->confirmation < 0 && !*ui->message_title && !ui->name_input.open &&
+           ui->apps_view.selected >= 0 && ui->apps_view.selected < ui->apps->pages[0].count;
 }
 
 /* The Favorite shortcut: the selected game, or app in Apps, is added to
@@ -1757,6 +1772,11 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         return;
     }
     prepare_launch(ui);
+    /* An app's Info, over Apps, takes every key until it closes. */
+    if (ui->app_info.open) {
+        mainui_app_info_key(&ui->app_info, key);
+        return;
+    }
     /* A message is drawn over Details, so it takes the keys first. */
     if (ui->details.open && screen_message_key(ui, key)) {
         return;

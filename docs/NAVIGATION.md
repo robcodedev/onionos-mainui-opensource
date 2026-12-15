@@ -290,12 +290,16 @@ In it is the app's `icon`, or its `iconsel` when selected, centred 25 px above t
 Each app's name is under its icon, in the grid font, size and colors, as console names are (`grid.grid1x4` at 0 hides them too).
 Icons are not scaled: one larger than its cell is cut to it. Names keep 10 px from the cell's sides, inside tiles narrower than the cell. A name too long for that shows its start, cut at its right end; the selected app's scrolls instead, as a long title does in a list, with `.romListTitleScroll` ([Lists](#lists)).
 An app whose `iconsel` is missing or cannot be read shows its `icon`; one without a readable `icon` shows its tile and name, and is selected and launched as any other. A Favorite shows the theme's Favorite mark at its cell's top right.
-The D-pad, L1 and R1, and L2 and R2 move as in the Games grid; A launches the selected app and B goes back to the main menu. Select and Menu open the app's context menu, and X and Y keep their shortcuts, as in the list. The footer counts pages, such as `1/4`.
+The D-pad, L1 and R1, and L2 and R2 move as in the Games grid; A launches the selected app and B goes back to the main menu. Select and Menu open the app's context menu, with [Info](#descriptions-in-apps) for its description, and X and Y keep their shortcuts, as in the list. The footer counts pages, such as `1/4`.
 A return from an app, or a start after MainUI was stopped, selects the app launched and shows its page, also when Apps changed between the list and the grid meanwhile.
 
 ## Descriptions in Apps
 
 An app's description, below its name, is in the theme's `grid.color`, as stock draws it, except on the selected row: there it is in `list.color`, as the app's name is, so it stays readable on the theme's highlight, whatever its color. A long one scrolls there ([Lists](#lists)).
+
+Info, in an app's context menu after Launch and Add to favorites, shows its description over Apps, in the list and the [grid](#apps-grid) alike, titled with the app's name. It is offered only when the description has something besides spaces, tabs and line breaks; line breaks in it (`\n` in `config.json`) start new lines.
+The text wraps to the popup, a page of it at a time: Up and Down scroll a line, Left, Right, L2 and R2 a page, and a long text's popup keeps its size to the last page.
+It is a modern dialog with `dialog.style` set to `modern`, its text in the size a short message's has, else the theme's `skin/pop-bg.png` as messages use, or their plain panel. A, B or Select closes it, back on the same app and page; other keys do nothing, and nothing is launched.
 
 ## Favorites in Apps
 

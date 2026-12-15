@@ -269,8 +269,9 @@ static void draw_list_counter(MainUIApp *ui)
 
 /* The selected game's video in place of its cover (.romListVideoPreview):
  * started once the selection has stayed for the delay, and stopped by any
- * change of selection or screen. Only on a list with nothing over it. */
-static void update_list_video(MainUIApp *ui)
+ * change of selection or screen. Only on a list with nothing over it. Not
+ * inlined: mainui_prepare_frame()'s stack is large. */
+static __attribute__((noinline)) void update_list_video(MainUIApp *ui)
 {
     MainUIListVideo *preview = &ui->list_video;
     Uint32 now = SDL_GetTicks();
@@ -342,8 +343,9 @@ static void update_list_video(MainUIApp *ui)
 
 /* Saves the console selected in Games or Expert as soon as it changes, so a
  * MainUI started again opens there (console_position.h). In a ROM list, the
- * console the list is of: also one reached by a launch's return. */
-static void remember_console(MainUIApp *ui)
+ * console the list is of: also one reached by a launch's return. Not
+ * inlined: mainui_prepare_frame()'s stack is large. */
+static __attribute__((noinline)) void remember_console(MainUIApp *ui)
 {
     int position = ui->catalog == ui->games    ? MAINUI_POSITION_GAMES
                    : ui->catalog == ui->expert ? MAINUI_POSITION_EXPERT
@@ -685,10 +687,10 @@ static MainUIAppsScroll apps_scroll(const MainUIApp *ui)
  * grid, a scrolling name's: only its strip of the cell. */
 static bool apps_marquee_only(const MainUIApp *ui, Uint32 now)
 {
-    return ui->apps && !ui->details.open && !ui->settings_page.open && !ui->language_open &&
-           !ui->settings_open && idle_unchanged(ui, now, MARQUEE_REPAINT_MS) &&
-           ui->presented_animating && ui->apps_view.total > 0 &&
-           ui->apps_view.selected >= ui->apps_view.start &&
+    return ui->apps && !ui->app_info.open && !ui->details.open && !ui->settings_page.open &&
+           !ui->language_open && !ui->settings_open &&
+           idle_unchanged(ui, now, MARQUEE_REPAINT_MS) && ui->presented_animating &&
+           ui->apps_view.total > 0 && ui->apps_view.selected >= ui->apps_view.start &&
            ui->apps_view.selected <= ui->apps_view.end &&
            ui->apps_view.selected - ui->apps_view.start < (mainui_apps_grid(ui) ? 8 : 4);
 }
@@ -1133,7 +1135,8 @@ static bool recover_page(MainUIApp *ui, const MainUILaunchSource *source)
  * whole screen itself, at dialog.overlayopacity. */
 static bool modern_dialog_open(const MainUIApp *ui)
 {
-    return mainui_dialog_modern(&ui->theme) && (ui->confirmation >= 0 || *ui->message_title);
+    return mainui_dialog_modern(&ui->theme) &&
+           (ui->confirmation >= 0 || *ui->message_title || ui->app_info.open);
 }
 
 static bool compose_full_frame(MainUIApp *ui)
@@ -1144,7 +1147,7 @@ static bool compose_full_frame(MainUIApp *ui)
      * covers the screen. */
     ui->theme.footer_dimmed = !ui->name_input.open && !modern_dialog_open(ui) &&
                               ((ui->context_open && ui->context.visible_count) ||
-                               ui->confirmation >= 0 || *ui->message_title);
+                               ui->confirmation >= 0 || *ui->message_title || ui->app_info.open);
     /* A tall preview background behind the footer: set below for a list
      * showing a preview. A frame kept while a catalog job runs keeps the
      * state it was drawn with, unless the keyboard now covers it. */
@@ -1204,6 +1207,8 @@ static bool compose_full_frame(MainUIApp *ui)
             cJSON_Delete(record);
         }
         MainUIAppsScroll scroll = apps_scroll(ui);
+        /* Still under Info: frames come only as it changes. */
+        scroll.enabled = scroll.enabled && !ui->app_info.open;
         if (grid) {
             mainui_draw_apps_grid(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite,
                                   &scroll);
@@ -1398,7 +1403,7 @@ static bool compose_full_frame(MainUIApp *ui)
     bool modern = modern_dialog_open(ui);
     if (!ui->catalog_job.thread && !modern &&
         ((ui->context_open && ui->context.visible_count) || ui->confirmation >= 0 ||
-         *ui->message_title)) {
+         *ui->message_title || ui->app_info.open)) {
         mainui_dim_popup_background(ui->screen, &ui->theme);
     }
     if (ui->context_open) {
@@ -1409,6 +1414,7 @@ static bool compose_full_frame(MainUIApp *ui)
     if (!ui->catalog_job.thread && modern) {
         mainui_dialog_overlay(ui->screen, &ui->theme);
     }
+    mainui_app_info_draw(&ui->app_info, &ui->theme, ui->screen);
     if (ui->confirmation == CONTEXT_DISPLAY_REPAIR) {
         mainui_draw_confirmation_text(ui->screen, &ui->theme, "Refresh display?",
                                       "Colors couldn't be applied.\nRefresh and return here?");

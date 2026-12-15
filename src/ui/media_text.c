@@ -75,6 +75,41 @@ static size_t utf8_size(const unsigned char *data, size_t length)
     return size;
 }
 
+/* got bytes read into reader->data, made safe to show. */
+static void sanitize(MainUITextReader *reader, size_t got)
+{
+    reader->bytes = got;
+    /* Preserve valid UTF-8; normalize controls and invalid input in place.
+     * A torn multibyte sequence at the read limit becomes '?'. */
+    for (size_t i = 0; i < got;) {
+        unsigned char c = (unsigned char)reader->data[i];
+        if (c == '\t' || c == 0 || (c < 32 && c != '\r' && c != '\n')) {
+            reader->data[i++] = ' ';
+        }
+        else if (c < 0x80) {
+            i++;
+        }
+        else {
+            size_t sequence = utf8_size((const unsigned char *)reader->data + i, got - i);
+            if (!sequence) {
+                reader->data[i++] = '?';
+            }
+            else {
+                i += sequence;
+            }
+        }
+    }
+    reader->data[got] = 0;
+    reader->hash = UINT64_C(14695981039346656037); /* FNV-1a */
+    for (size_t i = 0; i < got; i++) {
+        reader->hash = (reader->hash ^ (unsigned char)reader->data[i]) * UINT64_C(1099511628211);
+    }
+    /* Skip an optional UTF-8 BOM, never expose it as a visible character. */
+    if (got >= 3 && !memcmp(reader->data, "\xef\xbb\xbf", 3)) {
+        reader->cursor = 3;
+    }
+}
+
 bool mainui_text_open(MainUITextReader *reader, const char *path)
 {
     if (!reader) {
@@ -108,33 +143,29 @@ bool mainui_text_open(MainUITextReader *reader, const char *path)
         mainui_text_close(reader);
         return false;
     }
-    reader->bytes = got;
     reader->truncated = (unsigned long long)statbuf.st_size > got;
-    /* Preserve valid UTF-8; normalize controls and invalid input in place.
-     * A torn multibyte sequence at the read limit becomes '?'. */
-    for (size_t i = 0; i < got;) {
-        unsigned char c = (unsigned char)reader->data[i];
-        if (c == '\t' || c == 0 || (c < 32 && c != '\r' && c != '\n')) {
-            reader->data[i++] = ' ';
-        }
-        else if (c < 0x80) {
-            i++;
-        }
-        else {
-            size_t sequence = utf8_size((const unsigned char *)reader->data + i, got - i);
-            if (!sequence) {
-                reader->data[i++] = '?';
-            }
-            else {
-                i += sequence;
-            }
-        }
+    sanitize(reader, got);
+    return true;
+}
+
+bool mainui_text_open_text(MainUITextReader *reader, const char *text)
+{
+    if (!reader) {
+        return false;
     }
-    reader->data[got] = 0;
-    /* Skip an optional UTF-8 BOM, never expose it as a visible character. */
-    if (got >= 3 && !memcmp(reader->data, "\xef\xbb\xbf", 3)) {
-        reader->cursor = 3;
+    mainui_text_close(reader);
+    if (!text) {
+        return false;
     }
+    size_t length = strlen(text);
+    size_t size = length > MAINUI_TEXT_FILE_LIMIT ? MAINUI_TEXT_FILE_LIMIT : length;
+    reader->data = malloc(size + 1);
+    if (!reader->data) {
+        return false;
+    }
+    memcpy(reader->data, text, size);
+    reader->truncated = length > size;
+    sanitize(reader, size);
     return true;
 }
 
@@ -249,6 +280,27 @@ static bool next_line(MainUITextReader *reader, int width, int (*measure)(const 
         }
     }
     return true;
+}
+
+int mainui_text_view(MainUITextReader *reader, int width, int (*measure)(const char *, void *),
+                     void *context, int rows)
+{
+    if (!reader || rows < 1) {
+        return 0;
+    }
+    int top = reader->top < 0 ? 0 : reader->top;
+    /* Layout puts top back to the start on a new width, but not the first:
+     * a scroll asked for before the text was ever laid out stays. */
+    bool first = !reader->width;
+    mainui_text_layout(reader, width, measure, context, top + rows + 1);
+    top = first ? top : reader->top;
+    if (reader->complete || reader->count < top + rows + 1) { /* the end: no page past it */
+        int last = reader->count > rows ? reader->count - rows : 0;
+        top = top > last ? last : top;
+    }
+    reader->top = top;
+    int shown = reader->count - top;
+    return shown < 0 ? 0 : shown > rows ? rows : shown;
 }
 
 void mainui_text_layout(MainUITextReader *reader, int width, int (*measure)(const char *, void *),

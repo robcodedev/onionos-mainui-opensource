@@ -5,6 +5,7 @@
 #include "menus/game_menu.h"
 #include "menus/preview_config.h"
 #include "platform/save_states.h"
+#include "ui/app_info.h"
 #include <limits.h>
 #include <stdlib.h>
 #ifdef NDEBUG
@@ -556,9 +557,88 @@ static void game_menus(void)
     assert(!mainui_game_menu_parse(&menu, "[]") && menu.details_count == MAINUI_DETAILS_ROWS);
 }
 
+/* Info in the Apps context menu, and the popup's text and keys. */
+/* Every character 8 px wide, as tests measure text. */
+static int eight_wide(const char *text, void *context)
+{
+    (void)context;
+    return 8 * (int)strlen(text);
+}
+
+static void app_info(void)
+{
+    MainUIContextEntry info = {.action = CONTEXT_APP_INFO, .enabled = true};
+    assert(!strcmp(mainui_context_label(&info), "Info"));
+    const MainUIContextAction rows[] = {CONTEXT_START, CONTEXT_ADD_FAVORITE, CONTEXT_APP_INFO};
+    MainUIContext c;
+    mainui_context_rows(&c, rows, 3);
+    assert(c.visible_count == 3 && !strcmp(mainui_context_label(&c.entries[2]), "Info"));
+    /* Shown only for a description with something besides spaces, tabs and
+     * line breaks. */
+    static const char *const blank[] = {NULL, "", " ", "\t", "\n", " \r\n\t \n"};
+    for (size_t i = 0; i < sizeof blank / sizeof *blank; i++) {
+        assert(!mainui_app_info_shown(blank[i]));
+    }
+    assert(mainui_app_info_shown(" .") && mainui_app_info_shown("\n\xc3\xa9"));
+    MainUIAppInfo popup = {0};
+    assert(!mainui_app_info_open(&popup, "Blank", " \n") && !popup.open && !popup.title);
+    /* A copy of the text, made safe as a file's: tabs and controls become
+     * spaces, invalid UTF-8 a '?', line breaks stay. */
+    char text[] = "One\tline\x01\nTwo \xff\xc3\xa9";
+    assert(mainui_app_info_open(&popup, "Name", text) && popup.open);
+    text[0] = 'X';
+    assert(!strcmp(popup.title, "Name") && !strcmp(popup.text.data, "One line \nTwo ?\xc3\xa9"));
+    assert(!popup.text.truncated);
+
+    /* A, B and Select close it. Up and Down move a line, Left, Right, L2
+     * and R2 (Home and End) a page, one line before it is first drawn,
+     * never above the start (a draw keeps it from passing the end); the
+     * other keys do nothing. */
+    static const struct {
+        SDLKey key;
+        int top;
+    } moves[] = {{SDLK_DOWN, 1}, {SDLK_UP, 0},   {SDLK_UP, 0},   {SDLK_RIGHT, 1},
+                 {SDLK_END, 2},  {SDLK_LEFT, 1}, {SDLK_HOME, 0}, {SDLK_HOME, 0}};
+
+    for (size_t i = 0; i < sizeof moves / sizeof *moves; i++) {
+        mainui_app_info_key(&popup, moves[i].key);
+        assert(popup.open && popup.text.top == moves[i].top);
+    }
+    static const SDLKey still[] = {SDLK_PAGEUP, SDLK_PAGEDOWN, SDLK_TAB, SDLK_BACKSPACE,
+                                   SDLK_LALT,   SDLK_LSHIFT,   SDLK_F1};
+    popup.text.top = 1;
+    for (size_t i = 0; i < sizeof still / sizeof *still; i++) {
+        mainui_app_info_key(&popup, still[i]);
+        assert(popup.open && !strcmp(popup.title, "Name") && popup.text.top == 1);
+    }
+    /* Pressed before the first frame lays the text out: the line moved to
+     * holds there, as the first layout keeps it; a later new width starts
+     * at the top again. */
+    char lines[256] = "";
+    for (int i = 0; i < 20; i++) {
+        strcat(lines, "A line\n");
+    }
+    assert(mainui_app_info_open(&popup, "Name", lines));
+    mainui_app_info_key(&popup, SDLK_DOWN);
+    mainui_app_info_key(&popup, SDLK_DOWN);
+    assert(popup.text.top == 2 && !popup.text.width);
+    assert(mainui_text_view(&popup.text, 200, eight_wide, NULL, 5) == 5 && popup.text.top == 2);
+    assert(mainui_text_view(&popup.text, 300, eight_wide, NULL, 5) == 5 && popup.text.top == 0);
+    popup.text.top = 30; /* past the end: the last page */
+    assert(mainui_text_view(&popup.text, 300, eight_wide, NULL, 5) == 5 && popup.text.top == 15);
+    static const SDLKey closing[] = {SDLK_RETURN, SDLK_ESCAPE, SDLK_RCTRL};
+    for (size_t i = 0; i < 3; i++) {
+        assert(mainui_app_info_open(&popup, "Name", "Text") && popup.open);
+        mainui_app_info_key(&popup, closing[i]);
+        assert(!popup.open && !popup.title && !popup.text.data);
+    }
+    mainui_app_info_close(&popup);
+}
+
 int mainui_suite_context(void)
 {
     favorite_popups();
+    app_info();
     game_menus();
     console_views();
     preview_styles();

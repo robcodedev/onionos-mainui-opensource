@@ -32,7 +32,8 @@ typedef enum {
     CONTEXT_FAVORITE_RENAME,
     CONTEXT_FAVORITE_DELETE,
     CONTEXT_FAVORITE_SORT,
-    CONTEXT_DISPLAY_REPAIR
+    CONTEXT_DISPLAY_REPAIR,
+    CONTEXT_APP_INFO /* the selected app's description (ui/app_info.h) */
 } MainUIContextAction;
 
 typedef struct {

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #ifndef MAINUI_MODERN_DIALOG_H
 #define MAINUI_MODERN_DIALOG_H
+#include "ui/media_text.h"
 #include "ui/theme.h"
 #include <stdbool.h>
 
@@ -39,6 +40,14 @@ void mainui_dialog_overlay(SDL_Surface *screen, MainUITheme *theme);
  * list font, nine lines) or the style is classic: the classic dialog then
  * shows it. */
 bool mainui_draw_modern_dialog(SDL_Surface *screen, MainUITheme *theme, const MainUIDialog *dialog);
+
+/* A text as a modern message: the panel at its widest, title in capitals,
+ * the text wrapped at the panel's width in the font and size a short
+ * message's text has, a page of as many of its lines as fit the screen from
+ * text->top (page, if not NULL, set to how many), and the message's box.
+ * False, drawing nothing, when the style is classic. */
+bool mainui_draw_modern_text(SDL_Surface *screen, MainUITheme *theme, const char *title,
+                             MainUITextReader *text, int *page);
 
 /* text in capitals, a UTF-8 character at a time, into out (size bytes):
  * Latin, Greek and Cyrillic letters change, others are copied. */

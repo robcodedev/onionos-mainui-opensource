@@ -158,6 +158,9 @@ const char *mainui_context_label(const MainUIContextEntry *entry)
         "Refresh all roms", "Search", "Recents", "Favorites", "Games",   "Apps",
         "Settings",         "Expert", "Themes",  "Tweaks",    "Shutdown"};
     static const int ids[] = {54, 153, 18, 1, 2, 107, 15, 0, 125, 407, 86};
+    if (entry->action == CONTEXT_APP_INFO) {
+        return mainui_translate(150, "Info");
+    }
     if (entry->action > CONTEXT_COUNT) {
         static const char *list_labels[] = {
             "Launch",          "Add to favorites", "Remove from list", "Clear recent game list",

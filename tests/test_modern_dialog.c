@@ -253,6 +253,72 @@ static void drawn(const char *theme_dir, const char *fallback)
     SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 200, 200, 200));
     mainui_dialog_overlay(screen, &theme);
     assert(pixel(5, 5) == SDL_MapRGB(screen->format, 200, 200, 200));
+    theme.dialog.overlay = 66;
+    /* Info's text panel is kept while its text is the same, by the hash its
+     * reader made of it as it opened: another app's text, of the same length
+     * under the same title, perhaps at the same address, is drawn anew. */
+    MainUITextReader text = {0}, same = {0};
+    assert(mainui_text_open_text(&text, "First app line one. First app line two."));
+    assert(mainui_text_open_text(&same, "First app line one. First app line two."));
+    assert(text.hash == same.hash && text.hash);
+    mainui_text_close(&same);
+    assert(mainui_text_open_text(&same, "First app line one\tFirst app line two."));
+    assert(mainui_text_open_text(&text, "First app line one First app line two."));
+    assert(text.hash == same.hash); /* as made safe: a tab is a space */
+    mainui_text_close(&same);
+    assert(mainui_text_open_text(&text, "First app line one. First app line two."));
+    uint64_t first_hash = text.hash;
+    int page = 0;
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, &page) && page > 1);
+    SDL_Surface *first = SDL_ConvertSurface(screen, screen->format, SDL_SWSURFACE);
+    assert(mainui_text_open_text(&text, "Other app line one. Other app line two."));
+    assert(text.hash != first_hash);
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    SDL_Surface *second = SDL_ConvertSurface(screen, screen->format, SDL_SWSURFACE);
+    mainui_modern_dialog_free(&theme);
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    assert(memcmp(first->pixels, second->pixels, (size_t)screen->pitch * 480));
+    assert(!memcmp(screen->pixels, second->pixels, (size_t)screen->pitch * 480));
+    /* A redraw keeps the panel: the bytes are not read again, so changing
+     * one that does not show changes nothing. */
+    text.data[text.bytes - 1] = '!';
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    assert(!memcmp(screen->pixels, second->pixels, (size_t)screen->pitch * 480));
+    SDL_FreeSurface(first);
+    SDL_FreeSurface(second);
+    /* A long text pages: each top its own panel, the panel the same size to
+     * the last page, and a top past the end moved back to the last page. */
+    char long_text[4000] = "";
+    for (int i = 0; i < 60; i++) {
+        char numbered[64];
+        snprintf(numbered, sizeof numbered, "Line %02d of a long description.\n", i);
+        strcat(long_text, numbered);
+    }
+    assert(mainui_text_open_text(&text, long_text));
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, &page) && page > 1);
+    SDL_Surface *start = SDL_ConvertSurface(screen, screen->format, SDL_SWSURFACE);
+    text.top = 1;
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    assert(text.top == 1 && memcmp(start->pixels, screen->pixels, (size_t)screen->pitch * 480));
+    text.top = 1000;
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    assert(text.complete && text.count == 60 && text.top == 60 - page);
+    /* Same height: the first and last pages' outlines meet the same rows. */
+    for (int y = 0; y < 480; y++) {
+        bool first_edge = (((Uint32 *)((Uint8 *)start->pixels + y * start->pitch))[320] &
+                           0xffffff) != pixel(5, 5);
+        bool last_edge = pixel(320, y) != pixel(5, 5);
+        assert(first_edge == last_edge);
+    }
+    SDL_FreeSurface(start);
+    mainui_text_close(&text);
     mainui_theme_close(&theme);
     assert(!theme.modern_dialog);
 }
