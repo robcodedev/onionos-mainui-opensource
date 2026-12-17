@@ -412,6 +412,17 @@ reader, _ = shot("DRRSDDA")
 assert reader not in (menu_gallery, box)
 scrolled, _ = shot("DRRSDDADD")
 assert scrolled != reader
+# The ROM list's font size, which Game Info's metadata follows, leaves the
+# walkthrough as it is,
+LIST_SIZE = SD / ".tmp_update/config/.romListFontSize"
+LIST_SIZE.parent.mkdir(parents=True, exist_ok=True)
+LIST_SIZE.write_text("40")
+assert shot("DRRSDDA")[0] == reader
+LIST_SIZE.unlink()
+INFO_SIZE = LIST_SIZE.parent / ".gameInfoFontSize"  # nor Game Info's own
+INFO_SIZE.write_text("15")
+assert shot("DRRSDDA")[0] == reader
+INFO_SIZE.unlink()
 # Select in the walkthrough opens the menu without it; B or Select goes back
 # to the same place, and its first row is Game Info.
 assert shot("DRRSDDADDS")[0] != scrolled

@@ -220,6 +220,55 @@ static bool config_read(const char *dir, const char *name, char *out, size_t siz
     return ok;
 }
 
+int mainui_config_game_info_font(const char *text)
+{
+    if (!text) {
+        return 0;
+    }
+    /* All of it, not a prefix: digits alone, with only spaces or line
+     * breaks round them; no sign, comma or anything else. */
+    size_t length = strlen(text), i = 0;
+    while (i < length && whitespace(text[i])) {
+        i++;
+    }
+    size_t first = i;
+    int value = 0;
+    for (; i < length && text[i] >= '0' && text[i] <= '9'; i++) {
+        value = value > 36 ? 37 : value * 10 + (text[i] - '0'); /* 37: too large */
+    }
+    bool digits = i > first;
+    while (i < length && whitespace(text[i])) {
+        i++;
+    }
+    if (!digits || i < length || value < 15 || value > 36) {
+        if (first < length) {
+            fprintf(stderr, "[config] .gameInfoFontSize is not a size from 15 to 36; ignored\n");
+        }
+        return 0;
+    }
+    return value;
+}
+
+/* A whole small file as text: NULL when missing, and "-", which no reader
+ * takes, when it holds a NUL or more than size - 1 bytes, which a prefix
+ * would hide. */
+static __attribute__((noinline)) const char *config_whole(const char *dir, const char *name,
+                                                          char *out, size_t size)
+{
+    char path[4096];
+    int n = snprintf(path, sizeof path, "%s/%s", dir, name);
+    FILE *file = n >= 0 && (size_t)n < sizeof path ? fopen(path, "rb") : NULL;
+    if (!file) {
+        return NULL;
+    }
+    size_t bytes = fread(out, 1, size - 1, file);
+    /* After the last read, so that its error counts too. */
+    bool whole = fgetc(file) == EOF && !ferror(file) && !memchr(out, 0, bytes);
+    fclose(file);
+    out[bytes] = 0;
+    return whole ? out : "-";
+}
+
 void mainui_config_details_auto(const char *text, int *delay, int *speed)
 {
     *delay = 0;
@@ -269,6 +318,8 @@ void mainui_config_load(MainUIConfig *out, const char *directory)
     mainui_config_details_auto(
         config_read(directory, ".gameInfoAutoScroll", details, sizeof details) ? details : NULL,
         &out->details_auto_delay, &out->details_auto_speed);
+    out->game_info_font_size = mainui_config_game_info_font(
+        config_whole(directory, ".gameInfoFontSize", details, sizeof details));
     out->video_preview_delay = mainui_config_video_preview(
         config_read(directory, ".romListVideoPreview", video, sizeof video) ? video : NULL,
         &out->video_preview_fullscreen);

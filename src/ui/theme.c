@@ -838,7 +838,26 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
         menu_size = 25;
     }
     t->menu_font = font_open(t, list_face, menu_size);
-    t->detail_font = font_open(t, list_face, menu_size * 3 / 4 < 15 ? 15 : menu_size * 3 / 4);
+    int detail_size = menu_size * 3 / 4 < 15 ? 15 : menu_size * 3 / 4;
+    t->detail_font = font_open(t, list_face, detail_size);
+    /* Game Info's: .gameInfoFontSize's size as it is; else 3/4 of the ROM
+     * list's, at least 15; else the walkthroughs' font, shared. An override
+     * that cannot be opened falls back to the size it would have had. */
+    bool listed = config->font_size && font_size == config->font_size;
+    int inherited = !listed                          ? detail_size
+                    : config->font_size * 3 / 4 < 15 ? 15
+                                                     : config->font_size * 3 / 4;
+    int info_size = config->game_info_font_size ? config->game_info_font_size : inherited;
+    t->info_sized = listed || config->game_info_font_size;
+    /* A fallback's failure is not an error: font_open() reports only into
+     * an empty one. */
+    bool reported = *t->error;
+    t->info_font = info_size == detail_size ? t->detail_font : font_open(t, list_face, info_size);
+    if (!t->info_font && info_size != inherited && inherited != detail_size) {
+        t->info_font = font_open(t, list_face, inherited);
+    }
+    t->error[0] = reported ? t->error[0] : 0;
+    t->info_font = t->info_font ? t->info_font : t->detail_font;
     t->description_font = font_open(t, list_face, 18);
     if (t->menu_font) {
         TTF_SetFontStyle(t->menu_font, TTF_STYLE_BOLD);
@@ -1017,7 +1036,7 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
         t->selection = mainui_theme_image(t, "skin/bg-list-s.png");
     }
     if (!t->font || !t->title_font || !t->grid_font || !t->hint_font || !t->menu_font ||
-        !t->description_font || !t->detail_font) {
+        !t->description_font || !t->detail_font || !t->info_font) {
         char error[sizeof t->error];
         memcpy(error, t->error, sizeof error);
         mainui_theme_close(t);
@@ -1073,6 +1092,10 @@ void mainui_theme_close(MainUITheme *t)
     SDL_FreeSurface(t->number_background);
     SDL_FreeSurface(t->number_digits);
     SDL_FreeSurface(t->divider);
+    if (t->info_font && t->info_font != t->detail_font) {
+        TTF_CloseFont(t->info_font);
+    }
+    t->info_font = NULL;
     if (t->detail_font) {
         TTF_CloseFont(t->detail_font);
     }

@@ -129,6 +129,12 @@ typedef struct {
     SDL_Color battery_color;
     TTF_Font *font, *title_font, *grid_font, *hint_font, *menu_font, *description_font,
         *detail_font;
+    /* Game Info's metadata and description: .gameInfoFontSize's size, or 3/4
+     * of the ROM list's font size when that is set (.romListFontSize), at
+     * least 15, either info_sized; else detail_font, which TXT walkthroughs
+     * keep, and which it is when the sizes match. */
+    TTF_Font *info_font;
+    bool info_sized;
     SDL_Surface *tiles[2], *dots[2], *buttons[2];
     SDL_Surface *expert_selection; /* skin/bg-ra-list-item.png */
     TTF_Font *expert_font;         /* Expert labels: grid.fontascii or list.font */

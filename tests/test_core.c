@@ -66,6 +66,43 @@ int mainui_suite_core(void)
     mainui_config_details_auto("bad,text", &auto_delay, &auto_speed);
     CHECK(auto_delay == 2000 && auto_speed == 20);
 
+    /* .gameInfoFontSize: 15 to 36 exactly, else none. */
+    const struct {
+        const char *text;
+        int size;
+    } info_sizes[] = {{NULL, 0},
+                      {"", 0},
+                      {"\n", 0},
+                      {"15", 15},
+                      {"36", 36},
+                      {" 25\r\n", 25},
+                      {"14", 0},
+                      {"12", 0},
+                      {"37", 0},
+                      {"60", 0},
+                      {"31", 31},
+                      {"-15", 0},
+                      {"+15", 0},
+                      {"15px", 0},
+                      {"15 16", 0},
+                      {"abc", 0},
+                      {"015", 15},
+                      {"20,", 0},
+                      {",20", 0},
+                      {"2,0", 0},
+                      {"0000000000123", 0},
+                      {"0000000000015", 15},
+                      {"20\n\n", 20},
+                      {"360", 0},
+                      {"300", 0},
+                      {"999999", 0},
+                      {"150", 0},
+                      {"-", 0}};
+
+    for (size_t i = 0; i < sizeof info_sizes / sizeof *info_sizes; i++) {
+        CHECK(mainui_config_game_info_font(info_sizes[i].text) == info_sizes[i].size);
+    }
+
     const struct {
         const char *text;
         int delay;

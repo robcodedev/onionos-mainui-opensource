@@ -4,6 +4,7 @@
 #include "ui/artwork.h"
 #include "ui/drawing.h"
 #include "ui/panels.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -480,11 +481,45 @@ static void description_layout(MainUIDetails *details, TTF_Font *font)
     details->line_count = count;
 }
 
+/* Metadata and description lines' height: the font's, at least 10. Up to
+ * 40 as always, unless the ROM list's font size sets the font, which can
+ * then be taller: its lines are never drawn over each other. */
+static int metadata_height(const MainUITheme *theme)
+{
+    int height = TTF_FontHeight(theme->info_font);
+    height = height < 10 ? 10 : height;
+    return !theme->info_sized && height > 40 ? 40 : height;
+}
+
+/* How far down the summary may go: to the footer, as always, or with the
+ * ROM list's or Game Info's own font size, while there is a description,
+ * as far as leaves a line of it below the 2 px line gap and 5 px gap after
+ * the summary, so that large text never pushes it off. */
+static int summary_bottom(const MainUIDetails *details, const MainUITheme *theme, int height)
+{
+    const char *description = details->metadata.description;
+    return theme->info_sized && description && *description ? 420 - height - 7 : 420;
+}
+
+/* How many lines of the title show: all, as always, or with the ROM
+ * list's or Game Info's own font size, while there is a description, as
+ * many as leave a line of it below the 14 px gap, so that a long title
+ * never pushes it off either. Titles start at y 130, one line each height. */
+static int title_limit(const MainUIDetails *details, const MainUITheme *theme, int height)
+{
+    const char *description = details->metadata.description;
+    if (!theme->info_sized || !description || !*description) {
+        return INT_MAX;
+    }
+    int room = 420 - metadata_height(theme) - 14 - 130;
+    return room > 0 ? room / height : 0;
+}
+
 /* Compute the same description viewport used by the draw path before a
  * queued L2/R2 key is consumed. The first draw may be coalesced away. */
 void mainui_details_prepare(MainUIDetails *details, MainUITheme *theme)
 {
-    if (!details->open || !theme || !theme->title_font || !theme->detail_font) {
+    if (!details->open || !theme || !theme->title_font || !theme->info_font) {
         return;
     }
     /* Only on an early page press: avoid stacking this 4 KiB scratch buffer
@@ -500,28 +535,25 @@ void mainui_details_prepare(MainUIDetails *details, MainUITheme *theme)
     if (height > 40) {
         height = 40;
     }
-    int y = 130;
+    int y = 130, limit = title_limit(details, theme, height);
     const MainUITitleLayout *layout = title_lines(theme, details->title, 360);
     if (layout) {
-        y += (int)layout->count * height;
+        y += ((int)layout->count < limit ? (int)layout->count : limit) * height;
     }
     else {
-        for (const char *p = details->title; *p;) {
+        /* Counted, as limit may be INT_MAX. */
+        for (const char *p = details->title; *p && limit-- > 0;) {
             p = line(theme->title_font, p, wrapped, 360);
             y += height;
         }
     }
     y += 14;
-    int meta_height = TTF_FontHeight(theme->detail_font);
-    if (meta_height < 10) {
-        meta_height = 10;
-    }
-    if (meta_height > 40) {
-        meta_height = 40;
-    }
+    int meta_height = metadata_height(theme);
+    int bottom = summary_bottom(details, theme, meta_height);
     bool drawn = false;
-    for (const char *p = details->summary ? details->summary : ""; *p && y + meta_height <= 420;) {
-        p = line(theme->detail_font, p, wrapped, 360);
+    for (const char *p = details->summary ? details->summary : "";
+         *p && y + meta_height <= bottom;) {
+        p = line(theme->info_font, p, wrapped, 360);
         y += meta_height + 2;
         drawn = true;
     }
@@ -534,7 +566,7 @@ void mainui_details_prepare(MainUIDetails *details, MainUITheme *theme)
     if (visible < 1) {
         visible = 0;
     }
-    description_layout(details, theme->detail_font);
+    description_layout(details, theme->info_font);
     details->lines_per_page = visible;
     details->description_y = y;
     details->description_line_height = line_height;
@@ -669,15 +701,16 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
     }
     /* The title is the same on every frame: its line breaks and the lines'
      * surfaces are kept rather than measured and rendered again. */
+    int limit = title_limit(details, theme, height);
     const MainUITitleLayout *layout = title_lines(theme, text, 360);
-    for (unsigned i = 0; layout && i < layout->count; i++) {
+    for (unsigned i = 0; layout && i < layout->count && (int)i < limit; i++) {
         memcpy(wrapped, text + layout->lines[i].start, layout->lines[i].length);
         wrapped[layout->lines[i].length] = 0;
         SDL_Surface *surface = mainui_theme_text(theme, theme->title_font, wrapped, theme->color);
         mainui_blit(screen, surface, 274, y);
         y += height;
     }
-    while (!layout && *text) {
+    while (!layout && *text && count++ < limit) {
         text = line(theme->title_font, text, wrapped, 360);
         mainui_label(screen, theme->title_font, theme->color, wrapped, 274, y);
         y += height;
@@ -685,25 +718,20 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
     /* meta_draw: 14px after title, font height + 2px between lines,
      * then 5px after the summary before the description. */
     y += 14;
-    int metadata_height = TTF_FontHeight(theme->detail_font);
-    if (metadata_height < 10) {
-        metadata_height = 10;
-    }
-    if (metadata_height > 40) {
-        metadata_height = 40;
-    }
+    int meta_height = metadata_height(theme);
+    int bottom = summary_bottom(details, theme, meta_height);
     bool summary_drawn = false;
     text = details->summary ? details->summary : "";
-    while (*text && y + metadata_height <= 420) {
-        text = line(theme->detail_font, text, wrapped, 360);
-        mainui_label(screen, theme->detail_font, theme->color, wrapped, 274, y);
-        y += metadata_height + 2;
+    while (*text && y + meta_height <= bottom) {
+        text = line(theme->info_font, text, wrapped, 360);
+        mainui_label(screen, theme->info_font, theme->color, wrapped, 274, y);
+        y += meta_height + 2;
         summary_drawn = true;
     }
     if (summary_drawn) {
         y += 5;
     }
-    height = metadata_height + 2;
+    height = meta_height + 2;
     int visible = (420 - y + 2) / height;
     if (visible < 1) {
         details->lines_per_page = 0;
@@ -713,7 +741,7 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
     }
     /* Both manual paging and auto-scroll share cached wrap offsets while
      * keeping their original labels and line spacing. */
-    description_layout(details, theme->detail_font);
+    description_layout(details, theme->info_font);
     if (!details->auto_speed) {
         count = details->line_count;
         details->lines_per_page = visible;
@@ -729,12 +757,12 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
         }
         else {
             for (int i = 0; *text && i < start; i++) {
-                text = line(theme->detail_font, text, wrapped, 360);
+                text = line(theme->info_font, text, wrapped, 360);
             }
         }
         for (int i = 0; *text && i < visible; i++) {
-            text = line(theme->detail_font, text, wrapped, 360);
-            mainui_label(screen, theme->detail_font, theme->color, wrapped, 274, y + i * height);
+            text = line(theme->info_font, text, wrapped, 360);
+            mainui_label(screen, theme->info_font, theme->color, wrapped, 274, y + i * height);
         }
         SDL_SetClipRect(screen, NULL);
         mainui_draw_footer(screen, theme, 0, -1);
@@ -765,7 +793,7 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
     }
     else {
         for (int i = 0; *text && i < start; i++) {
-            text = line(theme->detail_font, text, wrapped, 360);
+            text = line(theme->info_font, text, wrapped, 360);
         }
     }
     /* An extra clipped line at the bottom makes sub-line pixel movement
@@ -773,8 +801,8 @@ void mainui_details_draw(MainUIDetails *details, MainUITheme *theme, SDL_Surface
     SDL_Rect description_clip = {274, (Sint16)y, 360, (Uint16)(420 - y)};
     SDL_SetClipRect(screen, &description_clip);
     for (int i = start; *text && i < count && i <= start + visible; i++) {
-        text = line(theme->detail_font, text, wrapped, 360);
-        mainui_label(screen, theme->detail_font, theme->color, wrapped, 274,
+        text = line(theme->info_font, text, wrapped, 360);
+        mainui_label(screen, theme->info_font, theme->color, wrapped, 274,
                      y + (i - start) * height - offset);
     }
     SDL_SetClipRect(screen, NULL);

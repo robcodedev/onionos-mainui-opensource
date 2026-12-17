@@ -369,6 +369,11 @@ Before the scrolling starts, L2 or R2 moves a page at once and the scrolling no 
 A message, the context menu and sleep pause it, and it goes on after them. Opening the gallery or the media menu stops it and puts the description back at the top, where it starts again after the delay on return. Up and Down show another game, whose description starts again after the delay.
 Only the description scrolls. Without the file Game Info is as before.
 
+Game Info's genre, rating and description follow the ROM list's font size (`.romListFontSize` in `.tmp_update/config`): 3/4 of it, at least 15, as the theme's list size gives without it, so 28 gives 21 and 60 gives 45.
+A file named `.gameInfoFontSize` in the same folder, holding one whole number from 15 to 36, such as `20`, gives them that size instead, as it is, whatever the ROM list's size or the theme. Anything else in the file, such as a comma, a sign or another number, or a file over 63 bytes, and it is ignored. MainUI reads it when it starts and never writes it.
+With either, their lines are as far apart as the font is tall, and while a game has a description, a long title and the genre and rating stop where a line of it still shows.
+Without either, Game Info is as before, and TXT walkthroughs keep their own size either way.
+
 ## Game Info's media gallery
 
 Right in Game Info opens a fullscreen gallery of the game's media, when it has any, and only the gallery: without gallery items Right does nothing there, and Select opens the [media menu](#media-menu-maps-and-manuals) for its other media.

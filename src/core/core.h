@@ -44,6 +44,10 @@ typedef struct {
     /* Optional downward scrolling of the Game Info description. Missing
      * .gameInfoAutoScroll keeps the reference manual-only behavior. */
     int details_auto_delay, details_auto_speed;
+    /* Game Info's genre, rating and description font size, 15 to 36, from
+     * .gameInfoFontSize; 0 when missing or invalid: then 3/4 of the ROM
+     * list's (see mainui_config_game_info_font()). MainUI never writes it. */
+    int game_info_font_size;
 } MainUIConfig;
 
 /* Parse nullable file contents using the patcher's prefix/read-length rules.
@@ -64,6 +68,10 @@ void mainui_config_load(MainUIConfig *out, const char *directory);
 /* NULL disables scrolling; an existing empty marker uses 2000 ms and
  * 20 pixels/s. Invalid fields use their defaults, values are clamped. */
 void mainui_config_details_auto(const char *text, int *delay, int *speed);
+/* .gameInfoFontSize's contents, all of them as read: one whole number from
+ * 15 to 36 in digits, with only spaces or line breaks round it, is that
+ * size; anything else (a sign, a comma, more text), or NULL, 0. */
+int mainui_config_game_info_font(const char *text);
 
 typedef struct {
     int id;
