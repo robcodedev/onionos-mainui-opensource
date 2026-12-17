@@ -794,6 +794,7 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
         t->consoles[0] = 0;
     }
     t->footer_alt = config && config->footer_alt;
+    t->swap_ab = config && config->swap_ab;
     if (sd && *sd) {
         if (strlen(sd) >= sizeof t->sd || !join(t->profile, sd, "Saves/CurrentProfile/theme")) {
             return false;
@@ -971,8 +972,9 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     t->expert_selection = mainui_theme_image(t, "skin/bg-ra-list-item.png");
     t->dots[0] = mainui_theme_image(t, "skin/dot-n.png");
     t->dots[1] = mainui_theme_image(t, "skin/dot-a.png");
-    t->buttons[0] = mainui_theme_image(t, "skin/icon-A-54.png");
-    t->buttons[1] = mainui_theme_image(t, "skin/icon-B-54.png");
+    /* By role: [0] the button that confirms, [1] the one that cancels. */
+    t->buttons[t->swap_ab] = mainui_theme_image(t, "skin/icon-A-54.png");
+    t->buttons[!t->swap_ab] = mainui_theme_image(t, "skin/icon-B-54.png");
     t->empty = mainui_theme_image(t, "skin/Empty.png");
     /* Theme backgrounds are stored upside down: stock MainUI and Onion
      * (src/common/theme/background.h) rotate them 180 degrees on load. */

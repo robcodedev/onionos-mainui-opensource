@@ -33,6 +33,9 @@ typedef struct {
     /* Footer with the page counter on the left and the button hints on the
      * right, B before A: .mainuiFooterAltLayout exists. */
     bool footer_alt;
+    /* .swapab exists: B confirms and A cancels in MainUI's menus, and the
+     * hints show them so. RedOnion's Tweaks writes it; MainUI never does. */
+    bool swap_ab;
     /* Milliseconds a game stays selected before its video plays in place of
      * its cover, or over the whole screen, or -1 for never:
      * .romListVideoPreview (see mainui_config_video_preview()). */

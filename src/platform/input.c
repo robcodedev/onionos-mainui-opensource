@@ -60,6 +60,19 @@ void mainui_input_device_event(SDL_Event *event)
     event->key.keysym.unicode = 0;
 }
 
+void mainui_input_swap_ab(SDL_Event *event, SDLKey a, SDLKey b)
+{
+    if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP) {
+        return;
+    }
+    if (event->key.keysym.sym == a) {
+        event->key.keysym.sym = b;
+    }
+    else if (event->key.keysym.sym == b) {
+        event->key.keysym.sym = a;
+    }
+}
+
 SDLKey mainui_input_script(char action)
 {
     switch (action) {

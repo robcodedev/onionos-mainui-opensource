@@ -195,6 +195,8 @@ On the right, keep important border artwork conservative: dense rows can approac
 
 Main-menu labels may wrap to two centred lines within a 136 px width. Dialog action labels use the theme's hint style.
 Hint text (footer hints, counter, dialog actions) uses `hint.font`; without it, the default font (Exo 2 Bold Italic, or the language font), as in stock, not `title.font`. It is drawn slanted with SDL_ttf's italic style, as in stock: an upright `hint.font` (a pixel font, say) leans, and a font that is italic already stays as it is.
+With the user's `.swapab` ([NAVIGATION.md](NAVIGATION.md#a-and-b-swapped)), `skin/icon-B-54.png` is drawn where `icon-A-54.png` is otherwise, beside what confirms, and the other way round, in footers, keyboards and dialogs; the pictures themselves are not changed.
+
 An empty file `.tmp_update/config/.mainuiFooterAltLayout` selects an alternative footer: the page counter, or a Favorites folder's game count, starts at x 20, and the hints end at x 620, B's before A's, each button beside its own action, OK and CANCEL too. Without it the footer is stock's. Hidden hints and hint text apply to both.
 The main menu shows A's hint alone, as B does nothing there; stock also shows B's. Display, which applies each change at once, shows B's alone.
 Settings, About device, the Wi-Fi page and Change language count their rows as lists do, such as `3/8` on the third of eight; stock shows no counter there.

@@ -172,6 +172,9 @@ typedef struct {
     /* The footer's alternative layout, from the configuration it was opened
      * with (MainUIConfig.footer_alt): counter left, hints right, B first. */
     bool footer_alt;
+    /* MainUIConfig.swap_ab: buttons[0], the confirming button's hint, is the
+     * B picture and buttons[1] the A picture. */
+    bool swap_ab;
     /* Font size 0 in config.json: stock draws no text in that role. The font
      * itself still opens at the default size for dialogs and other screens. */
     bool hide_title_text, hide_hint_text, hide_grid_text, hide_expert_text;

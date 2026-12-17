@@ -264,6 +264,7 @@ void mainui_config_load(MainUIConfig *out, const char *directory)
     out->show_expert = config_read(directory, ".showExpert", flag, sizeof flag);
     out->context_ellipsis = !config_read(directory, ".noContextMenuEllipsis", flag, sizeof flag);
     out->footer_alt = config_read(directory, ".mainuiFooterAltLayout", flag, sizeof flag);
+    out->swap_ab = config_read(directory, ".swapab", flag, sizeof flag);
     char details[64];
     mainui_config_details_auto(
         config_read(directory, ".gameInfoAutoScroll", details, sizeof details) ? details : NULL,

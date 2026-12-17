@@ -830,6 +830,11 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event)
         }
         event->key.keysym.sym =
             *ui->input_script == 'C' ? SDLK_ESCAPE : mainui_input_script(*ui->input_script);
+        /* A and B are the physical buttons; E (Enter) and C (cancelling a
+         * job) stay what they are. */
+        if (ui->config.swap_ab && (*ui->input_script == 'A' || *ui->input_script == 'B')) {
+            mainui_input_swap_ab(event, SDLK_RETURN, SDLK_ESCAPE);
+        }
         if (*ui->input_script) {
             ui->input_script++;
         }
@@ -872,6 +877,9 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event)
     }
     if (!scripted_event && (ui->handheld_input || ui->real_device)) {
         mainui_input_device_event(event);
+        if (ui->config.swap_ab) {
+            mainui_input_swap_ab(event, SDLK_RETURN, SDLK_ESCAPE);
+        }
     }
     /* A video's frames are not input: a list's preview keeps its partial
      * frames, and the gallery redraws for them anyway. */

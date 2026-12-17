@@ -215,5 +215,22 @@ int mainui_suite_input(void)
     assert(!memcmp(&focus, &original, sizeof focus));
     assert(mainui_input_script('?') == SDLK_UNKNOWN);
     assert(!mainui_input_button(SDLK_UP));
+    /* .swapab: a physical A and B, pressed or released, take each other's
+     * key; any other key, and any other event, stays as it is. */
+    for (size_t i = 0; i < sizeof physical / sizeof *physical; i++) {
+        for (int up = 0; up < 2; up++) {
+            SDL_Event event = {0};
+            event.type = up ? SDL_KEYUP : SDL_KEYDOWN;
+            event.key.keysym.sym = physical[i];
+            mainui_input_device_event(&event);
+            mainui_input_swap_ab(&event, SDLK_RETURN, SDLK_ESCAPE);
+            char action = scripts[i] == 'A' ? 'B' : scripts[i] == 'B' ? 'A' : scripts[i];
+            assert(event.type == (up ? SDL_KEYUP : SDL_KEYDOWN));
+            assert(event.key.keysym.sym == mainui_input_script(action));
+        }
+    }
+    original = focus;
+    mainui_input_swap_ab(&focus, SDLK_RETURN, SDLK_ESCAPE);
+    assert(!memcmp(&focus, &original, sizeof focus));
     return 0;
 }

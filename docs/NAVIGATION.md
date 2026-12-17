@@ -8,6 +8,11 @@ At start, as stock does, MainUI hands the `keymap` in `system.json` (default `L2
 A missing `keymap`, or one that is not eight comma-separated names from the default (`L2`, `L`, `R2`, `R`, `X`, `A`, `B`, `Y`, repeats allowed), hands over the default. Stock hands over any string, which could leave the buttons unusable everywhere until MainUI starts again.
 The tables below name the buttons after mapping.
 
+### A and B swapped
+
+An empty file named `.swapab` in `.tmp_update/config`, which RedOnion's Tweaks writes, swaps A and B in MainUI: B opens, launches, selects and answers OK, and A goes back, closes and cancels, on every screen, in its menus, dialogs and keyboards. The button hints show the B picture beside what confirms and the A picture beside what cancels, keeping their places, texts and the theme's pictures.
+MainUI reads it once at start and never writes it. It swaps the A and B the button driver sends, after the `keymap` above, so a button mapped to act as A then cancels. Everything else stays: X, Y, Select, Start, Menu and their shortcuts, Menu with A or B for keymon, and the buttons in games, emulators and other apps. Without the file, A and B are as before.
+
 ## When buttons act
 
 A, B and X act when pressed; stock acts on their release. Acting at once makes moving through the menus faster, and a held A cannot answer a question twice (see [Confirmations and messages](#confirmations-and-messages)). Y, Select, Start and Menu act when released, as in stock: Onion's keymon uses them for shortcuts and combos, which must not also act in MainUI.
