@@ -11,6 +11,15 @@ bool mainui_reap_jobs(MainUIApp *ui);
 int mainui_wait_interval(const MainUIApp *ui, Uint32 now);
 /* A scrolling title is past (or within one frame of) its scroll delay. */
 bool mainui_marquee_moving(const MainUIApp *ui, Uint32 now);
+/* hold: something is open over the list or Apps (the context menu, Info,
+ * Game Info, a message or a confirmation). Its scrolling text, or the
+ * delay before it scrolls, stops where it is, and when nothing is open any
+ * more goes on from there: the time held is not counted. A selection made
+ * while held starts its time when the hold ends. */
+void mainui_marquee_hold(MainUIApp *ui, bool hold, Uint32 now);
+/* The time since the selection that counts for its scrolling text at now:
+ * while held, the time up to the hold. */
+Uint32 mainui_marquee_elapsed(const MainUIApp *ui, Uint32 now);
 bool mainui_wait_event(MainUIApp *ui, SDL_Event *event);
 /* The Wi-Fi page's message while a connection is under way. Stock has no
  * text for it, so it is not translated. */

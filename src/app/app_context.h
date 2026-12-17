@@ -225,6 +225,10 @@ typedef struct {
      * for the selection made at marquee_origin. */
     bool marquee_paced;
     Uint32 marquee_due, marquee_origin, marquee_steps;
+    /* A list's or Apps' scrolling text held where it was, since held_at,
+     * while something is open over it (mainui_marquee_hold()). */
+    bool marquee_held;
+    Uint32 marquee_held_at;
     bool presented_animating;
     /* The shown Apps rows, or grid cells, that are Favorites, as the last
      * full frame found them: a scrolling description's frames reuse them. */

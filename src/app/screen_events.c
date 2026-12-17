@@ -1791,9 +1791,9 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
          * list. */
         if (!ui->details.media.open && from_list &&
             (key == SDLK_ESCAPE || key == SDLK_RIGHT || key == SDLK_LEFT)) {
+            /* Back on the same game: its title goes on where it was held. */
             mainui_details_close(&ui->details);
             ui->cached_start = -1;
-            ui->selected_at = SDL_GetTicks();
             return;
         }
         if (!ui->details.media.open) {
@@ -1847,10 +1847,11 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
         if ((key == SDLK_HOME || key == SDLK_END) && !ui->details.lines_per_page) {
             mainui_details_prepare(&ui->details, &ui->theme);
         }
+        /* Another game restarts the clock when the frame sees it; Back on
+         * the same one lets its title go on where it was held. */
         mainui_details_key(&ui->details, ui->catalog, ui->library, ui->favorites, &ui->view,
                            ui->config.rows, key, &ui->config);
         ui->cached_start = -1;
-        ui->selected_at = SDL_GetTicks();
         return;
     }
     bool shoulder =

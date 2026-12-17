@@ -599,6 +599,34 @@ bool mainui_marquee_moving(const MainUIApp *ui, Uint32 now)
            (Sint32)(now - start) >= -MAINUI_MARQUEE_FRAME_MS;
 }
 
+void mainui_marquee_hold(MainUIApp *ui, bool hold, Uint32 now)
+{
+    if (hold && !ui->marquee_held) {
+        ui->marquee_held = true;
+        ui->marquee_held_at = now;
+    }
+    else if (!hold && ui->marquee_held) {
+        bool later = (Sint32)(ui->selected_at - ui->marquee_held_at) > 0;
+        Uint32 shift = now - (later ? ui->selected_at : ui->marquee_held_at);
+        /* Paced frames counted so far stay this selection's. */
+        if (ui->marquee_origin == ui->selected_at) {
+            ui->marquee_origin += shift;
+        }
+        ui->selected_at += shift;
+        ui->marquee_due += shift;
+        ui->marquee_held = false;
+    }
+}
+
+Uint32 mainui_marquee_elapsed(const MainUIApp *ui, Uint32 now)
+{
+    if (ui->marquee_held) {
+        Sint32 held = (Sint32)(ui->marquee_held_at - ui->selected_at);
+        return held > 0 ? (Uint32)held : 0;
+    }
+    return now - ui->selected_at;
+}
+
 int mainui_wait_interval(const MainUIApp *ui, Uint32 now)
 {
     /* Workers post completion events; only visible animation needs fast ticks.

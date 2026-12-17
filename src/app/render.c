@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/render.h"
+#include "app/loop.h"
 #include "app/wifi_power.h"
 #include "platform/audio.h"
 #include "platform/framebuffer_probe.h"
@@ -404,6 +405,23 @@ static void remember_screen(MainUIApp *ui)
     }
 }
 
+/* A sound as the selection changes within one section: the context menu's
+ * rows sound too, though the selection's clock is the row's beneath, held
+ * while the menu is open (mainui_marquee_hold()). Not inlined: the frame's
+ * stack is large. */
+static __attribute__((noinline)) void selection_sound(MainUIApp *ui, int section, int selection)
+{
+    if (ui->context_open && !ui->name_input.open) {
+        section = 5;
+        selection = ui->context.selected;
+    }
+    if (ui->sound_section == section && ui->sound_selection != selection) {
+        mainui_audio_change();
+    }
+    ui->sound_section = section;
+    ui->sound_selection = selection;
+}
+
 void mainui_prepare_frame(MainUIApp *ui)
 {
     Uint32 now = SDL_GetTicks();
@@ -411,6 +429,7 @@ void mainui_prepare_frame(MainUIApp *ui)
                           ui->confirmation >= 0 ||
                           (ui->device_enabled && ui->device_status.sleeping == 1);
     mainui_details_auto_hold(&ui->details, hidden_details, now);
+    mainui_marquee_hold(ui, hidden_details || ui->details.open || ui->app_info.open, now);
     mainui_details_auto_step(&ui->details, now);
     /* Consoles listed keep a list's window, also after the grid's page was
      * saved or restored for them. */
@@ -453,10 +472,6 @@ void mainui_prepare_frame(MainUIApp *ui)
         section = 7;
         selection = ui->name_input.selected;
     }
-    else if (ui->context_open) {
-        section = 5;
-        selection = ui->context.selected;
-    }
     else if (ui->language_open) {
         section = 6;
         selection = ui->languages.selected;
@@ -476,9 +491,7 @@ void mainui_prepare_frame(MainUIApp *ui)
     else if (ui->library) {
         section = 3;
     }
-    if (ui->sound_section == section && ui->sound_selection != selection) {
-        mainui_audio_change();
-    }
+    selection_sound(ui, section, selection);
     /* Own row identity: the index/label can survive deletion or replacement. */
     const char *key = "", *container = "", *label = "";
     if (section == 3 && selection >= 0 && selection < ui->library->visible_count) {
@@ -509,9 +522,6 @@ void mainui_prepare_frame(MainUIApp *ui)
     else if (section == 2 && selection >= 0 && selection < ui->settings.count) {
         key = mainui_stock_setting_label(ui->settings.rows[selection]);
     }
-    else if (section == 5 && selection >= 0 && selection < ui->context.visible_count) {
-        key = mainui_context_label(&ui->context.entries[ui->context.visible[selection]]);
-    }
     else if (section == 6 && selection >= 0 && selection < ui->languages.count) {
         key = ui->languages.entries[selection].name;
     }
@@ -519,16 +529,13 @@ void mainui_prepare_frame(MainUIApp *ui)
         key = ui->list->labels[selection];
     }
     char identity[sizeof ui->selected_identity];
-    snprintf(identity, sizeof identity, "%d:%d:%p:%p:%s:%s:%s", section, ui->confirmation,
-             (void *)ui->catalog, (void *)ui->library, container ? container : "", key ? key : "",
-             label ? label : "");
-    bool selection_changed = strcmp(identity, ui->selected_identity) || ui->confirmation >= 0;
+    snprintf(identity, sizeof identity, "%d:%p:%p:%s:%s:%s", section, (void *)ui->catalog,
+             (void *)ui->library, container ? container : "", key ? key : "", label ? label : "");
+    bool selection_changed = strcmp(identity, ui->selected_identity) != 0;
     if (selection_changed) {
         memcpy(ui->selected_identity, identity, strlen(identity) + 1);
         ui->selected_at = SDL_GetTicks();
     }
-    ui->sound_section = section;
-    ui->sound_selection = selection;
     /* No frame may be drawn while queued input is coalesced. Keep the
      * previously presented marquee state for that interval, but never
      * carry it across a changed selection. */
@@ -687,8 +694,10 @@ static MainUIAppsScroll apps_scroll(const MainUIApp *ui)
  * grid, a scrolling name's: only its strip of the cell. */
 static bool apps_marquee_only(const MainUIApp *ui, Uint32 now)
 {
-    return ui->apps && !ui->app_info.open && !ui->details.open && !ui->settings_page.open &&
-           !ui->language_open && !ui->settings_open &&
+    /* Held (asleep, as everything else that holds it is drawn in full), a
+     * full frame finds the title still and stops the paced repaints. */
+    return ui->apps && !ui->marquee_held && !ui->app_info.open && !ui->details.open &&
+           !ui->settings_page.open && !ui->language_open && !ui->settings_open &&
            idle_unchanged(ui, now, MARQUEE_REPAINT_MS) && ui->presented_animating &&
            ui->apps_view.total > 0 && ui->apps_view.selected >= ui->apps_view.start &&
            ui->apps_view.selected <= ui->apps_view.end &&
@@ -699,9 +708,10 @@ static bool apps_marquee_only(const MainUIApp *ui, Uint32 now)
 bool mainui_frame_marquee_only(const MainUIApp *ui, Uint32 now)
 {
     int row = ui->view.selected - ui->view.start;
-    return list_partial(ui, now) && ui->presented_animating && row >= 0 && row < ui->config.rows &&
-           ui->view.selected < ui->view.total && ui->config.row_height > 0 &&
-           60 + (row + 1) * ui->config.row_height <= 420;
+    /* Not while held: see apps_marquee_only(). */
+    return list_partial(ui, now) && !ui->marquee_held && ui->presented_animating && row >= 0 &&
+           row < ui->config.rows && ui->view.selected < ui->view.total &&
+           ui->config.row_height > 0 && 60 + (row + 1) * ui->config.row_height <= 420;
 }
 
 /* A video preview's new frame otherwise repaints the whole frame too. */
@@ -713,11 +723,13 @@ static bool cover_only(const MainUIApp *ui, Uint32 now)
 /* Set only while the host check re-composes a frame for the same instant. */
 static const Uint32 *pinned_elapsed;
 
+/* Held, a snapshot's text has not begun to scroll: it was opened over at
+ * the selection. */
 static Uint32 list_elapsed(const MainUIApp *ui)
 {
     return pinned_elapsed ? *pinned_elapsed
-           : ui->snapshot ? ui->snapshot_elapsed
-                          : SDL_GetTicks() - ui->selected_at;
+           : ui->snapshot ? (ui->marquee_held ? 0 : ui->snapshot_elapsed)
+                          : mainui_marquee_elapsed(ui, SDL_GetTicks());
 }
 
 /* Whether a cover, or a video in its place, is shown: titles stop at it. */
@@ -887,8 +899,8 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
     }
     int label_y = y + (ui->config.row_height - label->h) / 2;
     int rtl_start = ui->label_rtl[i] && label->w > available ? label->w - available : 0;
-    ui->animate =
-        ui->animate || (selected && label->w > activation_width && ui->config.scroll_status == 2);
+    ui->animate = ui->animate || (selected && label->w > activation_width &&
+                                  ui->config.scroll_status == 2 && !ui->marquee_held);
     if (selected && ui->config.scroll_status == 2 && elapsed >= (unsigned)ui->config.scroll_delay &&
         label->w > activation_width) {
         MainUIBlit segments[2];
@@ -1250,8 +1262,6 @@ static bool compose_full_frame(MainUIApp *ui)
             cJSON_Delete(record);
         }
         MainUIAppsScroll scroll = apps_scroll(ui);
-        /* Still under Info: frames come only as it changes. */
-        scroll.enabled = scroll.enabled && !ui->app_info.open;
         if (grid) {
             mainui_draw_apps_grid(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite,
                                   &scroll);
@@ -1259,7 +1269,9 @@ static bool compose_full_frame(MainUIApp *ui)
         else {
             mainui_draw_apps(ui->screen, &ui->theme, ui->apps, &ui->apps_view, favorite, &scroll);
         }
-        ui->animate = ui->animate || scroll.animate;
+        /* Held under the context menu or Info: frames come only as they
+         * change. */
+        ui->animate = ui->animate || (scroll.animate && !ui->marquee_held);
     }
     else if (ui->home) {
         mainui_menu_draw_home(&ui->menu_view, ui->screen, &ui->menu, &ui->home_view);

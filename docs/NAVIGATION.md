@@ -214,6 +214,7 @@ A third value, `700,120,bounce`, makes it bounce instead: after the delay it tra
 Each way speeds up smoothly from rest and slows into the end, over about a quarter of a second, and runs at the set speed in between. The rest lasts as long as scrolling 84 px takes at that speed, at least 400 ms and at most 2 s: 720 ms at 120 px/s.
 With a cover shown, its end stops at the cover's edge. A title starting with Hebrew or Arabic starts at its right end and moves the other way. `rolling`, nothing or any other third value rolls, as before.
 The same file makes the selected app's description in Apps scroll when it is too long for its row, with the same delay, speed and bounce; app names and other rows stay still. Left starts it again from its start, as Left does for a game's title. Despite its name, the file covers both.
+While the context menu, Info, Game Info, a message or a confirmation is open, a title, description or app name stops where it is, or in its delay, and goes on from there when you come back, with what was left of the delay.
 
 ### Video previews
 

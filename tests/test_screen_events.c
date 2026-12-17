@@ -946,6 +946,10 @@ static void idle_frame(MainUIApp *ui)
     ui->presented_animating = true;
     assert(mainui_frame_marquee_only(ui, 2500) && mainui_frame_marquee_only(ui, 20000));
     assert(!mainui_frame_marquee_only(ui, 32000));
+    /* Held, as asleep: a full frame, which stops the title. */
+    ui->marquee_held = true;
+    assert(!mainui_frame_marquee_only(ui, 2500));
+    ui->marquee_held = false;
     /* A video frame then waits for the title's next paced frame. */
     assert(!mainui_frame_current(ui, 2500));
     ui->video_wake = ui->marquee_paced = true;
@@ -983,11 +987,39 @@ static void selection_identity(MainUIApp *ui)
     entry.path = "/Roms/Game.7z";
     mainui_prepare_frame(ui);
     assert(ui->selected_at != (Uint32)-10000);
-    ui->selected_at = (Uint32)-10000;
-    ui->confirmation = CONTEXT_DELETE_ROM;
-    mainui_prepare_frame(ui);
-    assert(ui->selected_at != (Uint32)-10000);
-    ui->confirmation = -1;
+    /* A confirmation or the context menu over the row is not another
+     * selection: its clock is held, not restarted, and goes on after. */
+    for (int over = 0; over < 2; over++) {
+        char before[sizeof ui->selected_identity];
+        strcpy(before, ui->selected_identity);
+        /* 10 s ago by SDL's clock, which need not start at zero: a fixed
+         * value can be after now once the ticks pass 2^31. */
+        Uint32 start = SDL_GetTicks() - 10000;
+        ui->selected_at = start;
+        ui->confirmation = over ? -1 : CONTEXT_DELETE_ROM;
+        ui->context_open = over;
+        mainui_prepare_frame(ui);
+        mainui_prepare_frame(ui);
+        assert(ui->marquee_held && ui->selected_at == start);
+        assert(!strcmp(before, ui->selected_identity));
+        ui->confirmation = -1;
+        ui->context_open = false;
+        mainui_prepare_frame(ui);
+        assert(!ui->marquee_held && !strcmp(before, ui->selected_identity));
+        assert((Sint32)(ui->selected_at - start) >= 0);
+    }
+    /* The same row, 3 s into its scrolling, under its menu, then Info, then
+     * Game Info: still 3 s into it after, as long as they were open. */
+    ui->selected_at = SDL_GetTicks() - 3000;
+    for (int step = 0; step < 4; step++) {
+        ui->context_open = step == 0;
+        ui->app_info.open = step == 1;
+        ui->details.open = step == 2;
+        mainui_prepare_frame(ui);
+        SDL_Delay(30);
+    }
+    Uint32 elapsed = mainui_marquee_elapsed(ui, SDL_GetTicks());
+    assert(elapsed >= 3000 && elapsed < 3080);
     MainUILibrary *library = calloc(1, sizeof *library);
     assert(library);
     MainUILibraryItem item = {.label = "Game", .identity = "first"};
@@ -1590,6 +1622,54 @@ static void apps_left(MainUIApp *ui)
     ui->apps_view = (MainUIViewport){0};
 }
 
+/* Scrolling text held while something is open over the list or Apps: its
+ * time stops and goes on from there, delay and paced frames alike. */
+static void marquee_hold(MainUIApp *ui)
+{
+    reset(ui);
+    ui->config.scroll_delay = 1000;
+    ui->selected_at = ui->marquee_origin = 5000;
+    ui->marquee_steps = 7;
+    ui->marquee_due = 5600;
+    assert(mainui_marquee_elapsed(ui, 5400) == 400);
+    /* Opened 400 ms in, still in the delay; open for 10 s. */
+    mainui_marquee_hold(ui, true, 5400);
+    mainui_marquee_hold(ui, true, 9000);
+    assert(ui->marquee_held && mainui_marquee_elapsed(ui, 15400) == 400);
+    mainui_marquee_hold(ui, false, 15400);
+    assert(!ui->marquee_held && mainui_marquee_elapsed(ui, 15400) == 400);
+    assert(ui->selected_at == 15000 && ui->marquee_origin == 15000);
+    assert(ui->marquee_steps == 7 && ui->marquee_due == 15600);
+    assert(!mainui_marquee_moving(ui, 15400));
+    /* Scrolling, 3 s in: it goes on 3 s in, with the frames it had. */
+    mainui_marquee_hold(ui, true, 18000);
+    assert(mainui_marquee_elapsed(ui, 30000) == 3000);
+    mainui_marquee_hold(ui, false, 30000);
+    assert(mainui_marquee_elapsed(ui, 30000) == 3000 && ui->marquee_steps == 7);
+    assert(ui->marquee_origin == ui->selected_at);
+    /* Another selection while held (Up in Game Info): its time starts when
+     * the hold ends, its frames counted afresh. */
+    mainui_marquee_hold(ui, true, 31000);
+    ui->selected_at = 32000;
+    assert(mainui_marquee_elapsed(ui, 40000) == 0);
+    mainui_marquee_hold(ui, false, 40000);
+    assert(ui->selected_at == 40000 && ui->marquee_origin != ui->selected_at);
+    assert(mainui_marquee_elapsed(ui, 40500) == 500);
+    /* A frame with the context menu, Info or Game Info open holds it, and
+     * nothing animates for it then. */
+    reset(ui);
+    ui->context_open = true;
+    mainui_prepare_frame(ui);
+    assert(ui->marquee_held);
+    ui->context_open = false;
+    ui->app_info.open = true;
+    mainui_prepare_frame(ui);
+    assert(ui->marquee_held);
+    ui->app_info.open = false;
+    mainui_prepare_frame(ui);
+    assert(!ui->marquee_held);
+}
+
 int mainui_suite_screen_events(void)
 {
     MainUIApp *ui = calloc(1, sizeof *ui);
@@ -1601,6 +1681,7 @@ int mainui_suite_screen_events(void)
     carousel_repeat_pacing(ui);
     carousel_shoulder_snap(ui);
     wake_intervals(ui);
+    marquee_hold(ui);
     tick_wraparound(ui);
     idle_frame(ui);
     home_and_popups(ui);
