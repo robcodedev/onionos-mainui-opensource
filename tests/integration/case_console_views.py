@@ -410,6 +410,17 @@ assert bytes_of(capture("RRRR")) != bytes_of(capture("RRRRRRRR"))
 assert bytes_of(capture("RRRRL", setting=STOCK)) == bytes_of(capture("RRR"))
 assert bytes_of(capture("L", setting='{"grid": {"wrap": false}}')) == bytes_of(capture())
 assert bytes_of(capture("L")) != bytes_of(capture())
+# Down from the first page's bottom row, Hotel (7) with nothing below on the
+# second page's short row, takes its last console, Juliett (10), with wrap
+# or without; Down there stays. Stock's Down stays within the page: at its
+# bottom without wrap.
+for wrap in ("", '{"grid": {"wrap": false}}'):
+    setting = wrap or None
+    juliett = bytes_of(capture("R" * 9, setting=setting))
+    assert bytes_of(capture("R" * 6 + "D", setting=setting)) == juliett, wrap
+    assert bytes_of(capture("R" * 6 + "DD", setting=setting)) == juliett, wrap
+STILL = '{"grid": {"navigation": "stock", "wrap": false}}'
+assert bytes_of(capture("R" * 6 + "D", setting=STILL)) == bytes_of(capture("R" * 6, setting=STILL))
 print("the number of games shows beneath the name once the console has a cache; consoles "
       "list as a game list, with thumbnails there and in the carousel")
 print("consoles show as a carousel with console-view.json, and as the grid otherwise")

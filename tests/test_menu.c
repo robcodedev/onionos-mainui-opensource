@@ -78,9 +78,14 @@ int mainui_suite_menu(void)
     mainui_grid_restore(&view, 10, 9, 4, 2); /* last row, column 2 */
     mainui_grid_move(&view, 0, 1, 0, 4, 2);
     assert(view.selected == 9 && view.start == 8);
-    mainui_grid_restore(&view, 10, 6, 4, 2); /* no matching cell below */
+    /* No cell below in a short last row: its last entry, across the page. */
+    mainui_grid_restore(&view, 10, 6, 4, 2);
     mainui_grid_move(&view, 0, 1, 0, 4, 2);
-    assert(view.selected == 6 && view.start == 0);
+    assert(view.selected == 9 && view.start == 8 && view.end == 9);
+    mainui_grid_move(&view, 0, 1, 0, 4, 2); /* the last row: it stays */
+    assert(view.selected == 9);
+    mainui_grid_move(&view, 0, -1, 0, 4, 2); /* Up keeps the column */
+    assert(view.selected == 5 && view.start == 0);
     mainui_grid_restore(&view, 10, 5, 4, 2); /* matching cell below exists */
     mainui_grid_move(&view, 0, 1, 0, 4, 2);
     assert(view.selected == 9 && view.start == 8);
@@ -89,7 +94,35 @@ int mainui_suite_menu(void)
     /* Expert 3x3 uses the same rule on its incomplete last page. */
     mainui_grid_restore(&view, 11, 8, 3, 3);
     mainui_grid_move(&view, 0, 1, 0, 3, 3);
-    assert(view.selected == 8);
+    assert(view.selected == 10 && view.start == 9);
+    /* 33 apps, 4x2: Down from any of page 4's bottom row, 28 to 31, takes
+     * app 33 alone on page 5; Down again stays; Up from it, column 1. */
+    for (int from = 28; from <= 31; from++) {
+        mainui_grid_restore(&view, 33, from, 4, 2);
+        mainui_grid_move(&view, 0, 1, 0, 4, 2);
+        assert(view.selected == 32 && view.start == 32 && view.end == 32);
+        mainui_grid_move(&view, 0, 1, 0, 4, 2);
+        assert(view.selected == 32);
+    }
+    mainui_grid_move(&view, 0, -1, 0, 4, 2);
+    assert(view.selected == 28 && view.start == 24);
+    /* A short row on the same page: 7 entries, 3 takes 6. */
+    mainui_grid_restore(&view, 7, 3, 4, 2);
+    mainui_grid_move(&view, 0, 1, 0, 4, 2);
+    assert(view.selected == 6 && view.start == 0);
+    /* Already on the last row, short or whole: Down stays. */
+    for (int total = 7; total <= 8; total++) {
+        for (int from = 4; from < total; from++) {
+            mainui_grid_restore(&view, total, from, 4, 2);
+            mainui_grid_move(&view, 0, 1, 0, 4, 2);
+            assert(view.selected == from);
+        }
+    }
+    /* One entry: Down and Up stay on it. */
+    mainui_grid_restore(&view, 1, 0, 4, 2);
+    mainui_grid_move(&view, 0, 1, 0, 4, 2);
+    mainui_grid_move(&view, 0, -1, 0, 4, 2);
+    assert(view.selected == 0);
     mainui_grid_restore(&view, 11, 7, 3, 3);
     mainui_grid_move(&view, 0, 1, 0, 3, 3);
     assert(view.selected == 10 && view.start == 9);

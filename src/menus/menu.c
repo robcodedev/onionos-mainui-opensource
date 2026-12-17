@@ -309,11 +309,20 @@ void mainui_grid_move(MainUIViewport *view, int horizontal, int vertical, int pa
     }
     int64_t selected = view->selected + (int64_t)horizontal + (int64_t)vertical * columns +
                        (int64_t)pages * columns * rows;
-    /* Up and Down keep the column: with no entry above or below in it, at
-     * the first or last row or past a short last row, they stay put instead
-     * of moving sideways to the first or last entry. */
-    if (vertical && !horizontal && !pages && (selected < 0 || selected >= view->total)) {
-        return;
+    /* Up and Down keep the column: at the first or last row they stay put
+     * instead of moving sideways to the first or last entry. Down into a
+     * short last row with nothing below in the column takes its last entry;
+     * from the last row it stays. */
+    if (vertical && !horizontal && !pages) {
+        if (selected < 0) {
+            return;
+        }
+        if (selected >= view->total) {
+            if (vertical < 0 || view->selected / columns >= (view->total - 1) / columns) {
+                return;
+            }
+            selected = view->total - 1;
+        }
     }
     if (horizontal) {
         if (selected < 0) {

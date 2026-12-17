@@ -32,9 +32,10 @@ void mainui_menu_load(MainUIMenu *menu, const char *directory, const MainUIConfi
 const char *mainui_menu_label(MainUIMenuSection section);
 const char *mainui_menu_icon(MainUIMenuSection section);
 /* Normalize paged grid navigation. Horizontal moves wrap over real entries;
- * vertical moves keep their column, staying put where it has no entry above
- * or below; page moves stop at the first and last entry. Empty lists stay
- * unselected. */
+ * vertical moves keep their column, staying put at the first and last row,
+ * but Down into a short last row with no entry below in the column takes
+ * that row's last entry; page moves stop at the first and last entry. Empty
+ * lists stay unselected. */
 void mainui_grid_restore(MainUIViewport *view, int total, int selected, int columns, int rows);
 void mainui_grid_move(MainUIViewport *view, int horizontal, int vertical, int pages, int columns,
                       int rows);

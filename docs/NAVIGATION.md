@@ -65,7 +65,7 @@ The Games grid shows 4 columns by 2 rows per page, the Expert grid 3 by 3.
 | Button | Moves to |
 | --- | --- |
 | Right / Left | The next / previous console in reading order: along the row, then on to the start of the next row, then on to the next page. At the end of the list it wraps to the first console, and Left on the first console wraps to the last. |
-| Down / Up | The console below / above in the same column, also onto the next or previous page. Where there is none, in the first row, the last, or a column the short last row does not reach, it stays: it never moves sideways or wraps. With the stock navigation, below, it goes round the column within the page, or with `"wrap": false` stops at its ends. |
+| Down / Up | The console below / above in the same column, also onto the next or previous page. Down into a short last row that does not reach the column takes that row's last console. In the first row Up, and in the last row Down, stay: they never wrap. With the stock navigation, below, it goes round the column within the page, or with `"wrap": false` stops at its ends. |
 | R / L, R2 / L2 | The same position one page forward / back, stopping at the first and last console. Stock pages with R2 and L2 only. |
 
 **Differs from stock:** in stock MainUI, Right on the last console of the top row opens the next page at its top-left console. Here Right always takes the next console in order, which is the first console of the row below on the same page. Every console is then reached by pressing Right repeatedly, and the cursor never skips the rest of a page.

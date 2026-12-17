@@ -406,4 +406,15 @@ for before, after in (("grid", "grid"), ("grid", "list"), ("list", "grid")):
     shot("A", handoff=True)
     assert "/App/app25/launch.sh" in (HANDOFF / "cmd_to_run.sh").read_text(), (before, after)
 VIEW.write_text(json.dumps({"apps": "grid"}))
+# 33 apps: Down from any of page 4's bottom row (29 to 32) takes app 33, alone
+# on page 5, its page counter 5/5, as Right there does; Down again stays,
+# and Up goes back to the first column of page 4's bottom row.
+apps(33)
+last = shot("E" + "R" * 32)
+for column in range(4):
+    keys = "D" * 7 + "R" * column + "D"
+    assert shot("E" + keys) == last, column
+    assert shot("E" + keys + "D") == last, column
+    assert launched(keys) == "app32" and launched(keys + "D") == "app32", column
+assert launched("D" * 7 + "RRRDU") == "app28"
 print("Apps as a 4x2 grid, drawn at their own size, moved and returned to as the grid")
