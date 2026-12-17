@@ -125,6 +125,35 @@ void mainui_catalog_apps_shown(bool short_labels);
 /* Create/rebuild one derived ROM cache transactionally from root XML when present,
  * otherwise from a filtered ROM-tree scan. Failed imports retain the old cache. */
 bool mainui_catalog_build_cache(MainUICatalog *catalog, int system, bool replace);
+
+/* A rebuild asked for from outside MainUI's screens (--rebuild-cache): its
+ * outcome, the rows written on success, and why not otherwise. */
+typedef enum {
+    MAINUI_REBUILD_OK,
+    MAINUI_REBUILD_BUSY,
+    MAINUI_REBUILD_ERROR,
+    MAINUI_REBUILD_CANCELLED
+} MainUIRebuildStatus;
+
+typedef struct {
+    MainUIRebuildStatus status;
+    long long rows;
+    char error[256];
+    bool unsynced; /* published, but its folder not flushed */
+} MainUIRebuild;
+
+/* Rebuild console system's cache (page 0) now, as Refresh roms does, with
+ * the same writer, lock and publication, but strictly: busy when another
+ * writer holds the lock; never with a pending deletion, which it leaves to
+ * MainUI, nor over SQLite's files beside the cache; the new database checked
+ * before it replaces the old, which any failure keeps. A missing ROM folder
+ * fails; an empty one makes an empty cache. Never for a game collection,
+ * Search or a standalone launcher. */
+void mainui_catalog_rebuild(MainUICatalog *catalog, int system, MainUIRebuild *out);
+/* Whether two consoles sharing a ROM folder would build the same cache:
+ * folder, extensions, image folder, saved path prefixes, hidebios and
+ * shortname. */
+bool mainui_catalog_same_build(const MainUIEntry *a, const MainUIEntry *b);
 /* Rebuild a damaged cache without being asked to: as replace, but an
  * unfinished ROM deletion is only recovered, never abandoned. */
 bool mainui_catalog_repair_cache(MainUICatalog *catalog, int system);

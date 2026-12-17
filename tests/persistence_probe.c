@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app/browser.h"
+#include "app/cache_refresh.h"
 #include "app/loop.h"
 #include "catalog/cache.h"
 #include "catalog/catalog.h"
@@ -203,6 +204,11 @@ int main(int argc, char **argv)
         }
         free(catalog);
         return ok ? 0 : 3;
+    }
+    if (!strcmp(mode, "rebuild")) {
+        /* --rebuild-cache --all, with faults injected. */
+        char *args[] = {"MainUI", "--rebuild-cache", "--all", "--sd-root", (char *)root, NULL};
+        return mainui_cache_refresh_main(5, args);
     }
     if (!strcmp(mode, "cache") || !strcmp(mode, "remove-cache")) {
         MainUICatalog *catalog = calloc(1, sizeof *catalog);

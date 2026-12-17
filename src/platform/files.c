@@ -296,13 +296,10 @@ static uint64_t lock_hash(const char *text)
     return hash;
 }
 
-MainUIFileLock *mainui_file_lock(const char *target)
+/* Both locks: the wait, and whether it failed because another holds it. */
+static MainUIFileLock *lock_try_wait(const char *target, int timeout_ms, bool *busy)
 {
-    return mainui_file_lock_wait(target, 0);
-}
-
-MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms)
-{
+    *busy = false;
     if (!target || (mkdir("/tmp/mainui-locks", 0700) != 0 && errno != EEXIST)) {
         return NULL;
     }
@@ -327,6 +324,7 @@ MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms)
         locked = flock(lock->file, LOCK_EX | LOCK_NB);
     }
     if (locked < 0) {
+        *busy = lock->file >= 0 && errno == EWOULDBLOCK;
         if (lock->file >= 0) {
             close(lock->file);
         }
@@ -334,6 +332,22 @@ MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms)
         return NULL;
     }
     return lock;
+}
+
+MainUIFileLock *mainui_file_lock(const char *target)
+{
+    return mainui_file_lock_wait(target, 0);
+}
+
+MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms)
+{
+    bool busy;
+    return lock_try_wait(target, timeout_ms, &busy);
+}
+
+MainUIFileLock *mainui_file_lock_try(const char *target, bool *busy)
+{
+    return lock_try_wait(target, 0, busy);
 }
 
 void mainui_file_unlock(MainUIFileLock *lock)

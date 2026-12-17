@@ -127,6 +127,44 @@ Every row needs its launcher. A row with only a ROM path cannot be started, and 
 MainUI only reads these databases. It never builds, repairs, rebuilds, removes or scans one, and never recovers a ROM deletion into it: Refresh all roms passes over them as done, a missing one shows "Game collection unavailable.", and one that cannot be read "Cannot read game collection. Refresh it externally." (Search keeps its own messages). Their files are never listed as ROMs.
 Leaving and reopening a collection restores the row number and viewport saved in `romwinidx.json`, like any console's, under its configured `rompath`; a collection regenerated meanwhile may have another game at that row. Search's results keep none, as before.
 
+## Rebuilding caches for other programs
+
+`MainUI --rebuild-cache` rebuilds ROM list caches and exits, without a screen, for a program such as EmulationStation that shows the same consoles. It starts no SDL, theme, session or launch, and writes nothing but the caches.
+
+```sh
+MainUI --rebuild-cache --system Emu/FC
+MainUI --rebuild-cache --system Emu/FC --system RApp/FBNEO
+MainUI --rebuild-cache --all
+```
+
+A `--system` is a console's folder from the SD card's root, `Emu/<name>` or `RApp/<name>`, as installed, not its label or ROM folder; give one or more, or `--all`, not both. `--all` takes every console of Games and Expert with a ROM list.
+Game collections (`"externalcache": 1`), Search's results, standalone Expert launchers and apps are never built; asking for one, an unknown console, or any other path, is an invalid request. The card is `/mnt/SDCARD` on the device, `--sd-root DIR` elsewhere (relative to where it runs, or absolute), and `.romListCaseSensitiveSort` is read as MainUI reads it.
+Consoles whose ROM folders are the same share one cache, built once, with the console asked for, as its relative stored paths start from its folder; with `--all`, the first. The same folder is the same whatever its spelling, as `Roms/FC` and `Roms/fc` on FAT.
+Every console is looked at for that, also those not asked for: when such consoles would build it differently (folder spelling, extensions, image folder, stored paths, `hidebios`, `shortname`), or the folder is a game collection's, hidden ones too, or Search's, the cache is not built and its line says why.
+The consoles' `config.json` files in `Emu` and `RApp` are read for that once a run, before the first cache; if one cannot be read or is not a JSON object, no cache is built, since it may be a collection's, and each line names the file.
+Each cache is built with MainUI's own writer, as Refresh roms builds it, a `miyoogamelist.xml` included, under the same lock, with the same private `.building` file, fsync and rename, so the old cache stays until the new one is complete. The new database is also checked (SQLite's quick check, every row there) before it replaces the old one.
+Stricter than Refresh roms: a pending ROM deletion (`.delete.json`) is left for MainUI to finish, and SQLite's own files beside the cache (`-wal`, `-shm`, `-journal`) for their writer; both are a failure, nothing touched. A caller closes its own readers first. An empty ROM folder makes an empty cache; a missing one is a failure, the old cache kept. Caches are built one after another.
+SIGINT or SIGTERM stops it: the cache being built is given up before it is published, and none is started after. Caches already published stay.
+
+stdout has one JSON line a cache, written as it finishes, and nothing else; diagnostics go to stderr.
+
+```jsonl
+{"system":"Emu/FC","systems":["Emu/FC"],"destination":"Roms/FC/FC_cache6.db","status":"ok","rows":842}
+{"system":"RApp/FBNEO","systems":["RApp/FBNEO"],"destination":"Roms/ARCADE/ARCADE_cache6.db","status":"busy","error":"Another catalog writer is active"}
+```
+
+`system` is the console it was built with: the one asked for, with `--all` the first sharing the cache, `systems` every console sharing it, so a caller knows which lists to read again, and `destination` the cache from the card's root. `status` is `ok`, with `rows`, every row written, folders too; `busy`, another writer holds its lock; `error`; or `cancelled`, also for a cache not started.
+All but `ok` have an `error`. A cache published whose folder could not be flushed has a `warning`.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | Every cache rebuilt, or none to rebuild with `--all` |
+| 1 | A failure or a cancellation, whatever else happened |
+| 2 | Invalid arguments or console: nothing written, no line |
+| 3 | Busy caches and no failure; the others rebuilt |
+
+The lines, not the status, tell which caches were published.
+
 ## Flat ROM lists
 
 A console with `"flatlist": 1` (exactly the number 1, as `externalcache`) reads its ordinary cache another way, for a [flat list](NAVIGATION.md#flat-rom-lists): every row of type 0, whatever its `ppath`, by `disp` with the card's collation and then `id`, 64 at a time, and no folder row.

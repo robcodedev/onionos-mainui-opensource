@@ -46,8 +46,12 @@ int mainui_options_parse(MainUIOptions *options, int argc, char **argv)
                  "simulated device status. --device real uses "
                  "Onion /tmp status, wpa_supplicant control and keymon signals (Linux only).\n"
                  "--refresh-caches rebuilds every console's ROM cache before the first frame "
-                 "(exit status 4 if a rebuild fails). --version prints the version. --help "
-                 "prints this text.");
+                 "(exit status 4 if a rebuild fails).\n"
+                 "--rebuild-cache (--system Emu/<name> | --system RApp/<name> ... | --all) "
+                 "[--sd-root DIR] rebuilds those ROM list caches without a screen and exits: "
+                 "one JSON line a cache on stdout, exit status 0 all rebuilt, 1 a failure, "
+                 "2 invalid arguments, 3 busy; see docs/CATALOG_CACHE.md.\n"
+                 "--version prints the version. --help prints this text.");
             options->informational = true;
             return 0;
         }

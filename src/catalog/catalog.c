@@ -1002,7 +1002,7 @@ static bool cleanup_cache_builds(const char *root, const char *file, MainUICance
 {
     const char *name = strrchr(file, '/');
     name = name ? name + 1 : file;
-    char prefix[MAINUI_PATH_MAX];
+    char prefix[512]; /* a file name, its tag: shorter than a name may be */
     int length = snprintf(prefix, sizeof prefix, "%s.building.", name);
     if (length < 0 || length >= (int)sizeof prefix) {
         return false;
@@ -1058,14 +1058,61 @@ static bool rom_root_ready(MainUICatalog *catalog, const char *root)
     return false;
 }
 
-/* What a build did, for its log line. */
+/* What a build did, for its log line. strict, set by the caller: a build
+ * asked for from outside MainUI's screens (mainui_catalog_rebuild()), which
+ * never recovers or drops a deletion journal, refuses SQLite's files beside
+ * the cache, and checks the new database before publishing it. unsynced:
+ * published, but its folder not flushed. */
 typedef struct {
-    bool built, from_xml;
+    bool built, from_xml, strict, unsynced;
     long long rows;
 } BuildResult;
 
-static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace, bool abandon,
-                               BuildResult *result)
+/* SQLite's own files beside a cache, left by a reader or writer that did
+ * not finish: a strict build does not publish over them. */
+static __attribute__((noinline)) bool cache_sidecars(const char *file)
+{
+    static const char *suffixes[] = {"-wal", "-shm", "-journal"};
+    for (int i = 0; i < 3; i++) {
+        char path[MAINUI_PATH_MAX + 16];
+        struct stat info;
+        int n = snprintf(path, sizeof path, "%s%s", file, suffixes[i]);
+        if (n < 0 || n >= (int)sizeof path || lstat(path, &info) == 0 || errno != ENOENT) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A strict build's check of its database before publishing: SQLite's quick
+ * check, and the rows it wrote all there. */
+static __attribute__((noinline)) bool build_valid(const char *temporary, const char *table,
+                                                  long long rows)
+{
+    sqlite3 *database = NULL;
+    sqlite3_stmt *statement = NULL;
+    bool ok =
+        sqlite3_open_v2(temporary, &database, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(database, "PRAGMA quick_check", -1, &statement, NULL) == SQLITE_OK &&
+        sqlite3_step(statement) == SQLITE_ROW;
+    /* NULL when SQLite runs out of memory: not "ok". */
+    const unsigned char *check = ok ? sqlite3_column_text(statement, 0) : NULL;
+    ok = check && !strcmp((const char *)check, "ok");
+    sqlite3_finalize(statement);
+    statement = NULL;
+    char *sql = sqlite3_mprintf("SELECT count(*) FROM \"%w\"", table);
+    ok = ok && sql && sqlite3_prepare_v2(database, sql, -1, &statement, NULL) == SQLITE_OK &&
+         sqlite3_step(statement) == SQLITE_ROW && sqlite3_column_int64(statement, 0) == rows;
+    sqlite3_free(sql);
+    sqlite3_finalize(statement);
+    sqlite3_close(database);
+    return ok;
+}
+
+/* build_cache_locked()'s work, with its four paths (paths[4]) kept off the
+ * stack, which its two callers could not both hold. */
+static bool build_cache_paths(MainUICatalog *catalog, int system, bool replace, bool abandon,
+                              BuildResult *result, char (*paths)[MAINUI_PATH_MAX])
 {
     if (mainui_cancelled(catalog->cancel) || system < 0 || system >= catalog->pages[0].count) {
         return false;
@@ -1076,9 +1123,9 @@ static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace,
     }
     const char *name = strrchr(entry->path, '/');
     name = name ? name + 1 : entry->path;
-    char file[MAINUI_PATH_MAX], temporary[MAINUI_PATH_MAX];
-    int length = snprintf(file, sizeof file, "%s/%s_cache6.db", entry->path, name);
-    if (length < 0 || length >= (int)sizeof file) {
+    char *file = paths[0], *temporary = paths[1];
+    int length = snprintf(file, MAINUI_PATH_MAX, "%s/%s_cache6.db", entry->path, name);
+    if (length < 0 || length >= MAINUI_PATH_MAX) {
         return false;
     }
     char table[512];
@@ -1086,11 +1133,23 @@ static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace,
     if (length < 0 || length >= (int)sizeof table) {
         return false;
     }
+    bool strict = result->strict;
+    /* Strict: a pending deletion and SQLite's files beside the cache are
+     * left as they are, for MainUI or their own writer to finish. */
+    if (strict && mainui_delete_journal_present(file)) {
+        snprintf(catalog->error, sizeof catalog->error, "Pending ROM deletion requires recovery");
+        return false;
+    }
+    if (strict && cache_sidecars(file)) {
+        snprintf(catalog->error, sizeof catalog->error,
+                 "SQLite files beside the cache are unresolved; close its readers first");
+        return false;
+    }
     /* A refused recovery never blocks Refresh roms (abandon): drop only the
      * journal and rebuild from the files as they are. Both ROM copies stay.
      * Automatic builds and repairs never run while a journal exists. */
-    bool recovered = mainui_delete_recover(file, table, entry->path, catalog->sd) &&
-                     !mainui_delete_journal_present(file);
+    bool recovered = strict || (mainui_delete_recover(file, table, entry->path, catalog->sd) &&
+                                !mainui_delete_journal_present(file));
     if (!recovered && (!abandon || !mainui_delete_abandon(file, catalog->sd))) {
         snprintf(catalog->error, sizeof catalog->error, "Pending ROM deletion requires recovery");
         return false;
@@ -1144,7 +1203,7 @@ static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace,
     sqlite3_free(sql);
     int count = 0;
     bool imported = false;
-    char rom_prefix[MAINUI_PATH_MAX], image_prefix[MAINUI_PATH_MAX];
+    char *rom_prefix = paths[2], *image_prefix = paths[3];
     ok = ok && saved_prefix(rom_prefix, catalog, entry, entry->raw_rompath) &&
          saved_prefix(image_prefix, catalog, entry, entry->raw_imgpath);
     if (ok) {
@@ -1206,13 +1265,16 @@ static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace,
         mainui_test_fault("cache-prepared");
     }
 #endif
+    ok = ok && (!strict || build_valid(temporary, table, rows));
     ok = ok && !mainui_cancelled(catalog->cancel) &&
          mainui_file_stamp_equal(previous, mainui_file_stamp(file));
+    bool unsynced = false;
     if (ok) {
         ok = rename(temporary, file) == 0;
         /* Installed from here on: a failed folder flush must not report the
          * previous database as retained. */
         if (ok && !mainui_sync_parent(file)) {
+            unsynced = true;
             fprintf(stderr, "Published %s, but flushing its folder failed: %s\n", file,
                     strerror(errno));
         }
@@ -1225,8 +1287,17 @@ static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace,
                  "ROM cache build failed; previous database retained");
     }
     else {
-        *result = (BuildResult){true, imported, rows};
+        *result = (BuildResult){true, imported, strict, unsynced, rows};
     }
+    return ok;
+}
+
+static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace, bool abandon,
+                               BuildResult *result)
+{
+    char(*paths)[MAINUI_PATH_MAX] = malloc(4 * sizeof *paths);
+    bool ok = paths && build_cache_paths(catalog, system, replace, abandon, result, paths);
+    free(paths);
     return ok;
 }
 
@@ -1309,6 +1380,72 @@ static bool build_cache(MainUICatalog *catalog, int system, bool replace, bool a
 bool mainui_catalog_build_cache(MainUICatalog *catalog, int system, bool replace)
 {
     return build_cache(catalog, system, replace, replace);
+}
+
+void mainui_catalog_rebuild(MainUICatalog *catalog, int system, MainUIRebuild *out)
+{
+    *out = (MainUIRebuild){MAINUI_REBUILD_ERROR, 0, "", false};
+    if (!catalog || system < 0 || system >= catalog->pages[0].count) {
+        snprintf(out->error, sizeof out->error, "No such console");
+        return;
+    }
+    const MainUIEntry *entry = &catalog->pages[0].entries[system];
+    catalog->error[0] = 0;
+    if (entry->external || entry->description) {
+        snprintf(out->error, sizeof out->error, "Not a console MainUI builds a ROM list for");
+        return;
+    }
+    if (!rom_root_ready(catalog, entry->path)) {
+        snprintf(out->error, sizeof out->error, "%s", catalog->error);
+        return;
+    }
+    const char *name = strrchr(entry->path, '/');
+    name = name ? name + 1 : entry->path;
+    char file[MAINUI_PATH_MAX];
+    int n = snprintf(file, sizeof file, "%s/%s_cache6.db", entry->path, name);
+    if (n < 0 || n >= (int)sizeof file) {
+        snprintf(out->error, sizeof out->error, "Path too long");
+        return;
+    }
+    bool busy = false;
+    MainUIFileLock *lock = mainui_file_lock_try(file, &busy);
+    if (!lock) {
+        out->status = busy ? MAINUI_REBUILD_BUSY : MAINUI_REBUILD_ERROR;
+        snprintf(out->error, sizeof out->error, "%s",
+                 busy ? "Another catalog writer is active" : "Cannot take the cache's lock");
+        return;
+    }
+    BuildResult result = {.strict = true};
+    bool ok = build_cache_locked(catalog, system, true, false, &result);
+    mainui_file_unlock(lock);
+    if (ok) {
+        out->status = MAINUI_REBUILD_OK;
+        out->rows = result.rows;
+        out->unsynced = result.unsynced;
+    }
+    else if (mainui_cancelled(catalog->cancel)) {
+        out->status = MAINUI_REBUILD_CANCELLED;
+        snprintf(out->error, sizeof out->error, "Cancelled; previous database retained");
+    }
+    else {
+        snprintf(out->error, sizeof out->error, "%s",
+                 *catalog->error ? catalog->error
+                                 : "ROM cache build failed; previous database retained");
+    }
+}
+
+bool mainui_catalog_same_build(const MainUIEntry *a, const MainUIEntry *b)
+{
+    /* What a cache's rows and paths are made from; the label, launcher and
+     * icons are not in it. */
+    const char *x[] = {a->path, a->extensions, a->images, a->raw_rompath, a->raw_imgpath};
+    const char *y[] = {b->path, b->extensions, b->images, b->raw_rompath, b->raw_imgpath};
+    for (int i = 0; i < 5; i++) {
+        if (strcmp(x[i] ? x[i] : "", y[i] ? y[i] : "")) {
+            return false;
+        }
+    }
+    return a->hide_bios == b->hide_bios && a->shortname == b->shortname;
 }
 
 bool mainui_catalog_repair_cache(MainUICatalog *catalog, int system)

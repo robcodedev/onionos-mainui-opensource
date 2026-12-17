@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Shared entry point for the Onion device launcher and host development preview.
  */
+#include "app/cache_refresh.h"
 #include "app/display_repair.h"
 #include "app/loop.h"
 #include "app/render.h"
@@ -74,6 +75,10 @@ static int run(int argc, char **argv, MainUIApp *ui)
 
 int main(int argc, char **argv)
 {
+    /* Caches for another program: no screen, session or timing report. */
+    if (mainui_cache_refresh_requested(argc, argv)) {
+        return mainui_cache_refresh_main(argc, argv);
+    }
     MainUIApp *ui = calloc(1, sizeof *ui);
     if (!ui) {
         return 3;

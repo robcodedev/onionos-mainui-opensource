@@ -30,6 +30,10 @@ MainUIFileLock *mainui_file_lock(const char *target);
  * to timeout_ms before giving up, for a short holder such as keymon reading
  * system.json. Blocks the caller meanwhile. */
 MainUIFileLock *mainui_file_lock_wait(const char *target, int timeout_ms);
+/* The same lock, not waited for; NULL with *busy set when another holds it,
+ * NULL with *busy clear when the lock could not be taken for another
+ * reason (no lock folder, no memory), so a caller can tell them apart. */
+MainUIFileLock *mainui_file_lock_try(const char *target, bool *busy);
 void mainui_file_unlock(MainUIFileLock *lock);
 /* Read bounded text into an owned NUL-terminated buffer; free with free().
  * Return NULL on I/O, size or allocation failure. No file writes.
