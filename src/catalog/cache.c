@@ -13,6 +13,8 @@
  * The initial budget is a host guardrail, not a measured device performance gate.
  */
 #define CACHE_QUERY_BUDGET 20000
+/* Folder counts kept a connection (mainui_cache_folder_game_total()). */
+#define CACHE_COUNTS 16
 #define CACHE_PROGRESS_INTERVAL 1000
 #define CACHE_MAX_VALUE_BYTES 65536
 
@@ -44,15 +46,40 @@ struct MainUICache {
     /* Why the last window failed: damaged content (a row the reader rejects,
      * or SQLite corruption), not a busy, I/O, memory or changed-cache error. */
     bool row_rejected, damaged;
-    /* The last folder counted (mainui_cache_child_game_count()): its key, and
+    /* The last folder counted (mainui_cache_folder_game_total()): its key, and
      * its games, -1 when unavailable. Kept until another folder is counted or
      * the connection is closed or suspended. */
     char *counted_parent;
     long long counted_games;
+
+    /* Folders counted before on this connection, successfully: by key, the
+     * least recently used given up first; and the count's statement, made
+     * on the first count. Both go with the connection. */
+    struct {
+        char *key;
+        long long games;
+        unsigned used;
+    } counts[CACHE_COUNTS];
+
+    unsigned count_clock;
+    sqlite3_stmt *count_statement;
     /* Current before MainUI's own change (mainui_cache_expect_change()), so
      * mainui_cache_adopt() may take the file after it. */
     bool expecting;
 };
+
+/* The folder counts kept and their statement, as the connection goes. */
+static void forget_counts(MainUICache *cache)
+{
+    free(cache->counted_parent);
+    cache->counted_parent = NULL;
+    for (int i = 0; i < CACHE_COUNTS; i++) {
+        free(cache->counts[i].key);
+        cache->counts[i].key = NULL;
+    }
+    sqlite3_finalize(cache->count_statement);
+    cache->count_statement = NULL;
+}
 
 static char *duplicate_text(const char *text)
 {
@@ -75,7 +102,7 @@ void mainui_cache_close(MainUICache *cache)
     if (!cache) {
         return;
     }
-    free(cache->counted_parent);
+    forget_counts(cache);
     sqlite3_finalize(cache->rows);
     sqlite3_close(cache->database);
     free(cache->sources);
@@ -264,8 +291,7 @@ fail:
 void mainui_cache_suspend(MainUICache *cache)
 {
     if (cache) {
-        free(cache->counted_parent);
-        cache->counted_parent = NULL;
+        forget_counts(cache);
         sqlite3_finalize(cache->rows);
         cache->rows = NULL;
         sqlite3_close(cache->database);
@@ -558,36 +584,116 @@ bool mainui_cache_changed(MainUICache *cache)
     return cache->data_version != version;
 }
 
-long long mainui_cache_child_game_count(MainUICache *cache, const char *parent)
+/* A folder's games, by one query of the connection's count statement,
+ * reset after it so that no read stays open; -1 when it fails, and then the
+ * statement is made again next time. */
+static long long count_games(MainUICache *cache, const char *parent)
+{
+    mainui_count_add("folder-count-queries", 1);
+    /* The folder's key, and its descendants' bounds: every key starting
+     * with "<key>/" lies from "<key>/" up to "<key>0", '0' following '/'. */
+    size_t length = strlen(parent);
+    char *below = malloc(length + 2), *beyond = malloc(length + 2);
+    if (!below || !beyond) {
+        free(below);
+        free(beyond);
+        return -1;
+    }
+    memcpy(below, parent, length);
+    memcpy(beyond, parent, length);
+    below[length] = '/', beyond[length] = '0';
+    below[length + 1] = beyond[length + 1] = 0;
+    if (!cache->count_statement) {
+        /* As mainui_catalog_game_count(): games, not folders, and not Onion's
+         * own entries starting with ~, in the folder and every folder within
+         * it, each row once. One range of ppath, from the key to its bound,
+         * with the keys before "<key>/" in it, such as "<key>-x", left out:
+         * the browse index's ppath, type and disp answer it without the rows,
+         * and a cache without that index is read through once. */
+        char *sql = sqlite3_mprintf("SELECT count(*) FROM \"%w\" WHERE ppath>=?1 AND ppath<?3 AND "
+                                    "(ppath=?1 OR ppath>=?2) AND type=0 AND disp NOT GLOB '~*'",
+                                    cache->table);
+        /* prepare_v2: firmware may have an older SQLite than the SDK. */
+        mainui_count_add("folder-count-prepares", 1);
+        if (!sql || sqlite3_prepare_v2(cache->database, sql, -1, &cache->count_statement, NULL) !=
+                        SQLITE_OK) {
+            sqlite3_finalize(cache->count_statement);
+            cache->count_statement = NULL;
+        }
+        sqlite3_free(sql);
+    }
+    sqlite3_stmt *statement = cache->count_statement;
+    long long count = -1;
+    cache->remaining_query_budget = CACHE_QUERY_BUDGET;
+    if (statement && sqlite3_bind_text(statement, 1, parent, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+        sqlite3_bind_text(statement, 2, below, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+        sqlite3_bind_text(statement, 3, beyond, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+        sqlite3_step(statement) == SQLITE_ROW) {
+        count = sqlite3_column_int64(statement, 0);
+    }
+    if (statement) {
+        bool usable = sqlite3_reset(statement) == SQLITE_OK && count >= 0;
+        sqlite3_clear_bindings(statement);
+        if (!usable) {
+            sqlite3_finalize(statement);
+            cache->count_statement = NULL;
+        }
+    }
+    free(below);
+    free(beyond);
+    return count;
+}
+
+long long mainui_cache_folder_game_total(MainUICache *cache, const char *parent)
 {
     /* External databases and Search's hold other consoles' games, virtual
      * folders and actions: not counted. */
     if (!cache || !parent || !cache->database || cache->external || cache->search) {
         return -1;
     }
+    /* The folder still selected: no I/O at all, failed or not. */
     if (cache->counted_parent && !strcmp(cache->counted_parent, parent)) {
         return cache->counted_games;
     }
-    mainui_count_add("folder-count-queries", 1);
     long long count = -1;
     /* A changed file is left to the next window to notice; the count is only
-     * not given. Nothing here marks the cache damaged or starts a repair. */
-    if (!mainui_cache_changed(cache)) {
-        /* As mainui_catalog_game_count(): games, not folders, and not Onion's
-         * own entries starting with ~, here only those directly in the folder.
-         * The browse index's ppath, type and disp answer it without the rows. */
-        char *sql = sqlite3_mprintf(
-            "SELECT count(*) FROM \"%w\" WHERE ppath=?1 AND type=0 AND disp NOT GLOB '~*'",
-            cache->table);
-        sqlite3_stmt *statement = NULL;
-        cache->remaining_query_budget = CACHE_QUERY_BUDGET;
-        if (sql && sqlite3_prepare_v2(cache->database, sql, -1, &statement, NULL) == SQLITE_OK &&
-            sqlite3_bind_text(statement, 1, parent, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-            sqlite3_step(statement) == SQLITE_ROW) {
-            count = sqlite3_column_int64(statement, 0);
+     * not given, and none kept is trusted. Nothing here marks the cache
+     * damaged or starts a repair. */
+    if (mainui_cache_changed(cache)) {
+        for (int i = 0; i < CACHE_COUNTS; i++) {
+            free(cache->counts[i].key);
+            cache->counts[i].key = NULL;
         }
-        sqlite3_free(sql);
-        sqlite3_finalize(statement);
+    }
+    else {
+        int found = -1, free_slot = -1, oldest = 0;
+        for (int i = 0; i < CACHE_COUNTS; i++) {
+            if (!cache->counts[i].key) {
+                free_slot = free_slot < 0 ? i : free_slot;
+            }
+            else if (!strcmp(cache->counts[i].key, parent)) {
+                found = i;
+            }
+            else if (cache->counts[i].used < cache->counts[oldest].used ||
+                     !cache->counts[oldest].key) {
+                oldest = i;
+            }
+        }
+        if (found >= 0) {
+            count = cache->counts[found].games;
+            cache->counts[found].used = ++cache->count_clock;
+        }
+        else if ((count = count_games(cache, parent)) >= 0) {
+            /* Kept only when it worked: a failure is tried again later. */
+            int slot = free_slot >= 0 ? free_slot : oldest;
+            char *key = duplicate_text(parent);
+            if (key) {
+                free(cache->counts[slot].key);
+                cache->counts[slot].key = key;
+                cache->counts[slot].games = count;
+                cache->counts[slot].used = ++cache->count_clock;
+            }
+        }
     }
     /* Kept failed too, so idle frames do not query again; without memory
      * for the key, the next frame tries again. */

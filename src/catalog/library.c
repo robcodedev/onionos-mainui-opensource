@@ -385,12 +385,17 @@ static void show_folder(MainUILibrary *library)
     int count = 0;
     library->visible_games = 0;
     for (int i = 0; i < library->folder_count; i++) {
-        library->folders[i].direct_games = 0;
+        library->folders[i].total_games = 0;
     }
     for (int i = 0; i < library->count; i++) {
         int folder = library->items[i].folder;
-        if (folder >= 0 && folder < library->folder_count) {
-            library->folders[folder].direct_games++;
+        /* The entry counts in its folder and each one above it, once. The
+         * parents are checked when loaded, at most three levels; the step
+         * limit keeps even a broken chain finite. */
+        for (int up = folder, steps = 0;
+             up >= 0 && up < library->folder_count && steps < MAINUI_FOLDER_LIMIT;
+             up = library->folders[up].parent, steps++) {
+            library->folders[up].total_games++;
         }
         if (folder == library->current) {
             library->visible_games++;

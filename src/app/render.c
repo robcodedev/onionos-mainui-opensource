@@ -214,7 +214,7 @@ static void draw_list_counter(MainUIApp *ui)
         if (mainui_library_is_folder(library, view->selected)) {
             int row = library->visible[view->selected];
             if (row != INT_MIN) {
-                mainui_draw_folder_footer(screen, theme, library->folders[-row - 1].direct_games);
+                mainui_draw_folder_footer(screen, theme, library->folders[-row - 1].total_games);
                 return;
             }
             mainui_draw_footer(screen, theme, 0, -1);

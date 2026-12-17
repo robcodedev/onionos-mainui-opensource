@@ -95,9 +95,12 @@ run('repaired','outside-folder',[row(1,'Elsewhere','/mnt/SDCARD/Roms/Other/Set',
 run('scan-once','scan-once',[row(1,'Cached','./fallback.nes')])
 run('bad-later','bad-later',[row(i+1,f'Game {i:03d}','./x.nes' if i<69 else '') for i in range(70)])
 run('sort','sort',[row(i+1,label,f'./{i}.nes') for i,label in enumerate(['alpha','ALPHA','beta','Zebra'])])
-# A folder's games in the footer: only those directly in it, not folders nor
-# ~ entries, duplicates each counted, by the key the folder's page opens with
-# (a stock absolute folder's relative one), with and without the browse index.
+# A folder's games in the footer: those in it and every folder within it, not
+# folders nor ~ entries, duplicates each counted, by the key the folder's
+# page opens with (a stock absolute folder's relative one), with and without
+# the browse index. Folders whose keys merely start the same (Nintendo64,
+# Nintendo-Europe, Nintendo0), or differ in case, are not within; quotes,
+# UTF-8 and wildcard characters in keys are only characters.
 QUOTED = "Q'uo \"te\" Ünï"
 counts = [row(1,'Nintendo','./Nintendo',1), row(2,'Only folders','./Only',1),
           row(3,'Empty','./Empty',1), row(4,QUOTED,f'./{QUOTED}',1),
@@ -113,7 +116,19 @@ counts = [row(1,'Nintendo','./Nintendo',1), row(2,'Only folders','./Only',1),
           row(15,'Game E','./Only/Sub/e.nes',0,'./Only/Sub'),
           row(16,'Game F',f'./{QUOTED}/f.nes',0,f'./{QUOTED}'),
           row(17,'Game G',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/g.nes',0,'Stock'),
-          row(18,'Game H',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/h.nes',0,'Stock')]
+          row(18,'Game H',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/h.nes',0,'Stock'),
+          row(19,'RPG','./Nintendo/Japan/RPG',1,'./Nintendo/Japan'),
+          row(20,'Game I','./Nintendo/Japan/RPG/i.nes',0,'./Nintendo/Japan/RPG'),
+          row(21,'~Nested','./Nintendo/Japan/~n',0,'./Nintendo/Japan'),
+          row(22,'Nintendo64','./Nintendo64',1), row(23,'Game J','./Nintendo64/j.nes',0,'./Nintendo64'),
+          row(24,'Nintendo-Europe','./Nintendo-Europe',1),
+          row(25,'Game K','./Nintendo-Europe/k.nes',0,'./Nintendo-Europe'),
+          row(26,'Nintendo0','./Nintendo0',1), row(27,'Game L','./Nintendo0/l.nes',0,'./Nintendo0'),
+          row(28,'nintendo','./nintendo',1), row(29,'Game M','./nintendo/m.nes',0,'./nintendo'),
+          row(30,'W*l?d [x]','./W*l?d [x]',1), row(31,'Inner','./W*l?d [x]/Inner',1,'./W*l?d [x]'),
+          row(32,'Game N','./W*l?d [x]/Inner/n.nes',0,'./W*l?d [x]/Inner'),
+          row(33,'Stock sub',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/Sub',1,'Stock'),
+          row(34,'Game O',f'/mnt/SDCARD/Roms/{SYSTEM}/Stock/Sub/o.nes',0,'Stock/Sub')]
 run('folder-counts','folder-counts',counts)
 run('folder-counts','folder-counts-unindexed',counts,index=False)
 # The standalone Carousel count reader refuses WAL before SQLite can create

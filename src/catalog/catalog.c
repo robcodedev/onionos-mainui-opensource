@@ -1480,7 +1480,7 @@ long long mainui_catalog_folder_game_count(MainUICatalog *catalog, int index)
      * own page is opened with (stock absolute folders get a relative one). */
     const MainUIEntry *entry = mainui_catalog_entry(catalog, index);
     return entry && entry->directory && entry->cache_key
-               ? mainui_cache_child_game_count(page->cache, entry->cache_key)
+               ? mainui_cache_folder_game_total(page->cache, entry->cache_key)
                : -1;
 }
 

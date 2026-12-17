@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""A ROM folder's games in the footer, "(3)", as a listed console's: those
-directly in the folder, from the list's cache. Nothing for "..", the page
-counter for games, and the count queried once per folder, not every frame."""
+"""A ROM folder's games in the footer, "(3)", as a listed console's: those in
+the folder and every folder within it, from the list's cache. Nothing for
+"..", the page counter for games, and the count queried once per folder, not
+every frame."""
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,55 @@ for folder in ("Three", "Zero/Deep"):
     (ROMS / folder).mkdir(parents=True)
 for i in range(3):
     (ROMS / f"Three/{i}.nes").write_bytes(b"")
+# A second console, Beta: Outer holds only Middle, which holds only Inner's
+# three games; Mixed holds one game and Sub's three.
+BETA = SD / "Roms/GB"
+(SD / "Emu/GB").mkdir(parents=True)
+(SD / "Emu/GB/config.json").write_text(json.dumps(dict(
+    label="Beta", rompath="../../Roms/GB", extlist="gb")))
+NESTED = [("Outer", "./Outer", 1, "."), ("Middle", "./Outer/Middle", 1, "./Outer"),
+          ("Inner", "./Outer/Middle/Inner", 1, "./Outer/Middle"),
+          ("Mixed", "./Mixed", 1, "."), ("Own", "./Mixed/own.gb", 0, "./Mixed"),
+          ("Sub", "./Mixed/Sub", 1, "./Mixed")]
+NESTED += [(f"Inner {i}", f"./Outer/Middle/Inner/{i}.gb", 0, "./Outer/Middle/Inner")
+           for i in range(3)]
+NESTED += [(f"Sub {i}", f"./Mixed/Sub/{i}.gb", 0, "./Mixed/Sub") for i in range(3)]
+BETA.mkdir(parents=True)
+with sqlite3.connect(BETA / "GB_cache6.db") as db:
+    db.execute("CREATE TABLE GB_roms (id INTEGER PRIMARY KEY, disp TEXT NOT NULL, "
+               "path TEXT NOT NULL, imgpath TEXT NOT NULL, type INTEGER DEFAULT 0, "
+               "ppath TEXT NOT NULL, pinyin TEXT NOT NULL, cpinyin TEXT NOT NULL)")
+    db.executemany("INSERT INTO GB_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) "
+                   "VALUES (?,?,'',?,?,'','')", NESTED)
+db.close()
+for name, path, kind, _ in NESTED:
+    target = BETA / path
+    if kind:
+        target.mkdir(parents=True, exist_ok=True)
+    else:
+        target.write_bytes(b"")
+# A third console, Gamma: 18 folders, F00 to F17, one game each, for the
+# kept counts (16 at most).
+GAMMA = SD / "Roms/MD"
+(SD / "Emu/MD").mkdir(parents=True)
+(SD / "Emu/MD/config.json").write_text(json.dumps(dict(
+    label="Gamma", rompath="../../Roms/MD", extlist="md")))
+MANY = [(f"F{i:02d}", f"./F{i:02d}", 1, ".") for i in range(18)]
+MANY += [(f"G{i:02d}", f"./F{i:02d}/g.md", 0, f"./F{i:02d}") for i in range(18)]
+GAMMA.mkdir(parents=True)
+with sqlite3.connect(GAMMA / "MD_cache6.db") as db:
+    db.execute("CREATE TABLE MD_roms (id INTEGER PRIMARY KEY, disp TEXT NOT NULL, "
+               "path TEXT NOT NULL, imgpath TEXT NOT NULL, type INTEGER DEFAULT 0, "
+               "ppath TEXT NOT NULL, pinyin TEXT NOT NULL, cpinyin TEXT NOT NULL)")
+    db.executemany("INSERT INTO MD_roms (disp,path,imgpath,type,ppath,pinyin,cpinyin) "
+                   "VALUES (?,?,'',?,?,'','')", MANY)
+db.close()
+for name, path, kind, _ in MANY:
+    target = GAMMA / path
+    if kind:
+        target.mkdir(parents=True, exist_ok=True)
+    else:
+        target.write_bytes(b"")
 COUNTER = (500, 430, 640, 470)
 COMMAND = [os.environ.get("MAINUI_TEST_EXE", str(BUILD / "MainUI-dev")), "--sd-root", str(SD),
            "--theme", str(ONION_THEME), "--config-dir", str(CONFIG), "--systems"]
@@ -101,17 +151,56 @@ assert shot == zero, "Zero's (0) beside it"
 shot, two = after_delete("BB")
 assert shot == two, "the console's (2)"
 
-# Live: Three, then Zero, then idle frames: two queries, none per frame.
-process = subprocess.Popen(COMMAND + ["--handoff-dir", str(OUT), "--input", "ED"], cwd=ROOT, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, text=True)
-for line in process.stderr:
-    if line.startswith("[input] done"):
-        break
-time.sleep(1)
-process.send_signal(signal.SIGTERM)
-log, errors = process.communicate(timeout=30)
-assert process.returncode == 0, (process.returncode, errors[-2000:])
-queries = int(re.search(r"folder-count-queries (\d+)", log).group(1))
-assert queries == 2, queries
+# Folders within folders: Outer and Middle, holding only folders, count
+# Inner's three. Beta's rows: Mixed, then Outer.
+assert counter("DED") == three, "Outer's (3), all in Inner"
+assert counter("DEDED") == three, "Middle's (3)"
+# Deleting a game in Mixed/Sub: back in Mixed, Sub shows (2); back on Beta's
+# page, Mixed its own one and Sub's two, (3).
+saved_beta = (BETA / "GB_cache6.db").read_bytes()
+BETA_DELETE = "DEEDEDSDDA-AA-A"  # Beta, Mixed, Sub, its first game, Delete
+
+
+def beta_delete(actions):
+    shot = counter(BETA_DELETE + actions)
+    gone = not (BETA / "Mixed/Sub/0.gb").exists()
+    (BETA / "Mixed/Sub/0.gb").write_bytes(b"")
+    for extra in ("-journal", "-wal", "-shm"):
+        (BETA / ("GB_cache6.db" + extra)).unlink(missing_ok=True)
+    (BETA / "GB_cache6.db").write_bytes(saved_beta)
+    assert gone, "Sub 0 deleted"
+    return shot
+
+
+assert beta_delete("B") == two, "Sub's (2)"
+assert beta_delete("BB") == three, "Mixed's (3): its own and Sub's two"
+
+
+
+def live(actions):
+    """Queries and statements made selecting as actions do, then idle."""
+    process = subprocess.Popen(COMMAND + ["--handoff-dir", str(OUT), "--input", actions],
+                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    for line in process.stderr:
+        if line.startswith("[input] done"):
+            break
+    time.sleep(1)
+    process.send_signal(signal.SIGTERM)
+    log, errors = process.communicate(timeout=30)
+    assert process.returncode == 0, (process.returncode, errors[-2000:])
+    found = [re.search(name + r" (\d+)", log) for name in ("folder-count-queries",
+                                                           "folder-count-prepares")]
+    (SD / "appconfigs/romwinidx.json").unlink(missing_ok=True)
+    return tuple(int(match.group(1)) if match else 0 for match in found)
+
+
+# Live: Three, then Zero, then idle frames: two queries, none per frame, one
+# statement; back and forth between them, no more: each is kept.
+assert live("ED") == (2, 1), live("ED")
+assert live("EDUDUD") == (2, 1)
+# Gamma's 18 folders down and back up: 18 queries down; up, F16 to F02 are
+# kept, F01 and F00 were given up for the last two, so two more.
+assert live("DDE" + "D" * 17 + "U" * 17) == (20, 1)
+assert counter("DDE" + "D" * 17 + "U" * 17) == counter("DDE"), "F00's (1) again"
 print("a ROM folder's games in the footer, as a console's; nothing for '..' or without a "
       "cache; one query per folder")

@@ -20,7 +20,9 @@ typedef struct {
     cJSON *json;
     const char *id, *parent_id, *name;
     int parent, order;
-    int direct_games; /* Refreshed with the logical view, never scanned by the renderer. */
+    /* Entries in the folder and every folder within it, refreshed with the
+     * logical view, never scanned by the renderer. */
+    int total_games;
 } MainUILibraryFolder;
 
 typedef struct {

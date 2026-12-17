@@ -211,7 +211,9 @@ Consoles and ROMs are sorted by name too (see [CATALOG_CACHE.md](CATALOG_CACHE.m
 
 The window scrolls only as far as needed to keep the selected row on screen. A row that is already visible never moves the window.
 
-The counter at the bottom right gives the selected game's position, such as `3/120`. On a folder in a ROM list it gives the folder's number of games, such as `(42)` or `(0)`, as for a Favorites folder: only the games directly in it, not those in its folders, nor Onion's entries starting with `~`, such as `~Filter`.
+The counter at the bottom right gives the selected game's position, such as `3/120`. On a folder in a ROM list it gives the folder's number of games, such as `(42)` or `(0)`, as for a Favorites folder: the games in it and in every folder within it, at any depth, so a folder holding only folders shows their games; not Onion's entries starting with `~`, such as `~Filter`.
+Each folder's count is read once from the cache while it is open, the last 16 kept, so moving back and forth reads it again only once the cache has changed.
+A game listed twice counts twice.
 The count is read once per folder selected, from the console's ROM list cache as it is; nothing shows for `..`, a list read from the folders, Search's results, a game collection (`"externalcache": 1`), or when the cache cannot be read then.
 
 ### Flat ROM lists

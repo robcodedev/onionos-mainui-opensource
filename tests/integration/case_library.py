@@ -77,6 +77,36 @@ missing = OUT/'missing'
 missing.mkdir(exist_ok=True)
 check(missing,'missing')
 
+# Folder counts take in every folder within: three levels, an empty folder,
+# one holding only a folder, an app, and a broken chain repaired to the top.
+totals = OUT/'totals'
+lines(totals/'Roms/favourite.json', [game('Top game', 'top'), game('One', 'one'),
+      dict(label='An app', rompath='app', launch='/mnt/SDCARD/App/A/launch.sh', type=3),
+      game('Two', 'two'), game('Three', 'three'), game('Four', 'four'), game('Five', 'five'),
+      game('Six', 'six')])
+tree = [dict(schema=1, generation=1)]
+for folder, parent in (('a', ''), ('b', 'a'), ('c', 'b'), ('e', ''), ('f', ''), ('g', 'f'),
+                       ('x', 'y'), ('y', 'x')):
+    tree.append(dict(kind='folder', id=folder, parent=parent, name='Folder ' + folder, order=0))
+
+
+def place(assignments):
+    lines(totals/'Roms/favourite-folders.json', tree + [
+        dict(kind='item', key=key, type=kind, folder=folder, order=0)
+        for key, kind, folder in assignments])
+
+
+place([('one', 5, 'a'), ('app', 3, 'a'), ('two', 5, 'b'), ('three', 5, 'c'), ('four', 5, 'c'),
+       ('five', 5, 'g'), ('six', 5, 'x')])
+check(totals, 'totals')
+# Moved and removed: Three from c to g, Four gone from the list.
+lines(totals/'Roms/favourite.json', [game('Top game', 'top'), game('One', 'one'),
+      dict(label='An app', rompath='app', launch='/mnt/SDCARD/App/A/launch.sh', type=3),
+      game('Two', 'two'), game('Three', 'three'), game('Five', 'five'), game('Six', 'six')])
+place([('one', 5, 'a'), ('app', 3, 'a'), ('two', 5, 'b'), ('three', 5, 'g'), ('five', 5, 'g'),
+       ('six', 5, 'x')])
+check(totals, 'moved')
+
 # The 1px transparent icon must leave game text near the normal 20px
 # edge. Compare a populated row with an otherwise identical empty-list frame.
 empty = OUT/'empty.json'

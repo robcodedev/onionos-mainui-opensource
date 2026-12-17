@@ -64,12 +64,17 @@ bool mainui_cache_adopt(MainUICache *cache);
 /* Count from the same parent query as pagination; no extra I/O during drawing. */
 int mainui_cache_folder_count(const MainUICache *cache);
 bool mainui_cache_changed(MainUICache *cache);
-/* The games directly in the folder whose key is parent (an entry's unchanged
- * cache_key), as mainui_catalog_game_count() counts them: not folders, nor
+/* The games in the folder whose key is parent (an entry's unchanged
+ * cache_key) and every folder within it, whose keys start with "<parent>/",
+ * each row once, as mainui_catalog_game_count() counts them: not folders, nor
  * names starting with ~. -1 when unavailable: no connection, an external or
  * Search database, a changed file, or a failed or interrupted query, within
  * the reader's query budget. The last folder's result is kept, so asking
- * again for it runs no query; closing or suspending forgets it. A failure
- * never marks the cache damaged. */
-long long mainui_cache_child_game_count(MainUICache *cache, const char *parent);
+ * again for it runs no query, not even to see whether the file changed;
+ * another folder is looked for among the last 16 counted successfully on
+ * this connection, once the file is seen unchanged, and else counted with
+ * the connection's one count statement. Closing or suspending forgets them
+ * all. A failure never marks the cache damaged, and is not kept but as the
+ * last folder's. */
+long long mainui_cache_folder_game_total(MainUICache *cache, const char *parent);
 #endif
