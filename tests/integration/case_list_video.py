@@ -307,11 +307,38 @@ for width in (160, 320, 480):
         (width, found)
     assert abs((found[0] + found[2]) / 2 - (640 - width / 2)) <= 1, (width, found)
     assert abs((found[1] + found[3]) / 2 - 240) <= 1, (width, found)
-# With "clipselection" too: the bar ends at the pane, partial frames alike.
-for title, message, clip in (("100,200,bounce", "a video preview frame matches", False),
-                             (None, "a video frame drawn alone matches", False),
-                             ("100,200,bounce", "a video preview frame matches", True)):
-    STYLE.write_text(json.dumps({"width": 320, "clipselection": clip}))
+# preview.json "valign": the video moves as a cover does, to the top or the
+# bottom of its band, a visible underlay's padding from that edge.
+def frame_box(image):
+    points = [(x, y) for x in range(160, 640) for y in range(60, 420)
+              if image.getpixel((x, y)) == FRAME0]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+
+for base, inset in (({}, 0), ({"width": 320}, 0), ({"style": "rounded"}, 6),
+                    ({"width": 320, "style": "rounded", "padding": 16, "opacity": 100}, 16)):
+    STYLE.write_text(json.dumps(base))
+    centred = frame_box(shot(elapsed=1000))
+    STYLE.write_text(json.dumps(dict(base, valign="center")))
+    assert frame_box(shot(elapsed=1000)) == centred, base
+    h = centred[3] - centred[1]
+    for valign, top in (("top", 60 + inset), ("bottom", 420 - h - inset)):
+        STYLE.write_text(json.dumps(dict(base, valign=valign)))
+        assert frame_box(shot(elapsed=1000)) == (centred[0], top, centred[2], top + h), \
+            (base, valign)
+# With "clipselection" too: the bar ends at the pane, and with "valign",
+# the video at the bottom, or at the top beneath a selected row drawn over
+# it: partial frames alike.
+for title, message, extra in (
+        ("100,200,bounce", "a video preview frame matches", {}),
+        (None, "a video frame drawn alone matches", {}),
+        ("100,200,bounce", "a video preview frame matches", {"clipselection": True}),
+        ("100,200,bounce", "a video preview frame matches", {"valign": "bottom"}),
+        (None, "a video frame drawn alone matches", {"valign": "bottom"}),
+        ("100,200,bounce", "a video preview frame matches",
+         {"valign": "top", "selectedontop": True})):
+    STYLE.write_text(json.dumps(dict({"width": 320}, **extra)))
     (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
     if title:
         (CONFIG / ".romListTitleScroll").write_text(title)
@@ -322,7 +349,7 @@ for title, message, clip in (("100,200,bounce", "a video preview frame matches",
     alive = process.poll() is None
     process.kill()
     _, errors = process.communicate(timeout=10)
-    assert alive and "differs" not in errors and message in errors, (title, clip, errors)
+    assert alive and "differs" not in errors and message in errors, (title, extra, errors)
 (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
 STYLE.unlink()
 # The confirm press that opened the console, held, does not close a

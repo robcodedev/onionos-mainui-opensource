@@ -6,6 +6,7 @@
 #include "menus/preview_config.h"
 #include "platform/save_states.h"
 #include "ui/app_info.h"
+#include "ui/preview.h"
 #include <limits.h>
 #include <stdlib.h>
 #ifdef NDEBUG
@@ -169,6 +170,54 @@ static void preview_styles(void)
     assert(mainui_preview_style_parse(&style, "{\"clipselection\": true}") &&
            !style.selected_on_top);
     assert(mainui_preview_style_parse(&style, NULL) && !style.clip_selection);
+
+    /* "valign": "top", "center" or "bottom", exactly; anything else, as
+     * always, centred. */
+    static const struct {
+        const char *text;
+        int valign;
+    } aligns[] = {
+        {"{\"valign\": \"top\"}", MAINUI_VALIGN_TOP},
+        {"{\"valign\": \"bottom\"}", MAINUI_VALIGN_BOTTOM},
+        {"{\"valign\": \"center\"}", MAINUI_VALIGN_CENTER},
+        {"{\"style\": \"rounded\", \"width\": 320, \"valign\": \"top\"}", MAINUI_VALIGN_TOP},
+        {"{\"valign\": \"Top\"}", MAINUI_VALIGN_CENTER},
+        {"{\"valign\": \"middle\"}", MAINUI_VALIGN_CENTER},
+        {"{\"valign\": \"\"}", MAINUI_VALIGN_CENTER},
+        {"{\"valign\": 1}", MAINUI_VALIGN_CENTER},
+        {"{\"valign\": null}", MAINUI_VALIGN_CENTER},
+        {"{\"vAlign\": \"top\"}", MAINUI_VALIGN_CENTER},
+        {"{}", MAINUI_VALIGN_CENTER}};
+
+    for (size_t i = 0; i < sizeof aligns / sizeof *aligns; i++) {
+        assert(mainui_preview_style_parse(&style, aligns[i].text) &&
+               style.valign == aligns[i].valign);
+    }
+
+    /* Where it puts a picture: centred as always; at the top or bottom, a
+     * visible underlay keeps up to its padding from that edge, never more
+     * than the room left. */
+    static const struct {
+        const char *text;
+        int height, top;
+    } tops_at[] = {{NULL, 200, 140},
+                   {"{\"valign\": \"center\", \"style\": \"rounded\"}", 201, 139},
+                   {"{\"valign\": \"top\"}", 200, 60},
+                   {"{\"valign\": \"bottom\"}", 200, 220},
+                   {"{\"valign\": \"bottom\"}", 360, 60},
+                   {"{\"valign\": \"top\", \"style\": \"rounded\"}", 200, 66},
+                   {"{\"valign\": \"bottom\", \"style\": \"rounded\"}", 200, 214},
+                   {"{\"valign\": \"bottom\", \"style\": \"rounded\", \"padding\": 16}", 350, 60},
+                   {"{\"valign\": \"top\", \"style\": \"rounded\", \"padding\": 16}", 355, 65},
+                   {"{\"valign\": \"top\", \"style\": \"rounded\", \"padding\": 0}", 200, 60},
+                   {"{\"valign\": \"top\", \"style\": \"rounded\", \"opacity\": 0}", 200, 60},
+                   {"{\"valign\": \"top\", \"padding\": 16}", 200, 60}};
+
+    for (size_t i = 0; i < sizeof tops_at / sizeof *tops_at; i++) {
+        assert(mainui_preview_style_parse(&style, tops_at[i].text));
+        assert(mainui_preview_top(tops_at[i].height, &style) == tops_at[i].top);
+    }
+    assert(mainui_preview_top(201, NULL) == 139);
     /* Out of range, fractional or not numbers, and bad colors: defaults. */
     static const char *const bad[] = {
         "{\"style\": \"rounded\", \"radius\": 25, \"padding\": 17, \"opacity\": 101}",

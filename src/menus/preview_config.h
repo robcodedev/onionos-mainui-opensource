@@ -20,7 +20,15 @@
  * "selectedontop" true draws a game list's selected row over its cover or
  * video, across the whole screen; anything else, as always. "clipselection"
  * true ends the selection bar at the pane while a cover or video shows;
- * anything else keeps the whole row. */
+ * anything else keeps the whole row. "valign", "top", "center" or
+ * "bottom", places a list's cover or video in the 360 px band; anything
+ * else centres it, as always. */
+enum {
+    MAINUI_VALIGN_CENTER, /* as always */
+    MAINUI_VALIGN_TOP,
+    MAINUI_VALIGN_BOTTOM
+};
+
 typedef struct {
     bool rounded; /* "rounded", with corners, an underlay or both */
     int radius, padding, opacity;
@@ -28,6 +36,7 @@ typedef struct {
     int width;            /* the pane's width, 160 to 480; 0 as always */
     bool selected_on_top; /* "selectedontop": true */
     bool clip_selection;  /* "clipselection": true */
+    uint8_t valign;       /* "valign": MAINUI_VALIGN_* */
 } MainUIPreviewStyle;
 
 /* Parse text (NULL: the defaults). False, with the defaults, when it is not

@@ -533,6 +533,18 @@ int mainui_preview_span(const MainUITheme *theme)
     return theme->preview_width ? theme->preview_width : 250;
 }
 
+int mainui_preview_top(int height, const MainUIPreviewStyle *style)
+{
+    int room = 360 - height;
+    if (!style || style->valign == MAINUI_VALIGN_CENTER) {
+        return 60 + room / 2;
+    }
+    room = room < 0 ? 0 : room;
+    int inset = style->rounded && style->opacity > 0 ? style->padding : 0;
+    inset = inset < room ? inset : room;
+    return style->valign == MAINUI_VALIGN_TOP ? 60 + inset : 420 - height - inset;
+}
+
 void mainui_preview_draw(MainUIPreview *preview, const MainUITheme *theme, SDL_Surface *screen)
 {
     mainui_preview_draw_image(preview, theme, screen, NULL, NULL);
@@ -850,7 +862,7 @@ void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
      * the cover is centered in a 250x360 area starting at that background's
      * edge. With preview.json's "width", the background, at its own size
      * against the right edge as always, is cut to the pane, and the cover is
-     * centred in the pane. */
+     * centred in the pane. "valign" moves the cover alone, up or down. */
     int edge = mainui_preview_edge(theme);
     if (theme->preview_background) {
         SDL_Rect background = {(Sint16)(640 - theme->preview_background->w), 60, 0, 0};
@@ -863,7 +875,7 @@ void mainui_preview_draw_image(MainUIPreview *preview, const MainUITheme *theme,
         SDL_SetClipRect(screen, &clip);
     }
     SDL_Rect destination = {(Sint16)(edge + (mainui_preview_span(theme) - image->w) / 2),
-                            (Sint16)(60 + (360 - image->h) / 2), 0, 0};
+                            (Sint16)mainui_preview_top(image->h, style), 0, 0};
     if (style && style->rounded &&
         draw_rounded(preview, theme, screen, image, video, destination, style)) {
         return;

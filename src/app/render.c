@@ -1655,13 +1655,15 @@ static bool draw_full_frame(MainUIApp *ui)
  * fill, background, the rows in it, cover. The header (y < 60) and footer
  * (y >= 420) keep their own clips, so nothing else is drawn in the list band
  * on these screens. */
-/* Where a video frame goes, centred in the cover's 250 px or the pane, as
- * mainui_preview_draw_image() places it. Not inlined, as rows_width(). */
+/* Where a video frame goes, centred in the cover's 250 px or the pane and
+ * placed by "valign", as mainui_preview_draw_image() places it. Not
+ * inlined, as rows_width(). */
 static __attribute__((noinline)) SDL_Rect video_place(const MainUIApp *ui, const SDL_Surface *frame,
                                                       int edge)
 {
     return (SDL_Rect){(Sint16)(edge + (mainui_preview_span(&ui->theme) - frame->w) / 2),
-                      (Sint16)(60 + (360 - frame->h) / 2), (Uint16)frame->w, (Uint16)frame->h};
+                      (Sint16)mainui_preview_top(frame->h, &ui->preview_style), (Uint16)frame->w,
+                      (Uint16)frame->h};
 }
 
 static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)

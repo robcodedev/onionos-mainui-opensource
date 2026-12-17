@@ -268,6 +268,7 @@ A file named `preview.json` in `.tmp_update/config` sets how covers and inline v
 | `width` | the preview pane's width, from the right edge | 160 to 480 px, whole | as always |
 | `selectedontop` | the selected row drawn over the preview | `true`, `false` | `false` |
 | `clipselection` | the selection bar ending at the preview | `true`, `false` | `false` |
+| `valign` | where the cover or video sits, up or down | `top`, `center`, `bottom` | `center` |
 
 With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
 The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
@@ -292,6 +293,18 @@ A Favorite's mark sits 20 px left of the pane. A game without a cover has the wh
 Without `width`, or with an invalid one, the pane is as always: it starts where the theme's preview background does, and covers fit 250x360. That is not the same as `"width": 250`. Game Info, full-screen video, the console grid and carousel, Saved Games and Apps are not affected.
 Game Info still shows covers at up to 250x360. When the list's cover was made for a wider pane, or smaller to save memory, Game Info reads the picture again when it opens or changes game, and keeps it while that game stays selected; a very large picture can make that a moment slower on the device.
 The theme's `skin/preview-bg.png` is drawn at its own size against the right edge, as always, cut to the pane: narrower, the theme's background shows beside it; wider, its left part is cut off. One 420 px tall runs on beneath the footer, cut the same way. A theme's narrow decorative panel can therefore end inside a wider pane.
+
+### Vertical alignment
+
+`valign` in `preview.json` places a list's cover or inline video at the `top` or `bottom` of the preview's band, y 60 to 419, instead of in its middle. `center`, or any other value, is as always.
+
+```json
+{ "valign": "top" }
+```
+
+The picture keeps its size and its place across; only it moves, with its rounded corners and underlay. The theme's preview background, the rows and the footer stay where they are.
+With `"rounded"` and an underlay that shows, the picture keeps up to `padding` px from that edge, so the underlay is not cut off there; a picture too tall for that gets what room there is, and a full-height one stays at the top.
+It works with or without `width`, and with `selectedontop` and `clipselection`. Game Info, Saved Games, full-screen video, the console grid and carousel, and Apps are not affected.
 
 ### Selected row over the preview
 

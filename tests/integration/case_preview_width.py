@@ -6,7 +6,8 @@ in it; the theme's preview background, at its own size against the right
 edge, is cut to it, above the footer and beneath it. While a cover shows, a
 list's rows stop at the pane: icons, titles and Favorite marks. The
 selection bar keeps the whole row, as without a width, beneath the preview;
-with "clipselection" it ends at the pane, with or without a width.
+with "clipselection" it ends at the pane, with or without a width. "valign"
+moves the cover alone to the top or bottom of its band.
 Without a valid width everything is as before, which is not the same as 250.
 Game Info's cover is as before at every width. With a width, the covers kept
 take at most what 32 legacy ones can."""
@@ -330,6 +331,48 @@ for width in (160, 200, 320, 480):
     for keys, expected in details.items():
         assert shot(keys).tobytes() == expected, (width, keys)
 
+# "valign": "top" or "bottom" moves the cover alone, with or without a
+# width, classic or rounded; "center" is as without it, byte for byte. A
+# visible underlay keeps up to its padding from that edge.
+PANEL_EDGE = 640 - Image.open(ONION_THEME / "skin/preview-bg.png").width
+for width in (None, 320):
+    for extra, inset in (({}, 0), ({"style": "rounded", "padding": 16, "opacity": 100}, 16),
+                         ({"style": "rounded"}, 6), ({"style": "rounded", "opacity": 0}, 0),
+                         ({"style": "rounded", "padding": 0}, 0)):
+        base = dict(extra, **({"width": width} if width else {}))
+        edge = 640 - width if width else PANEL_EDGE
+        for keys, (name, (size, fill)) in zip(("", "D", "DD", "DDD"), COVERS.items()):
+            style(base)
+            centred = shot(keys)
+            style(dict(base, valign="center"))
+            assert shot(keys).tobytes() == centred.tobytes(), (width, extra, name)
+            found = box(centred, fill, (0, 60, 640, 420))
+            # The picture's height: the half see-through one shows its lower
+            # half, ending where the picture does.
+            heights = [h for h in range(1, 361) if 60 + (360 - h) // 2 + h == found[3]]
+            if name != "D half":
+                heights = [found[3] - found[1]]
+            h = heights[0]
+            top = 60 + (360 - h) // 2
+            for valign in ("top", "bottom"):
+                style(dict(base, valign=valign))
+                image = shot(keys)
+                gap = min(inset, 360 - h)
+                want = 60 + gap if valign == "top" else 420 - h - gap
+                moved = (found[0], found[1] + want - top, found[2], found[3] + want - top)
+                assert box(image, fill, (0, 60, 640, 420)) == moved, \
+                    (width, extra, name, valign, box(image, fill), moved)
+                # Header, footer, the preview background beneath it and the
+                # rows beside the pane: as centred.
+                for area in ((0, 0, 640, 60), (0, 420, 640, 480), (0, 60, edge, 420)):
+                    assert image.crop(area).tobytes() == centred.crop(area).tobytes(), \
+                        (width, extra, name, valign, area)
+        # No cover: as without "valign".
+        style(dict(base, valign="bottom"))
+        bottom = shot("DDDD")
+        style(base)
+        assert bottom.tobytes() == shot("DDDD").tobytes(), (width, extra)
+
 # Live, with a width: a long title scrolling beside a cover redraws only
 # its row, each frame as a full frame.
 (CONFIG / ".romListTitleScroll").write_text("100,200")
@@ -341,8 +384,8 @@ for cache in ROMS.glob("*cache*"):
     cache.unlink()
 handoff = OUT / "handoff"
 handoff.mkdir()
-for clip in (False, True):
-    style({"width": 320, "clipselection": clip})
+for clip, valign in ((False, "center"), (True, "center"), (False, "bottom")):
+    style({"width": 320, "clipselection": clip, "valign": valign})
     process = subprocess.Popen([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme",
                                 str(ONION_THEME), "--system", "NES", "--handoff-dir",
                                 str(handoff)], cwd=ROOT,
@@ -353,8 +396,9 @@ for clip in (False, True):
     finally:
         process.send_signal(signal.SIGTERM)
         log, errors = process.communicate(timeout=10)
-    assert process.returncode == 0 and "differs" not in errors, (clip, errors[-2000:])
-    assert int(re.search(r"verified-partial (\d+)", log).group(1)) > 0, (clip, log[-1000:])
+    assert process.returncode == 0 and "differs" not in errors, (clip, valign, errors[-2000:])
+    assert int(re.search(r"verified-partial (\d+)", log).group(1)) > 0, (clip, valign,
+                                                                          log[-1000:])
 (CONFIG / ".romListTitleScroll").unlink()
 
 # The covers kept: with a width of 480, forty large covers in a row take

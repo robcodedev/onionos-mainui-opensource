@@ -114,6 +114,12 @@ void mainui_preview_clip_pane(SDL_Surface *screen, const SDL_Rect *clip, int edg
                               int height);
 /* The width a cover is centred in, from the edge: the pane's, else 250. */
 int mainui_preview_span(const MainUITheme *theme);
+
+/* The top of a list's cover or video height px tall in the 360 px band
+ * from y 60, by preview.json's "valign" (style NULL: centred, as always).
+ * At the top or bottom, a rounded style's visible underlay keeps up to its
+ * padding from that edge, as far as the room left allows. */
+int mainui_preview_top(int height, const MainUIPreviewStyle *style);
 /* picture scaled down, never up, to fit within width x 360, keeping its
  * proportions, as covers are; NULL, freeing it, when it cannot be.
  * *reduced, when given, tells whether it was. */

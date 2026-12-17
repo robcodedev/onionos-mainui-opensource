@@ -46,6 +46,12 @@ bool mainui_preview_style_parse(MainUIPreviewStyle *style, const char *text)
     style->width = number(root, "width", 160, 480, 0);
     style->selected_on_top = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "selectedontop"));
     style->clip_selection = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "clipselection"));
+    const cJSON *valign = cJSON_GetObjectItemCaseSensitive(root, "valign");
+    if (cJSON_IsString(valign)) {
+        style->valign = !strcmp(valign->valuestring, "top")      ? MAINUI_VALIGN_TOP
+                        : !strcmp(valign->valuestring, "bottom") ? MAINUI_VALIGN_BOTTOM
+                                                                 : MAINUI_VALIGN_CENTER;
+    }
     const cJSON *color = cJSON_GetObjectItemCaseSensitive(root, "color");
     if (cJSON_IsString(color) && strlen(color->valuestring) == 7 && color->valuestring[0] == '#') {
         int digits[6];
