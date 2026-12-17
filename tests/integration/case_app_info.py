@@ -108,9 +108,27 @@ for mode in ("list", "grid"):
         info = shot("E" + to[name] + "SDDA")
         assert info != apps and info != shot("E" + to[name] + "S"), (mode, name)
         for close in ("A", "B", "S"):
-            assert shot("E" + to[name] + "SDDA" + close) == apps, (mode, name, close)
-        assert launched("E" + to[name] + "SDDAA") is None, (mode, name)
-        assert launched("E" + to[name] + "SDDAAA") == name, (mode, name)
+            assert shot("E" + to[name] + "SDDA-A" + close) == apps, (mode, name, close)
+        assert launched("E" + to[name] + "SDDA-AA") is None, (mode, name)
+        assert launched("E" + to[name] + "SDDA-AA-AA") == name, (mode, name)
+    # A repeat is another keydown without a release. Opening Info, closing
+    # it, or changing the Favorite must never become a launch by holding.
+    flag = CONFIG / ".swapab"
+    for confirm in ("A", "B"):
+        if confirm == "B":
+            flag.touch()
+        release = "-" + confirm
+        repeats = ("+" + confirm) * 2
+        opened = "E-ESDD" + confirm
+        assert shot(opened + repeats) == shot(opened), (mode, confirm)
+        assert launched(opened + repeats) is None
+        closed = opened + release + confirm
+        assert launched(closed + repeats) is None
+        assert launched(closed + release + confirm) == "Alpha"
+        for expected in (["Alpha"], []):
+            assert launched("E-ESD" + confirm + repeats) is None
+            assert favorites() == expected, (mode, confirm)
+        flag.unlink(missing_ok=True)
     # Its title is the app's name: the same text under another name shows
     # differently.
     (SD / "App/Kilo/config.json").write_text(json.dumps(dict(

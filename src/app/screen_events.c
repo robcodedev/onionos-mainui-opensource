@@ -720,6 +720,11 @@ bool mainui_screen_context_menu_key(MainUIApp *ui, SDLKey key, int *requested_se
         &ui->context.entries[ui->context.visible[ui->context.selected]];
     ui->context_open = false;
     (*requested_section) = mainui_context_section(entry->action);
+    /* A press used for Info or a Favorite must not repeat into Info or
+     * launch the app underneath. The release clears this for either mapping. */
+    if (ui->apps && entry->action != CONTEXT_START) {
+        ui->return_latched = ui->held[SDLK_RETURN];
+    }
     if (entry->action == CONTEXT_START) {
         if (ui->handoff_dir) {
             ui->launch_pending = mainui_session_launch(ui->handoff_dir, &ui->launch_source,
@@ -1775,6 +1780,9 @@ static void dispatch_key(MainUIApp *ui, SDL_Event *event)
     /* An app's Info, over Apps, takes every key until it closes. */
     if (ui->app_info.open) {
         mainui_app_info_key(&ui->app_info, key);
+        if (key == SDLK_RETURN) {
+            ui->return_latched = ui->held[SDLK_RETURN];
+        }
         return;
     }
     /* A message is drawn over Details, so it takes the keys first. */
@@ -2362,8 +2370,7 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
         mainui_input_key(event->key.keysym.sym) == ui->list_video.swallow_key) {
         return true;
     }
-    /* Key repeat from an A press that opened a confirmation or dismissed a
-     * message: ignored until A is released. */
+    /* Ignore repeats of a consumed confirm press until its release. */
     if (event->type == SDL_KEYDOWN && ui->return_latched &&
         mainui_input_key(event->key.keysym.sym) == SDLK_RETURN) {
         return true;

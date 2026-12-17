@@ -64,7 +64,7 @@ for swapped, ok, shown, hidden in ((False, "A", RED, BLUE), (True, "B", BLUE, RE
         assert has(modern, shown) and not has(modern, hidden), (swapped, actions)
         # Either button closes it.
         for close in ("A", "B"):
-            closed = shot(actions + close, "modern", swapped)
+            closed = shot(actions + "-" + ok + close, "modern", swapped)
             assert not has(closed, shown) and not has(closed, hidden), (swapped, actions, close)
 # Classic: the hint names the one button, A or B; nothing else differs.
 for actions in (("EA", "EB"), ("ESDDA", "ESDDB")):
