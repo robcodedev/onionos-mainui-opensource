@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """A message, and Info, have one way out shown: with modern dialogs one box
-with the A picture and CLOSE, without B's; classic, "A: close". With
-.swapab it is B's picture, or "B: close", as B then confirms. Both buttons
-still close them."""
+with the A picture and stock's OK (ID 46), without B's; classic, "A: OK".
+With .swapab it is B's picture, or "B: OK", as B then confirms. Both buttons
+still close them. OK is in the language set, a long one too."""
 import json
 from pathlib import Path
 import shutil
@@ -71,4 +71,22 @@ for actions in (("EA", "EB"), ("ESDDA", "ESDDB")):
     plain, swapped = shot(actions[0], "classic", False), shot(actions[1], "classic", True)
     box = ImageChops.difference(plain, swapped).crop((0, 60, 640, 420)).getbbox()
     assert box and box[3] - box[1] < 40, (actions, box)
-print("messages and Info show one button: A, or B with .swapab")
+# OK in the language set (ID 46), short or long: the box and the hint
+# change with it, and nothing else does; English is as before.
+(SD / "miyoo/app/lang").mkdir(parents=True)
+english = {style: shot("ES" + "DDA", style, False) for style in ("classic", "modern")}
+for word in ("Klart", "Bekräfta och stäng fönstret"):
+    (SD / "miyoo/app/lang/xx.lang").write_text(json.dumps({"lang": "Test", "46": word}))
+    (SD / "system.json").write_text(json.dumps({"language": "xx.lang"}))
+    for style in ("classic", "modern"):
+        for actions in ("ES" + "DDA", "EA"):
+            translated = shot(actions, style, False)
+            (SD / "system.json").write_text(json.dumps({"language": "en.lang"}))
+            plain = shot(actions, style, False)
+            (SD / "system.json").write_text(json.dumps({"language": "xx.lang"}))
+            box = ImageChops.difference(plain, translated).crop((0, 60, 640, 420)).getbbox()
+            assert box, (word, style, actions)
+            assert has(translated, RED) == has(plain, RED), (word, style, actions)
+(SD / "system.json").write_text(json.dumps({"language": "en.lang"}))
+assert {style: shot("ES" + "DDA", style, False) for style in english} == english
+print("messages and Info show one button: A, or B with .swapab, with OK in the language set")

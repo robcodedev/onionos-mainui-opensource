@@ -7,6 +7,7 @@
  *   fixture-modern_dialog pinned <modern theme, title.size 40> <fallback> <out>
  *     a title fitted smaller, then a body that tries every smaller size. */
 #include "app/render.h"
+#include "localization/language.h"
 #include "support.h"
 #include "ui/drawing.h"
 #include "ui/modern_dialog.h"
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static SDL_Surface *screen;
 static const char *out;
@@ -318,6 +320,35 @@ static void drawn(const char *theme_dir, const char *fallback)
         assert(first_edge == last_edge);
     }
     SDL_FreeSurface(start);
+    /* Its box's OK is the language set's as it is drawn: a language chosen
+     * since, with another OK, draws it anew; back in English, as before. */
+    char sd[1024], file[1100];
+    snprintf(sd, sizeof sd, "%s-lang", out);
+    const char *folders[] = {"", "/miyoo", "/miyoo/app", "/miyoo/app/lang"};
+    for (int i = 0; i < 4; i++) {
+        snprintf(file, sizeof file, "%s%s", sd, folders[i]);
+        mkdir(file, 0755);
+    }
+    snprintf(file, sizeof file, "%s/system.json", sd);
+    FILE *written = fopen(file, "w");
+    assert(written && fputs("{\"language\":\"xx.lang\"}", written) >= 0 && !fclose(written));
+    snprintf(file, sizeof file, "%s/miyoo/app/lang/xx.lang", sd);
+    written = fopen(file, "w");
+    assert(written && fputs("{\"lang\":\"Test\",\"46\":\"KLART\"}", written) >= 0 &&
+           !fclose(written));
+    text.top = 0;
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    SDL_Surface *english = SDL_ConvertSurface(screen, screen->format, SDL_SWSURFACE);
+    assert(mainui_language_load(sd, sd) && strcmp(mainui_translate(46, "OK"), "OK"));
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    assert(memcmp(english->pixels, screen->pixels, (size_t)screen->pitch * 480));
+    mainui_language_close();
+    fill();
+    assert(mainui_draw_modern_text(screen, &theme, "Twin", &text, NULL));
+    assert(!memcmp(english->pixels, screen->pixels, (size_t)screen->pitch * 480));
+    SDL_FreeSurface(english);
     mainui_text_close(&text);
     mainui_theme_close(&theme);
     assert(!theme.modern_dialog);

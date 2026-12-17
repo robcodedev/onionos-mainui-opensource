@@ -21,9 +21,10 @@ void mainui_marquee_hold(MainUIApp *ui, bool hold, Uint32 now);
  * while held, the time up to the hold. */
 Uint32 mainui_marquee_elapsed(const MainUIApp *ui, Uint32 now);
 bool mainui_wait_event(MainUIApp *ui, SDL_Event *event);
-/* The Wi-Fi page's message while a connection is under way. Stock has no
- * text for it, so it is not translated. */
-#define MAINUI_WIFI_CONNECTING "Connecting..."
+/* The Wi-Fi page's message while a connection is under way: stock's
+ * Connect (ID 133) in the language set, and "...", as stock has no text of
+ * its own for it. The same text each call while the language is. */
+const char *mainui_wifi_connecting(void);
 /* Stock's notice (ID 154) for a connection, or turning Wi-Fi on, that failed. */
 #define MAINUI_WIFI_FAILED "Fail to connect\nCheck your password\nOr reboot router"
 /* SDL_USEREVENT code of the periodic tick; workers post code 0. */

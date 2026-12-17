@@ -100,8 +100,9 @@ SDL_Rect mainui_draw_apps_grid_label(SDL_Surface *screen, MainUITheme *theme, Ma
                                      MainUIAppsScroll *scroll);
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
                          const char *body);
-/* A classic message's hint: the button that confirms, "A: close", or
- * "B: close" with .swapab; both close it. */
+/* A classic message's hint: the button that confirms and stock's OK (ID 46)
+ * in the language set, "A: OK", or "B: OK" with .swapab; both close it. Kept
+ * until the next call. */
 const char *mainui_close_hint(const MainUITheme *theme);
 /* Draw stock Empty.png at its natural size, centered in the 640x480 surface. */
 void mainui_draw_empty(SDL_Surface *screen, MainUITheme *theme);

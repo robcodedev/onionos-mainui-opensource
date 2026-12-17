@@ -359,7 +359,7 @@ static bool no_scan(const MainUIApp *ui)
            (ui->device_job.operation != 4 && ui->device_job.queued_operation != 4);
 }
 
-/* The Wi-Fi page says "Connecting..." from the password's A until the
+/* The Wi-Fi page says "Connect..." from the password's A until the
  * network is joined ("Connected") or not joined in time (stock's notice),
  * whatever clears the message meanwhile. No scan starts while the keyboard
  * is open or the connection is under way; choosing the network again while
@@ -389,16 +389,16 @@ static void wifi_connecting(MainUIApp *ui)
     settle(ui);
     assert(key_event(ui, SDL_KEYDOWN, SDLK_F2, 0));
     assert(!ui->name_input.open && ui->device_job.thread && ui->device_job.operation == 3);
-    assert(ui->wifi_connecting && !strcmp(ui->settings_page.message, "Connecting..."));
+    assert(ui->wifi_connecting && !strcmp(ui->settings_page.message, "Connect..."));
     settle(ui);
     /* Connected to the network, now awaiting it: still connecting, and no
      * scan though one is due. A cleared message comes back. */
     assert(ui->wifi_join_watch && ui->wifi_connecting);
-    assert(!strcmp(ui->settings_page.message, "Connecting..."));
+    assert(!strcmp(ui->settings_page.message, "Connect..."));
     ui->settings_page.message[0] = 0;
     ui->next_wifi_scan = SDL_GetTicks();
     assert(mainui_poll_jobs(ui) && no_scan(ui));
-    assert(!strcmp(ui->settings_page.message, "Connecting..."));
+    assert(!strcmp(ui->settings_page.message, "Connect..."));
     settle(ui);
     /* Choosing it again now asks for its password; B goes back. */
     assert(!strcmp(ui->settings_page.retry_ssid, "Home"));
@@ -430,7 +430,7 @@ static void wifi_connecting(MainUIApp *ui)
     settle(ui);
     assert(mainui_screen_settings_page_key(ui, SDLK_RETURN));
     assert(ui->device_job.thread && ui->device_job.operation == 7 && ui->wifi_connecting);
-    assert(!strcmp(page->message, "Connecting..."));
+    assert(!strcmp(page->message, "Connect..."));
     settle(ui);
     assert(!ui->wifi_connecting && !ui->wifi_join_watch);
     assert(strstr(page->message, "Check your password") && page->message_held);
@@ -445,7 +445,7 @@ static void wifi_connecting(MainUIApp *ui)
     strcpy(page->ssid, "Work");
     strcpy(ui->name_input.text, "password456");
     assert(key_event(ui, SDL_KEYDOWN, SDLK_F2, 0) && ui->wifi_connecting);
-    assert(!strcmp(page->message, "Connecting..."));
+    assert(!strcmp(page->message, "Connect..."));
     settle(ui);
     assert(ui->wifi_join_watch && ui->wifi_connecting);
     ui->wifi_join_until = SDL_GetTicks() - 1;

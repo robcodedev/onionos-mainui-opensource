@@ -542,7 +542,7 @@ static void button_row(SDL_Surface *panel, MainUITheme *theme, struct MainUIMode
         /* A message's one box shows the button that confirms, A (B with
          * .swapab), though both close it; Loading's, the one that cancels. */
         which[0] = message ? 1 : 2, x[0] = (width - BUTTON_WIDTH) / 2, w[0] = BUTTON_WIDTH;
-        labels[0] = message ? (d->ok ? d->ok : "CLOSE") : d->cancel;
+        labels[0] = message ? (d->ok ? d->ok : mainui_translate(46, "OK")) : d->cancel;
         count = 1;
     }
     char upper[2][512];
@@ -673,7 +673,8 @@ static int measure(const char *text, void *font)
  * in a message's font, in room for size, then the message's box. */
 static SDL_Surface *compose_text(MainUITheme *theme, struct MainUIModernDialog *m,
                                  TTF_Font *title_font, const char *title, TTF_Font *body,
-                                 const MainUITextReader *text, int shown, int size)
+                                 const MainUITextReader *text, int shown, int size,
+                                 const char *label)
 {
     int title_height = *title ? TTF_FontHeight(title_font) + TITLE_GAP : 0;
     int skip = TTF_FontLineSkip(body);
@@ -702,7 +703,7 @@ static SDL_Surface *compose_text(MainUITheme *theme, struct MainUIModernDialog *
         y += skip;
     }
     free(line);
-    MainUIDialog close = {MAINUI_DIALOG_MESSAGE, NULL, NULL, "CLOSE", NULL};
+    MainUIDialog close = {MAINUI_DIALOG_MESSAGE, NULL, NULL, label, NULL};
     button_row(panel, theme, m, &close, WIDTH, height - PADDING - BUTTON_HEIGHT);
     SDL_SetAlpha(panel, SDL_SRCALPHA, 255);
     return panel;
@@ -752,17 +753,20 @@ bool mainui_draw_modern_text(SDL_Surface *screen, MainUITheme *theme, const char
     /* The panel kept as a dialog's is, while the page shown is the same: by
      * the text's contents (its hash, made once as it opened), as another
      * app's text can come at the same address, and where the page is. */
-    char key[704];
-    snprintf(key, sizeof key, "text%c%016llx%c%zu%c%d%c%d%c%d%c%d%c%s", 1,
+    /* And by its box's label, stock's OK (ID 46) in the language set now:
+     * a language chosen since draws it anew. */
+    const char *label = mainui_translate(46, "OK");
+    char key[960];
+    snprintf(key, sizeof key, "text%c%016llx%c%zu%c%d%c%d%c%d%c%d%c%.255s%c%s", 1,
              (unsigned long long)text->hash, 1, text->bytes, 1, text->top, 1, shown, 1, size, 1,
-             inner, 1, upper);
+             inner, 1, label, 1, upper);
     if (!m->key || strcmp(m->key, key)) {
         if (m->panel) {
             SDL_FreeSurface(m->panel);
         }
         free(m->key);
         m->key = strdup(key);
-        m->panel = compose_text(theme, m, title_font, upper, body, text, shown, size);
+        m->panel = compose_text(theme, m, title_font, upper, body, text, shown, size, label);
         if (!m->panel) { /* tried again on the next draw */
             free(m->key);
             m->key = NULL;

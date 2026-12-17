@@ -383,7 +383,7 @@ bool mainui_screen_name_input_key(MainUIApp *ui, const SDL_keysym *key)
                         return true;
                     }
                     snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
-                             MAINUI_WIFI_CONNECTING);
+                             mainui_wifi_connecting());
                     ui->settings_page.message_held = false;
                     ui->wifi_connecting = true;
                     /* A new attempt ends the watch on an earlier one. */
@@ -643,7 +643,7 @@ bool mainui_screen_settings_page_key(MainUIApp *ui, SDLKey key)
         snprintf(ui->settings_page.message, sizeof ui->settings_page.message, "%s",
                  started && ui->settings_keyboard == 4 ? "Scanning..."
                  : started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7)
-                     ? MAINUI_WIFI_CONNECTING
+                     ? mainui_wifi_connecting()
                  : !started && (ui->settings_keyboard == 3 || ui->settings_keyboard == 7) &&
                          ui->settings_page.wifi
                      ? (busy ? busy : "Cannot start connecting.")

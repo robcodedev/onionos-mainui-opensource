@@ -76,7 +76,14 @@ static void wifi_join_check(MainUIApp *ui)
     }
 }
 
-/* The Wi-Fi page says "Connecting..." for as long as a connection is under
+const char *mainui_wifi_connecting(void)
+{
+    static char text[160];
+    snprintf(text, sizeof text, "%s...", mainui_translate(133, "Connect"));
+    return text;
+}
+
+/* The Wi-Fi page says "Connect..." for as long as a connection is under
  * way: its job, queued or running, then the wait for the network to be
  * joined. The connection's state decides, so a job that ends or a button
  * that clears the message does not take it away. Joined, failed or left,
@@ -93,12 +100,12 @@ static void wifi_connecting_message(MainUIApp *ui)
     bool waiting = ui->wifi_join_watch && !ui->wifi_join_failed;
     if (!(running || waiting) || !page->open || page->kind != SET_WIFI || !page->wifi) {
         ui->wifi_connecting = false;
-        if (!strcmp(page->message, MAINUI_WIFI_CONNECTING)) {
+        if (!strcmp(page->message, mainui_wifi_connecting())) {
             page->message[0] = 0;
         }
         return;
     }
-    snprintf(page->message, sizeof page->message, "%s", MAINUI_WIFI_CONNECTING);
+    snprintf(page->message, sizeof page->message, "%s", mainui_wifi_connecting());
     page->message_held = false;
 }
 

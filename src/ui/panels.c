@@ -741,7 +741,10 @@ static bool draw_message_popup(SDL_Surface *screen, MainUITheme *theme, const ch
 
 const char *mainui_close_hint(const MainUITheme *theme)
 {
-    return theme->swap_ab ? "B: close" : "A: close";
+    /* The button that confirms and stock's OK (ID 46), in its language. */
+    static char hint[160];
+    snprintf(hint, sizeof hint, "%s: %s", theme->swap_ab ? "B" : "A", mainui_translate(46, "OK"));
+    return hint;
 }
 
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
@@ -749,7 +752,7 @@ void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *ti
 {
     /* Modern: one box, A and B, as either closes it; the classic panels
      * below for a text too long even for a long note. */
-    MainUIDialog dialog = {MAINUI_DIALOG_MESSAGE, title, body, "CLOSE", NULL};
+    MainUIDialog dialog = {MAINUI_DIALOG_MESSAGE, title, body, mainui_translate(46, "OK"), NULL};
     if (mainui_dialog_modern(theme) && mainui_draw_modern_dialog(screen, theme, &dialog)) {
         return;
     }
