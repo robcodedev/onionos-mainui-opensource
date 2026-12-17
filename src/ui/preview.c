@@ -541,7 +541,7 @@ void mainui_preview_draw(MainUIPreview *preview, const MainUITheme *theme, SDL_S
 /* Coverage, 0 to 255, of each pixel of a radius x radius corner square
  * whose rounded corner is at [0]: 4x4 samples per pixel against a circle of
  * radius centred at (radius, radius). */
-static void corner_coverage(uint8_t *mask, int radius)
+void mainui_preview_corner_coverage(uint8_t *mask, int radius)
 {
     for (int y = 0; y < radius; y++) {
         for (int x = 0; x < radius; x++) {
@@ -560,7 +560,7 @@ static void corner_coverage(uint8_t *mask, int radius)
 
 /* Multiply the alpha of the four radius-sized corners of the part r of image
  * by mask. image is 32-bit with an alpha channel. */
-static void round_corners(SDL_Surface *image, SDL_Rect r, int radius, const uint8_t *mask)
+void mainui_preview_round_corners(SDL_Surface *image, SDL_Rect r, int radius, const uint8_t *mask)
 {
     if (SDL_MUSTLOCK(image) && SDL_LockSurface(image)) {
         return;
@@ -589,8 +589,8 @@ static void round_corners(SDL_Surface *image, SDL_Rect r, int radius, const uint
 
 /* The underlay for a picture of width x height with corners of radius:
  * padding px larger each side, its corners radius + padding. */
-static SDL_Surface *make_underlay(int width, int height, int radius,
-                                  const MainUIPreviewStyle *style)
+SDL_Surface *mainui_preview_underlay(int width, int height, int radius,
+                                     const MainUIPreviewStyle *style)
 {
     int outer = radius + style->padding;
     int w = width + 2 * style->padding, h = height + 2 * style->padding;
@@ -610,8 +610,8 @@ static SDL_Surface *make_underlay(int width, int height, int radius,
         underlay, NULL,
         SDL_MapRGBA(underlay->format, style->red, style->green, style->blue, (Uint8)alpha));
     if (mask) {
-        corner_coverage(mask, outer);
-        round_corners(underlay, (SDL_Rect){0, 0, (Uint16)w, (Uint16)h}, outer, mask);
+        mainui_preview_corner_coverage(mask, outer);
+        mainui_preview_round_corners(underlay, (SDL_Rect){0, 0, (Uint16)w, (Uint16)h}, outer, mask);
         free(mask);
     }
     SDL_SetAlpha(underlay, SDL_SRCALPHA, SDL_ALPHA_OPAQUE);
@@ -778,7 +778,7 @@ static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_S
         if (!preview->effect.rounded || preview->effect.source != image ||
             preview->effect.rounded_radius != radius || strcmp(preview->effect.source_key, key)) {
             if (preview->effect.corner_radius != radius) {
-                corner_coverage(preview->effect.corner, radius);
+                mainui_preview_corner_coverage(preview->effect.corner, radius);
                 preview->effect.corner_radius = radius;
             }
             if (preview->effect.rounded) {
@@ -792,7 +792,8 @@ static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_S
                 preview->effect.source = NULL;
                 return false;
             }
-            round_corners(preview->effect.rounded, seen, radius, preview->effect.corner);
+            mainui_preview_round_corners(preview->effect.rounded, seen, radius,
+                                         preview->effect.corner);
             mainui_artwork_blend(preview->effect.rounded);
         }
         picture = preview->effect.rounded;
@@ -804,7 +805,7 @@ static bool draw_rounded(MainUIPreview *preview, const MainUITheme *theme, SDL_S
             if (preview->effect.underlay) {
                 SDL_FreeSurface(preview->effect.underlay);
             }
-            preview->effect.underlay = make_underlay(seen.w, seen.h, radius, style);
+            preview->effect.underlay = mainui_preview_underlay(seen.w, seen.h, radius, style);
             preview->effect.width = seen.w;
             preview->effect.height = seen.h;
             preview->effect.radius = radius;

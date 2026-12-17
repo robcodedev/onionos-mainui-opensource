@@ -127,6 +127,7 @@ typedef struct {
     MainUIMap *maps;        /* owned while open, up to MAINUI_MEDIA_MAPS_MAX */
     MainUIMediaItem *items; /* owned while open */
     SDL_Surface *image;     /* the shown image, fitted to the screen */
+    SDL_Surface *underlay;  /* a framed save picture's, under its rounded corners */
     MainUIVideo *video;     /* the shown video while it plays */
     bool hooked;            /* its sound replaces the theme's music */
     bool sleeping;          /* the device sleeps: a video stands still */

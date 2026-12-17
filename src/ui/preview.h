@@ -136,4 +136,16 @@ void mainui_preview_close(MainUIPreview *preview);
  * in bounds, MAINUI_VISIBLE_NONE with bounds the whole image, or -1 when it
  * cannot be read. Without alpha or a key, the whole image at once. */
 int mainui_preview_visible(SDL_Surface *image, SDL_Rect *bounds);
+
+/* The rounded effect's parts, for other pictures drawn the same way (a
+ * save's picture). The coverage, 0 to 255, of each pixel of a radius x
+ * radius corner square, for mainui_preview_round_corners(), which multiplies
+ * the alpha of the four corners of the part r of a 32-bit image with alpha
+ * by it. The underlay for a picture of width x height with corners of
+ * radius: style's padding larger each side, its color at its opacity, its
+ * corners radius + padding; owned, or NULL. */
+void mainui_preview_corner_coverage(uint8_t *mask, int radius);
+void mainui_preview_round_corners(SDL_Surface *image, SDL_Rect r, int radius, const uint8_t *mask);
+SDL_Surface *mainui_preview_underlay(int width, int height, int radius,
+                                     const MainUIPreviewStyle *style);
 #endif

@@ -130,17 +130,19 @@ assert four.getpixel((100, 240)) == FOUR
 assert four.getpixel((5, 5)) == info.getpixel((5, 5)) != FOUR
 assert four.getpixel((629, 470)) not in (FOUR, (0, 0, 0)) and four.getpixel((10, 470)) not in (
     FOUR, (0, 0, 0))
-# The "framed" layout fits slot 4's 4:3 picture to 640x360 between the
-# header and a footer of its own: 480x360 from x 80 and y 60, the theme's
-# background beside it, and in the footer its background and footer bar as
+# The "framed" layout fits slot 4's 4:3 picture to 628x348 between the
+# header and a footer of its own, 6 px in from both: 464x348 from x 88 and
+# y 66, rounded on an underlay, below; the theme's background beside it,
+# and in the footer its background and footer bar as
 # under Game Info's hints, where only the labels differ from one save to
 # another. Framed is the default; "overlay" is the full-screen one above.
 framed = shot("LLL", layout="framed")
 assert framed != four and shot("LLL", layout=None) == framed
 assert centre(framed) == FOUR and framed.getpixel((5, 5)) == info.getpixel((5, 5))
-assert framed.getpixel((82, 62)) == FOUR and framed.getpixel((557, 417)) == FOUR
-assert FOUR not in (framed.getpixel((78, 240)), framed.getpixel((320, 58)),
-                    framed.getpixel((320, 421)))
+assert framed.getpixel((88, 240)) == FOUR and framed.getpixel((551, 240)) == FOUR
+assert framed.getpixel((320, 66)) == FOUR and framed.getpixel((320, 413)) == FOUR
+assert FOUR not in (framed.getpixel((87, 240)), framed.getpixel((320, 65)),
+                    framed.getpixel((320, 414)), framed.getpixel((88, 66)))
 FOOTER, LEFT_LABEL = (200, 421, 440, 480), (0, 421, 200, 480)
 one = shot("LLLL", layout="framed")
 assert framed.crop(FOOTER).tobytes() == one.crop(FOOTER).tobytes()
@@ -152,6 +154,74 @@ assert framed.crop(LEFT_LABEL).tobytes() != one.crop(LEFT_LABEL).tobytes()
 bare = shot("LL", layout="framed")
 assert bare.getpixel((200, 160)) == GREY and bare.getpixel((200, 145)) != GREY
 assert shot("LLLS", layout="framed").crop(FOOTER).tobytes() == framed.crop(FOOTER).tobytes()
+# The picture's corners are 10 px, on black at 45% (alpha 115) 6 px larger
+# each side with corners of 16 px, kept within the frame; on a white
+# background here, to see it. Theme and preview.json change none of it.
+LIGHT = OUT / "light-theme"
+(LIGHT / "skin").mkdir(parents=True)
+shutil.copy(ONION_THEME / "config.json", LIGHT / "config.json")
+Image.new("RGB", (640, 480), (255, 255, 255)).save(LIGHT / "skin/background.png")
+WHITE = (255, 255, 255)
+
+
+def dark(pixel):
+    """The underlay over white: 255 less 45% of it, as SDL blends."""
+    return all(abs(c - (255 - 255 * 115 // 256)) <= 2 for c in pixel)
+
+
+def effect(image, left, top, right, bottom, colour):
+    """A picture from (left, top) to (right, bottom), inclusive, with its
+    underlay and corners as above, on white."""
+    middle_x, middle_y = (left + right) // 2, (top + bottom) // 2
+    edges = [(left - p, middle_y) for p in range(1, 7)] + [(right + p, middle_y)
+                                                           for p in range(1, 7)]
+    edges += [(middle_x, top - p) for p in range(1, 7)] + [(middle_x, bottom + p)
+                                                           for p in range(1, 7)]
+    assert all(dark(image.getpixel(xy)) for xy in edges), [image.getpixel(xy) for xy in edges]
+    beyond = [(left - 7, middle_y), (right + 7, middle_y), (middle_x, top - 7),
+              (middle_x, bottom + 7), (left - 6, top - 6), (right + 6, bottom + 6)]
+    assert all(image.getpixel(xy) == WHITE for xy in beyond if 60 <= xy[1] < 420), beyond
+    # Rounded: each corner pixel blends into the underlay; 10 px in, the
+    # picture as saved.
+    corners = [(left, top), (right, top), (left, bottom), (right, bottom)]
+    assert all(image.getpixel(xy) not in (colour, WHITE) for xy in corners)
+    inner = image.crop((left + 10, top + 10, right - 9, bottom - 9)).getcolors(4)
+    assert inner == [((right - left - 19) * (bottom - top - 19), colour)], inner
+    assert image.crop((left, middle_y - 5, right + 1, middle_y + 5)).getcolors(4) == [
+        ((right - left + 1) * 10, colour)]
+
+
+lit = shot("LLL", layout="framed", theme=LIGHT)
+effect(lit, 88, 66, 551, 413, FOUR)
+lit_bare = shot("LL", layout="framed", theme=LIGHT)
+HEADER = (0, 0, 640, 60)
+assert lit.crop(HEADER).tobytes() == lit_bare.crop(HEADER).tobytes()
+assert lit.crop(FOOTER).tobytes() == lit_bare.crop(FOOTER).tobytes()
+assert lit_bare.getpixel((84, 240)) == WHITE  # the placeholder has none
+for style in ({"style": "classic"}, {"style": "rounded", "radius": 24, "padding": 16,
+                                     "opacity": 100, "color": "#FF0000"}, {"width": 200}):
+    (CONFIG / "preview.json").write_text(json.dumps(style))
+    assert shot("LLL", layout="framed", theme=LIGHT) == lit, style
+(CONFIG / "preview.json").unlink()
+# Each save its own: slot 1, Auto save, and back to slot 4 from the menu.
+effect(shot("LLLL", layout="framed", theme=LIGHT), 88, 66, 551, 413, ONE)
+effect(shot("L", layout="framed", theme=LIGHT), 88, 66, 551, 413, AUTO)
+assert shot("LLLSB", layout="framed", theme=LIGHT) == lit
+assert shot("LLLLR", layout="framed", theme=LIGHT) == lit
+# Not enlarged, the picture keeps its 320x240; a picture larger than the
+# frame (here 1280x960) fits it as the enlarged one does.
+effect(shot("LLL", {"saved_games": {"upscale_preview": False}}, layout="framed", theme=LIGHT),
+       160, 120, 479, 359, FOUR)
+Image.new("RGB", (1280, 960), FOUR).save(STATES / "Alpha.state4.png")
+effect(shot("LLL", {"saved_games": {"upscale_preview": False}}, layout="framed", theme=LIGHT),
+       88, 66, 551, 413, FOUR)
+# A picture that cannot be read shows the placeholder alone.
+(STATES / "Alpha.state4.png").write_bytes(b"not a picture")
+assert shot("LLL", layout="framed", theme=LIGHT).crop((0, 60, 640, 420)).tobytes() == \
+    lit_bare.crop((0, 60, 640, 420)).tobytes()
+Image.new("RGB", (320, 240), FOUR).save(STATES / "Alpha.state4.png")
+# Overlay is as before: the picture over the whole screen, no underlay.
+assert four.getpixel((0, 240)) == FOUR and four.getpixel((639, 240)) == FOUR
 # B goes back to the list.
 assert shot("LB") == listed
 # Beta has none: Left is as it was.

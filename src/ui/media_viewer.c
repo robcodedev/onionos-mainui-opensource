@@ -6,6 +6,7 @@
 #include "ui/drawing.h"
 #include "ui/image_scale.h"
 #include "ui/panels.h"
+#include "ui/preview.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -268,6 +269,10 @@ static void release(MainUIMediaViewer *viewer)
         SDL_FreeSurface(viewer->image);
         viewer->image = NULL;
     }
+    if (viewer->underlay) {
+        SDL_FreeSurface(viewer->underlay);
+        viewer->underlay = NULL;
+    }
     viewer->image_failed = false;
     viewer->video_pending = false;
 }
@@ -456,6 +461,40 @@ static void show(MainUIMediaViewer *viewer, SDL_Surface *screen)
 /* Framed, a save's picture is fitted between the 60 px header and a footer
  * as tall: 640x360 at y 60 on the 640x480 screen. */
 #define SAVE_FRAME_TOP 60
+/* There it has corners of SAVE_RADIUS on an underlay SAVE_PADDING px
+ * larger each side, black at 45%, whatever the theme and preview.json: the
+ * picture fits within 628x348, so that all of it shows. */
+#define SAVE_RADIUS 10
+#define SAVE_PADDING 6
+#define SAVE_OPACITY 45
+
+/* The fitted picture given rounded corners and its underlay made, once for
+ * the save shown; if that fails, the picture stays as it was. */
+static void round_save(MainUIMediaViewer *viewer)
+{
+    SDL_Surface *image = viewer->image;
+    int shortest = image->w < image->h ? image->w : image->h;
+    int radius = SAVE_RADIUS < shortest / 2 ? SAVE_RADIUS : shortest / 2;
+    const MainUIPreviewStyle style = {
+        .rounded = true, .radius = radius, .padding = SAVE_PADDING, .opacity = SAVE_OPACITY};
+    SDL_Surface *rounded = radius > 0 ? mainui_artwork_software(image) : NULL;
+    SDL_Surface *underlay =
+        rounded ? mainui_preview_underlay(image->w, image->h, radius, &style) : NULL;
+    if (!underlay) {
+        if (rounded) {
+            SDL_FreeSurface(rounded);
+        }
+        return;
+    }
+    uint8_t corner[SAVE_RADIUS * SAVE_RADIUS];
+    mainui_preview_corner_coverage(corner, radius);
+    mainui_preview_round_corners(rounded, (SDL_Rect){0, 0, (Uint16)image->w, (Uint16)image->h},
+                                 radius, corner);
+    mainui_artwork_blend(rounded);
+    SDL_FreeSurface(image);
+    viewer->image = rounded;
+    viewer->underlay = underlay;
+}
 
 /* The chosen save's picture, read only while it is shown; none, or one that
  * cannot be read, shows a placeholder. */
@@ -467,9 +506,13 @@ static void show_save(MainUIMediaViewer *viewer, SDL_Surface *screen)
         char path[4100];
         snprintf(path, sizeof path, "%s.png", save->state);
         int top = viewer->save_framed ? SAVE_FRAME_TOP : 0;
-        viewer->image =
-            fitted(path, screen, screen->w, screen->h - 2 * top, viewer->save_upscale,
-                   viewer->save_aspect_width, viewer->save_aspect_height, viewer->save_framed);
+        int inset = viewer->save_framed ? 2 * SAVE_PADDING : 0;
+        viewer->image = fitted(path, screen, screen->w - inset, screen->h - 2 * top - inset,
+                               viewer->save_upscale, viewer->save_aspect_width,
+                               viewer->save_aspect_height, viewer->save_framed);
+        if (viewer->image && viewer->save_framed) {
+            round_save(viewer);
+        }
     }
     viewer->image_failed = !viewer->image;
 }
@@ -1010,8 +1053,23 @@ static void draw_save(MainUIMediaViewer *viewer, MainUITheme *theme, SDL_Surface
         mainui_blit(screen, theme->background, 0, 0);
     }
     if (viewer->image) {
-        mainui_blit(screen, viewer->image, (screen->w - viewer->image->w) / 2,
-                    top + (area - viewer->image->h) / 2);
+        int x = (screen->w - viewer->image->w) / 2, y = top + (area - viewer->image->h) / 2;
+        if (viewer->underlay) {
+            /* Within the frame and whatever is being redrawn now. */
+            SDL_Rect clip;
+            SDL_GetClipRect(screen, &clip);
+            int left = clip.x, right = clip.x + clip.w;
+            int upper = clip.y > top ? clip.y : top;
+            int lower = clip.y + clip.h < top + area ? clip.y + clip.h : top + area;
+            if (right > left && lower > upper) {
+                SDL_Rect inner = {(Sint16)left, (Sint16)upper, (Uint16)(right - left),
+                                  (Uint16)(lower - upper)};
+                SDL_SetClipRect(screen, &inner);
+                mainui_blit(screen, viewer->underlay, x - SAVE_PADDING, y - SAVE_PADDING);
+                SDL_SetClipRect(screen, &clip);
+            }
+        }
+        mainui_blit(screen, viewer->image, x, y);
     }
     else {
         SDL_Rect box = {(Sint16)(screen->w / 4), (Sint16)(top + area / 4), (Uint16)(screen->w / 2),
