@@ -57,6 +57,22 @@ int main(int argc, char **argv)
         return 0;
     }
     assert(c && mainui_catalog_open(c, sd, false));
+    if (argc == 3 && !strncmp(argv[2], "rows:", 5)) {
+        /* The rows of the console labelled after "rows:" as it opens, one a
+         * line: "d" or "g", the label and the path; then its count. */
+        int console = find(&c->pages[0], argv[2] + 5);
+        assert(console >= 0 && mainui_catalog_enter(c, console));
+        MainUICatalogPage *page = &c->pages[c->depth];
+        for (int i = 0; i < page->count; i++) {
+            MainUIEntry *entry = mainui_catalog_entry(c, i);
+            assert(entry);
+            printf("%c\t%s\t%s\n", entry->directory ? 'd' : 'g', entry->label, entry->path);
+        }
+        printf("count %d folders %d flat %d\n", page->count, page->folder_count, page->flat);
+        mainui_catalog_close(c);
+        free(c);
+        return 0;
+    }
     if (argc == 3 && !strncmp(argv[2], "external", 8)) {
         /* "externalcache": 1 makes a console list an external database in
          * Search's format: its games run with their own consoles' launchers,

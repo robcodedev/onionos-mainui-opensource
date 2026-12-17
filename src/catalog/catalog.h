@@ -24,6 +24,8 @@ typedef struct {
     char *icon, *icon_selected, *description, *launch;
     /* Raw config spelling is part of stock saved-record identity. */
     char *raw_rompath, *raw_imgpath;
+    /* A console's config.json, then after its NUL "flatlist"
+     * (mainui_entry_flat()). */
     char *config;
     /* The flags and the console order share one 32-bit word: every list row
      * is one, so this keeps a row the size of its pointers. */
@@ -63,6 +65,11 @@ typedef struct {
     char path[MAINUI_PATH_MAX], extensions[1024], images[MAINUI_PATH_MAX];
     bool hide_bios; /* the console's hidebios, for scans of this page */
     bool external;  /* the console's external database (see MainUIEntry) */
+    /* A console's ROM list as one list: "flatlist": 1 in its config.json,
+     * as read when the consoles were (mainui_entry_flat()), and its cache
+     * readable. Every game of its
+     * cache, in whichever folder, and no folder (MAINUI_CACHE_FLAT). */
+    bool flat;
     MainUIViewport view;
 } MainUICatalogPage;
 
@@ -106,6 +113,9 @@ bool mainui_catalog_expert(MainUICatalog *catalog, const char *sd, bool case_sen
 /* Discover app config.json entries, ordered as consoles are (see order);
  * launch paths are data, never executed. */
 bool mainui_catalog_apps(MainUICatalog *catalog, const char *sd, bool case_sensitive);
+/* "flatlist": 1 in a console's config.json, as read when it was found: a
+ * byte after its config path's NUL, so that an entry keeps its size. */
+bool mainui_entry_flat(const MainUIEntry *entry);
 /* An app's "labelshort" in its config.json, for the Apps grid: NULL
  * without one with something besides spaces, tabs and line breaks. */
 const char *mainui_entry_label_short(const MainUIEntry *entry);

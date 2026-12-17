@@ -415,7 +415,16 @@ static bool visit(MainUICatalogPage *page, const char *sd, const char *name, boo
             const cJSON *shortname = cJSON_GetObjectItemCaseSensitive(json, "shortname");
             entry->raw_rompath = duplicate_text(rompath);
             entry->raw_imgpath = duplicate_text(string(json, "imgpath", "Imgs"));
-            entry->config = duplicate_text(scratch->config);
+            /* The config path, then after its NUL a byte for "flatlist":
+             * exactly 1, as "externalcache" (mainui_entry_flat()), so a
+             * console's entry keeps its size. */
+            const cJSON *flat = cJSON_GetObjectItemCaseSensitive(json, "flatlist");
+            size_t config_length = strlen(scratch->config) + 1;
+            entry->config = malloc(config_length + 1);
+            if (entry->config) {
+                memcpy(entry->config, scratch->config, config_length);
+                entry->config[config_length] = cJSON_IsNumber(flat) && flat->valuedouble == 1;
+            }
             entry->shortname = cJSON_IsNumber(shortname) && shortname->valueint != 0;
             const cJSON *hidebios = cJSON_GetObjectItemCaseSensitive(json, "hidebios");
             entry->hide_bios = cJSON_IsNumber(hidebios) && hidebios->valueint != 0;
@@ -546,6 +555,11 @@ static int console_nocase(const void *a, const void *b)
 static int console_case(const void *a, const void *b)
 {
     return console_order(a, b, true, false);
+}
+
+bool mainui_entry_flat(const MainUIEntry *entry)
+{
+    return entry && entry->config && entry->config[strlen(entry->config) + 1] == 1;
 }
 
 const char *mainui_entry_label_short(const MainUIEntry *entry)
@@ -1160,6 +1174,16 @@ static bool build_cache_locked(MainUICatalog *catalog, int system, bool replace,
         ok = sql && sqlite3_exec(database, sql, NULL, NULL, NULL) == SQLITE_OK;
     }
     sqlite3_free(sql);
+    /* A console listed flat reads its games by name across folders: without
+     * this, every window of 64 sorts them all. Built only for such a
+     * console; a cache built before "flatlist" was set gets it with Refresh
+     * roms, and works without it, more slowly. */
+    if (ok && mainui_entry_flat(entry)) {
+        sql = sqlite3_mprintf("CREATE INDEX mainui_rom_flat ON \"%w_roms\" (type DESC,disp%s)",
+                              name, catalog->case_sensitive ? "" : " COLLATE NOCASE");
+        ok = sql && sqlite3_exec(database, sql, NULL, NULL, NULL) == SQLITE_OK;
+        sqlite3_free(sql);
+    }
     ok = ok && !mainui_cancelled(catalog->cancel);
     if (ok) {
         ok = sqlite3_exec(database, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
@@ -1477,6 +1501,9 @@ static __attribute__((noinline)) unsigned cache_flags(const MainUICatalog *catal
                                                       const MainUICatalogPage *next)
 {
     unsigned flags = catalog->case_sensitive ? MAINUI_CACHE_CASE_SENSITIVE : 0;
+    if (next->flat) {
+        flags |= MAINUI_CACHE_FLAT;
+    }
     if (next->external) {
         flags |= search_database(catalog, catalog->depth ? catalog->pages[1].path : next->path)
                      ? MAINUI_CACHE_EXTERNAL | MAINUI_CACHE_SEARCH
@@ -1602,6 +1629,8 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
     snprintf(next->images, sizeof next->images, "%s", catalog->depth ? page->images : e->images);
     next->hide_bios = catalog->depth ? page->hide_bios : e->hide_bios;
     next->external = catalog->depth ? page->external : e->external;
+    /* A console's root only; never an external database, as Search's. */
+    next->flat = !catalog->depth && !next->external && mainui_entry_flat(e);
     /* Onion src/randomGamePicker/randomGamePicker.c derives both names from
      * the ROM root basename, which can differ from the emulator label.
      */
@@ -1737,6 +1766,11 @@ bool mainui_catalog_enter(MainUICatalog *catalog, int index)
                                    : "Game collection unavailable.");
         close_page(next);
         return false;
+    }
+    /* A scan lists folders: a flat list needs the cache, next time. */
+    if (next->flat) {
+        next->flat = false;
+        fprintf(stderr, "[flatlist] %s: listed with its folders (no readable cache)\n", next->path);
     }
     if (!scan(next, catalog->sd, false, catalog->case_sensitive, catalog->cancel)) {
         close_page(next);

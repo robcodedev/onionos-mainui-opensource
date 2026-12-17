@@ -373,9 +373,16 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
                                                          : 8,
                          &saved[0]);
         }
+        /* A console listed flat ("flatlist") has no folders to open: the
+         * saved ones are passed over, and its game found by path below. */
+        bool flat = false;
         for (int level = 1; ok && level < count; level++) {
             if (mainui_cancelled(cancel)) {
                 ok = false;
+                break;
+            }
+            flat = level > 1 && pending.catalog->depth == 1 && pending.catalog->pages[1].flat;
+            if (flat) {
                 break;
             }
             const char *target = level == 1 ? string(resume, "system")
@@ -436,7 +443,7 @@ bool mainui_session_restore_control(MainUISession *out, const char *sd, bool sen
             }
             restore_view(&pending.view, mainui_browser_count(pending.catalog), rows, &saved[level]);
         }
-        if (ok && pending.catalog->depth == count - 1) {
+        if (ok && (pending.catalog->depth == count - 1 || flat)) {
             int visible_rows = section == MAINUI_MENU_APPS ? 4 : rows;
             restore_view(&pending.view, mainui_browser_count(pending.catalog), visible_rows,
                          &selected_view);

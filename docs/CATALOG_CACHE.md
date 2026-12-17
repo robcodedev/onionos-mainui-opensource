@@ -127,6 +127,13 @@ Every row needs its launcher. A row with only a ROM path cannot be started, and 
 MainUI only reads these databases. It never builds, repairs, rebuilds, removes or scans one, and never recovers a ROM deletion into it: Refresh all roms passes over them as done, a missing one shows "Game collection unavailable.", and one that cannot be read "Cannot read game collection. Refresh it externally." (Search keeps its own messages). Their files are never listed as ROMs.
 Leaving and reopening a collection restores the row number and viewport saved in `romwinidx.json`, like any console's, under its configured `rompath`; a collection regenerated meanwhile may have another game at that row. Search's results keep none, as before.
 
+## Flat ROM lists
+
+A console with `"flatlist": 1` (exactly the number 1, as `externalcache`) reads its ordinary cache another way, for a [flat list](NAVIGATION.md#flat-rom-lists): every row of type 0, whatever its `ppath`, by `disp` with the card's collation and then `id`, 64 at a time, and no folder row.
+The cache is built, refreshed, repaired and recovered as for any console, with the same rows; switching the setting changes nothing in it, and other programs and older versions read it as before.
+A cache built for a console with the setting also gets an index on `(type DESC, disp COLLATE NOCASE)` (without `NOCASE` on a case-sensitive card), so deep pages need no sort of the whole console: on a host, 20,000 games over 400 folders read in windows in 0.2 s rather than 6.6 s. A cache built before the setting works without it, more slowly, until Refresh roms.
+External databases and Search's are never read flat. When the cache cannot be read and the folder is scanned, the scan lists folders as always.
+
 ## Console-list refresh and detail lookup
 
 Every real console ROM-list context menu ends with **Refresh roms** (language ID 27), including folder, parent, and empty-list selections. It rebuilds only that console's cache and restores the open folder against the rebuilt cache.

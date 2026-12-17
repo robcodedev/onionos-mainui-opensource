@@ -214,6 +214,20 @@ The window scrolls only as far as needed to keep the selected row on screen. A r
 The counter at the bottom right gives the selected game's position, such as `3/120`. On a folder in a ROM list it gives the folder's number of games, such as `(42)` or `(0)`, as for a Favorites folder: only the games directly in it, not those in its folders, nor Onion's entries starting with `~`, such as `~Filter`.
 The count is read once per folder selected, from the console's ROM list cache as it is; nothing shows for `..`, a list read from the folders, Search's results, a game collection (`"externalcache": 1`), or when the cache cannot be read then.
 
+### Flat ROM lists
+
+`"flatlist": 1` in a console's `config.json` (for example `Emu/SFC/config.json`) lists all its games as one list, by name, whatever folder each is in, and no folder. MSU-1 games can stay in their own folders with their `.pcm` and `.msu` files and still sit among the other games. Without it, or with any other value, the console shows its folders as always.
+MainUI reads it with the console's other settings, as it starts and whenever it reads the consoles again, such as for a cache rebuild.
+
+```json
+"flatlist": 1
+```
+
+It applies in Games and Expert, not to Search, game collections or apps. The list is the console's ROM list cache read another way: every game it holds, with the names and pictures a `miyoogamelist.xml` gives, two games of one name in two folders both listed.
+Games launch with their own paths, from their own folders; Favorites, Recents, Game Info, videos, saves, returning from a game and Delete are as in folders, and deleting a game leaves its folder and the files beside it. B goes back to the consoles.
+Returning to a game left in a folder before the console was made flat finds it in the flat list, and a game left in a flat list opens the console's list when it shows folders again.
+When the cache cannot be read and the console's folder is scanned instead, it is shown with its folders for that visit; the next visit lists it flat again.
+
 A selected title too long for its row scrolls when `.tmp_update/config/.romListTitleScroll` holds a delay and a speed, such as `700,120` (700 ms, then 120 px/s). It rolls round, its start following its end after a gap.
 A third value, `700,120,bounce`, makes it bounce instead: after the delay it travels until its end shows, rests there, travels back, rests again, and repeats.
 Each way speeds up smoothly from rest and slows into the end, over about a quarter of a second, and runs at the set speed in between. The rest lasts as long as scrolling 84 px takes at that speed, at least 400 ms and at most 2 s: 720 ms at 120 px/s.

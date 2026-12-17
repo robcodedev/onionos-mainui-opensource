@@ -21,11 +21,14 @@ typedef struct MainUICache MainUICache;
 /* How a database's rows are read (flags): an external one's games carry
  * their own console's launcher, "<launcher>launch.sh:<ROM>"; Search's also
  * hold virtual folders and its actions (search, clear, setstate:); names
- * sort by case when the card's file system does. */
+ * sort by case when the card's file system does. Flat reads every game of
+ * the table, in whichever folder, by name, and no folder; parent is then
+ * unused. */
 enum {
     MAINUI_CACHE_EXTERNAL = 1,
     MAINUI_CACHE_SEARCH = 2,
-    MAINUI_CACHE_CASE_SENSITIVE = 4
+    MAINUI_CACHE_CASE_SENSITIVE = 4,
+    MAINUI_CACHE_FLAT = 8
 };
 
 bool mainui_cache_open(MainUICache **out, const char *file, const char *table, const char *parent,

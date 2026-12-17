@@ -30,6 +30,8 @@ struct MainUICache {
     int total, folders;
     char table[512], parent[MAINUI_PATH_MAX];
     bool sensitive, external, search;
+    /* MAINUI_CACHE_FLAT: every game of the table, no folder. */
+    bool flat;
 
     /* An external database's source consoles (see cache_source()),
      * allocated on the first such row. */
@@ -120,13 +122,15 @@ static bool count_rows(MainUICache *cache, const char *table, const char *parent
     sqlite3_stmt *statement = NULL;
     /* %w escapes a double-quoted identifier. Folder keys are bound values, so
      * quotes in system names and folder paths never become executable SQL.
-     */
-    char *sql = sqlite3_mprintf(
-        "SELECT count(*),coalesce(sum(type>0),0) FROM \"%w\" WHERE ppath=?1", table);
+     * Flat: the games in every folder, and no folder. */
+    char *sql = cache->flat ? sqlite3_mprintf("SELECT count(*),0 FROM \"%w\" WHERE type=0", table)
+                            : sqlite3_mprintf("SELECT count(*),coalesce(sum(type>0),0) FROM "
+                                              "\"%w\" WHERE ppath=?1",
+                                              table);
     int result =
         sql ? sqlite3_prepare_v2(cache->database, sql, -1, &statement, NULL) : SQLITE_NOMEM;
     sqlite3_free(sql);
-    if (result == SQLITE_OK) {
+    if (result == SQLITE_OK && !cache->flat) {
         result = sqlite3_bind_text(statement, 1, parent, -1, SQLITE_TRANSIENT);
     }
     if (result == SQLITE_OK) {
@@ -151,9 +155,11 @@ static bool prepare_rows(MainUICache *cache, const char *table, const char *pare
     /* disp is authoritative for the displayed name, so it is used unchanged.
      * Do not derive names from filenames on this path. Ordering is by type then
      * name; id stabilizes exact name ties so paging is deterministic. */
-    char *sql = sqlite3_mprintf("SELECT disp,path,imgpath,type FROM \"%w\" WHERE ppath=?1 "
+    /* Flat: the games of every folder by the same order, ?1 unused. */
+    char *sql = sqlite3_mprintf("SELECT disp,path,imgpath,type FROM \"%w\" WHERE %s "
                                 "ORDER BY type DESC,disp COLLATE %s,id LIMIT %d OFFSET ?2",
-                                table, case_sensitive ? "BINARY" : "NOCASE", MAINUI_CACHE_WINDOW);
+                                table, cache->flat ? "type=0 AND ?1 IS NOT NULL" : "ppath=?1",
+                                case_sensitive ? "BINARY" : "NOCASE", MAINUI_CACHE_WINDOW);
     int result =
         sql ? sqlite3_prepare_v2(cache->database, sql, -1, &cache->rows, NULL) : SQLITE_NOMEM;
     sqlite3_free(sql);
@@ -222,6 +228,8 @@ bool mainui_cache_open(MainUICache **out, const char *file, const char *table, c
     strcpy(cache->rom_root, rom_root);
     cache->external = flags & (MAINUI_CACHE_EXTERNAL | MAINUI_CACHE_SEARCH);
     cache->search = flags & MAINUI_CACHE_SEARCH;
+    /* An external database keeps its own folders. */
+    cache->flat = (flags & MAINUI_CACHE_FLAT) && !cache->external;
 
     /* Read-only mode also prevents creation of a missing database. Connections,
      * statements and progress callbacks have one owner; worker handoff follows a join.
