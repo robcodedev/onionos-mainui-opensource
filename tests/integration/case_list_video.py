@@ -70,14 +70,16 @@ HANDOFF.mkdir()
 COMMAND = HANDOFF / "cmd_to_run.sh"
 
 
-def shot(actions="", elapsed=0, libraries=True):
+def shot(actions="", elapsed=0, libraries=True, system="NES"):
+    """system: a console's label, or "--systems" to start at the console grid."""
     shutil.rmtree(PARASYTE, ignore_errors=True)
     if libraries:
         shutil.copytree(STUBS, PARASYTE, symlinks=True)
     target = OUT / "shot.bmp"
     COMMAND.unlink(missing_ok=True)
+    start = [system] if system == "--systems" else ["--system", system]
     command = [str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(ONION_THEME),
-               "--system", "NES", "--elapsed", str(elapsed), "--snapshot", str(target),
+               *start, "--elapsed", str(elapsed), "--snapshot", str(target),
                "--handoff-dir", str(HANDOFF)]
     if actions:
         command += ["--input", actions]
@@ -321,5 +323,11 @@ for title, message in (("100,200,bounce", "a video preview frame matches"),
     assert alive and "differs" not in errors and message in errors, (title, errors)
 (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
 STYLE.unlink()
+# The confirm press that opened the console, held, does not close a
+# fullscreen video that is already showing; a new press closes it.
+setting("0 fullscreen")
+for actions in ("E", "E+E", "E+E+E"):
+    assert fullscreen(shot(actions, elapsed=60000, system="--systems")), actions
+assert not fullscreen(shot("E-EE", elapsed=60000, system="--systems"))
 print("video previews play in place of the cover or fullscreen after the delay, only on lists; "
       "keys close a fullscreen one, and partial frames match full frames")

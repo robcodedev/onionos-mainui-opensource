@@ -139,6 +139,17 @@ console()
 assert shot(handoff=True, keep=True) != delta
 console(flat=1)
 
+# Entering the flat console with A held never launches its first game, now
+# a game rather than a folder (+A repeats); a new press does. From Home,
+# right of Favorites: Games, SNES.
+for actions, launches in (("RE-EA+A+A", False), ("RE-EA-AA", True)):
+    shutil.rmtree(HANDOFF, ignore_errors=True)
+    HANDOFF.mkdir()
+    shot(actions, handoff=True, keep=True)
+    command = HANDOFF / "cmd_to_run.sh"
+    assert command.exists() == launches, actions
+    assert not launches or "Alpha.sfc" in command.read_text()
+
 # Deleting a nested game removes only it: its row, its file; its folder,
 # its neighbours and the MSU-1 files stay, as the other folders' rows.
 before = digest(ROMS / "MSU Beta/Beta.msu")

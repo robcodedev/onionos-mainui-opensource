@@ -989,6 +989,9 @@ bool mainui_screen_home_key(MainUIApp *ui, SDLKey key, int requested_section)
         MainUIMenuSection section = requested_section >= 0
                                         ? (MainUIMenuSection)requested_section
                                         : ui->menu.sections[ui->home_view.selected];
+        /* The press that opens a section is used up until released: held, it
+         * never reaches what the section shows once read, such as an app. */
+        ui->return_latched = ui->held[SDLK_RETURN];
         /* Opening a section reads it again, so changes made outside MainUI
          * show up here; nothing is watched while a screen stays open. */
         mainui_markers_refresh(ui, false);
@@ -1106,6 +1109,10 @@ bool mainui_screen_list_key(MainUIApp *ui, SDLKey key)
         else if (key == SDLK_RETURN) {
             ui->library->views[ui->library->current + 1] = ui->view;
             changed = mainui_library_enter(ui->library, ui->view.selected);
+            /* Opening a Favorites folder, or "..", uses the press up. */
+            if (changed) {
+                ui->return_latched = ui->held[SDLK_RETURN];
+            }
             if (!changed && key == SDLK_RETURN && ui->handoff_dir && ui->view.selected >= 0 &&
                 ui->view.selected < ui->library->visible_count &&
                 !mainui_library_is_folder(ui->library, ui->view.selected)) {
@@ -1256,6 +1263,13 @@ bool mainui_screen_list_key(MainUIApp *ui, SDLKey key)
         /* An empty list or grid has nothing to open or launch. */
         if (ui->catalog && ui->view.selected >= 0 &&
             ui->view.selected < mainui_browser_count(ui->catalog)) {
+            /* A press that opens a console or folder, or goes back up, is used
+             * up until released: held, it never launches what opens. */
+            bool opens = mainui_browser_folder(ui->catalog, ui->view.selected) ||
+                         mainui_browser_index(ui->catalog, ui->view.selected) < 0;
+            if (opens) {
+                ui->return_latched = ui->held[SDLK_RETURN];
+            }
             if (mainui_browser_folder(ui->catalog, ui->view.selected) &&
                 mainui_browser_index(ui->catalog, ui->view.selected) >= 0) {
                 if (!mainui_positions_save(ui->catalog, &ui->view)) {
@@ -2350,6 +2364,12 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
             ui->details.swallow_page_key = SDLK_UNKNOWN;
         }
     }
+    /* Ignore repeats of a consumed confirm press until its release,
+     * before a fullscreen video can take it as a dismissal. */
+    if (event->type == SDL_KEYDOWN && ui->return_latched &&
+        mainui_input_key(event->key.keysym.sym) == SDLK_RETURN) {
+        return true;
+    }
     /* Fullscreen list video: B and unbound X only dismiss the video. The
      * physical key that dismissed it is swallowed through its release, so
      * its repeat cannot also back out of the ROM list. Bound X shortcuts
@@ -2368,11 +2388,6 @@ bool mainui_dispatch_event(MainUIApp *ui, SDL_Event *event)
     }
     if (event->type == SDL_KEYDOWN && ui->list_video.swallow &&
         mainui_input_key(event->key.keysym.sym) == ui->list_video.swallow_key) {
-        return true;
-    }
-    /* Ignore repeats of a consumed confirm press until its release. */
-    if (event->type == SDL_KEYDOWN && ui->return_latched &&
-        mainui_input_key(event->key.keysym.sym) == SDLK_RETURN) {
         return true;
     }
     if (ui->catalog_job.thread) {

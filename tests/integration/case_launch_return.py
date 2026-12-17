@@ -207,7 +207,7 @@ assert (HANDOFF / ".offOrder").read_bytes() == b""
 two = SD / "Roms/FC/Collection/Two.nes"
 capture("delete-cancel", "EDDDSDDEB", "--system", "Host")
 assert two.exists()
-capture("delete-held", "EDDDSDDEEEE", "--system", "Host")  # A held: repeats only
+capture("delete-held", "EDDDSDDE+E+E+E", "--system", "Host")  # A held: repeats only
 assert two.exists()
 capture("delete-confirm", "EDDDSDDE-EE", "--system", "Host")
 assert not two.exists() and not list(two.parent.glob(two.name + ".mainui-delete*"))

@@ -241,6 +241,28 @@ for n, fill in ((0, GREEN), (1, RED), (2, GREEN), (3, GREEN)):
 # and last app.
 apps(19)
 assert launched("") == "app00"
+# The press that opens Apps from Home, held, never launches the first app
+# once they are read (+A repeats it), in the grid and the list, with A or,
+# with .swapab, B; a new press does.
+FLAG = SD / ".tmp_update/config/.swapab"
+
+
+def held(keys):
+    shutil.rmtree(HANDOFF, ignore_errors=True)
+    HANDOFF.mkdir()
+    shot(keys, handoff=True)
+    return (HANDOFF / "cmd_to_run.sh").exists()
+
+
+for view in ("grid", "list"):
+    VIEW.write_text(json.dumps({"apps": view}))
+    for confirm in ("A", "B"):
+        if confirm == "B":
+            FLAG.write_text("")
+        assert not held(confirm + ("+" + confirm) * 3), (view, confirm)
+        assert held(confirm + "-" + confirm + confirm), (view, confirm)
+        FLAG.unlink(missing_ok=True)
+VIEW.write_text(json.dumps({"apps": "grid"}))
 assert launched("RRRR") == "app04"
 assert launched("L") == "app18"
 assert launched("D") == "app04"

@@ -846,12 +846,16 @@ bool mainui_wait_event(MainUIApp *ui, SDL_Event *event)
                event->key.keysym.sym == SDLK_END)))) {
             ui->script_release = event->key.keysym.sym;
         }
-        /* A scripted B, Left or Right is a new press, as if released after
-         * the last one; +B, +L and +R are repeats of the key held down. */
+        /* A scripted A, E, B, Left or Right is a new press, as if released
+         * after the last one; +A, +E, +B, +L and +R are repeats of the key
+         * held down, which a press used up ignores until released. */
         if (event->type == SDL_KEYDOWN && !hold &&
             (event->key.keysym.sym == SDLK_ESCAPE || event->key.keysym.sym == SDLK_LEFT ||
-             event->key.keysym.sym == SDLK_RIGHT)) {
+             event->key.keysym.sym == SDLK_RIGHT || event->key.keysym.sym == SDLK_RETURN)) {
             ui->held[event->key.keysym.sym] = false;
+            if (event->key.keysym.sym == SDLK_RETURN) {
+                ui->return_latched = false;
+            }
         }
         if (event->key.keysym.sym == SDLK_UNKNOWN) {
             fprintf(stderr, "Invalid --input action\n");

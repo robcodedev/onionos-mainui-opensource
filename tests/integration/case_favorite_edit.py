@@ -482,7 +482,7 @@ asked = capture(ui, "delete-ask", "ESDDDE")
 assert asked != capture(ui, "delete-root", "E")
 capture(ui, "delete-cancel", "ESDDDEB")
 assert sidecar.read_bytes() == before and favourites.read_bytes() == games
-capture(ui, "delete-held", "ESDDDEEEE")  # A held: repeats only
+capture(ui, "delete-held", "ESDDDE+E+E+E")  # A held: repeats only
 assert sidecar.read_bytes() == before and favourites.read_bytes() == games
 capture(ui, "delete-confirm", "ESDDDE-EE")
 assert not any(json.loads(line).get("id") in ("container", "nested")
