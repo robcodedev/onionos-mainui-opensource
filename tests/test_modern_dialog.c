@@ -187,7 +187,7 @@ static void drawn(const char *theme_dir, const char *fallback)
     assert(!memcmp(copy->pixels, screen->pixels, (size_t)screen->pitch * 480));
     SDL_FreeSurface(copy);
 
-    /* A message is as narrow as its text, with one box: A and B, CLOSE. */
+    /* A message is as narrow as its text, with one box: A's picture, CLOSE. */
     box =
         draw(&theme,
              (MainUIDialog){MAINUI_DIALOG_MESSAGE, "Launch unavailable", "No handoff.", NULL, NULL},

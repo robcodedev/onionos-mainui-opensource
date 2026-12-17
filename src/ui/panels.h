@@ -100,6 +100,9 @@ SDL_Rect mainui_draw_apps_grid_label(SDL_Surface *screen, MainUITheme *theme, Ma
                                      MainUIAppsScroll *scroll);
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
                          const char *body);
+/* A classic message's hint: the button that confirms, "A: close", or
+ * "B: close" with .swapab; both close it. */
+const char *mainui_close_hint(const MainUITheme *theme);
 /* Draw stock Empty.png at its natural size, centered in the 640x480 surface. */
 void mainui_draw_empty(SDL_Surface *screen, MainUITheme *theme);
 /* A folder in a game list, or a listed console, shows its game count, "(N)",

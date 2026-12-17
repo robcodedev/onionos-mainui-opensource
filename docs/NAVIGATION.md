@@ -483,3 +483,4 @@ Delete ROM, Clear Recents, Shutdown and Delete folder in Favorites ask before th
 Holding A after it opened the question never answers it: release A and press it again. Likewise, A that confirms or dismisses a message acts once; holding it does nothing more until it is released. Leaving MainUI's focus or going to sleep cancels an open question.
 
 A message shown over game details takes the keys first: A or Back dismisses it, and the details stay open behind it.
+A message, and Info in Apps, show one way out: A's picture with CLOSE in a modern dialog, or `A: close` in a classic one, B's with [`.swapab`](#a-and-b-swapped). B closes them too.

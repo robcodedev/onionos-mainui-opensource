@@ -2,6 +2,7 @@
 #include "ui/app_info.h"
 #include "ui/drawing.h"
 #include "ui/modern_dialog.h"
+#include "ui/panels.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -124,7 +125,7 @@ static bool on_popup(MainUIAppInfo *info, MainUITheme *theme, SDL_Surface *scree
         centered(screen, font, theme->grid_color[0], line, x, pop->w, top + i * skip);
     }
     top += size * skip;
-    centered(screen, font, theme->grid_color[0], "A / B: close", x, pop->w, top + GAP);
+    centered(screen, font, theme->grid_color[0], mainui_close_hint(theme), x, pop->w, top + GAP);
     SDL_SetClipRect(screen, NULL);
     return true;
 }
@@ -159,7 +160,7 @@ static void on_panel(MainUIAppInfo *info, MainUITheme *theme, SDL_Surface *scree
         mainui_text_line(&info->text, info->text.top + i, line);
         mainui_label(screen, font, theme->color, line, LEFT, BODY + i * skip);
     }
-    mainui_label(screen, font, theme->hint_color, "A / B: close", LEFT, hint);
+    mainui_label(screen, font, theme->hint_color, mainui_close_hint(theme), LEFT, hint);
     SDL_SetClipRect(screen, NULL);
 }
 

@@ -733,9 +733,15 @@ static bool draw_message_popup(SDL_Surface *screen, MainUITheme *theme, const ch
         centered_label(screen, font, theme->grid_color[0], lines[i], x, pop->w, top);
         top += skip;
     }
-    centered_label(screen, font, theme->grid_color[0], "A / B: close", x, pop->w, top + GAP);
+    centered_label(screen, font, theme->grid_color[0], mainui_close_hint(theme), x, pop->w,
+                   top + GAP);
     SDL_SetClipRect(screen, NULL);
     return true;
+}
+
+const char *mainui_close_hint(const MainUITheme *theme)
+{
+    return theme->swap_ab ? "B: close" : "A: close";
 }
 
 void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *title,
@@ -789,7 +795,8 @@ void mainui_draw_message(SDL_Surface *screen, MainUITheme *theme, const char *ti
     for (int i = 0; i < count; i++) {
         mainui_label(screen, theme->title_font, theme->color, lines[i], LEFT, BODY + i * skip);
     }
-    mainui_label(screen, theme->title_font, theme->hint_color, "A / B: close", LEFT, hint);
+    mainui_label(screen, theme->title_font, theme->hint_color, mainui_close_hint(theme), LEFT,
+                 hint);
     SDL_SetClipRect(screen, NULL);
 }
 

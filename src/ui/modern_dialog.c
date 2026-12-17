@@ -479,7 +479,8 @@ static void make_icons(MainUITheme *theme, struct MainUIModernDialog *m)
     }
 }
 
-/* A box's buttons: A, B or both, as the bits 1 and 2 of which. */
+/* A box's buttons: the confirming and cancelling ones' pictures, or both,
+ * as the bits 1 and 2 of which. */
 static int icons_width(const struct MainUIModernDialog *m, int which)
 {
     int used = 0;
@@ -538,7 +539,9 @@ static void button_row(SDL_Surface *panel, MainUITheme *theme, struct MainUIMode
     }
     else if (d->kind == MAINUI_DIALOG_MESSAGE || (d->kind == MAINUI_DIALOG_LOADING && d->cancel)) {
         bool message = d->kind == MAINUI_DIALOG_MESSAGE;
-        which[0] = message ? 3 : 2, x[0] = (width - BUTTON_WIDTH) / 2, w[0] = BUTTON_WIDTH;
+        /* A message's one box shows the button that confirms, A (B with
+         * .swapab), though both close it; Loading's, the one that cancels. */
+        which[0] = message ? 1 : 2, x[0] = (width - BUTTON_WIDTH) / 2, w[0] = BUTTON_WIDTH;
         labels[0] = message ? (d->ok ? d->ok : "CLOSE") : d->cancel;
         count = 1;
     }
