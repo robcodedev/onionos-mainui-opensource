@@ -437,8 +437,19 @@ static bool visit(MainUICatalogPage *page, const char *sd, const char *name, boo
                 ok = false;
             }
             if (direct) {
-                entry->description = duplicate_text(string(json, "description", ""));
-                if (!entry->description) {
+                /* The description, then "labelshort" after its NUL: a
+                 * string with something besides spaces, tabs and line
+                 * breaks, else nothing, and the label stands for it. */
+                const char *text = string(json, "description", "");
+                const char *brief = string(json, "labelshort", "");
+                brief = brief[strspn(brief, " \t\r\n")] ? brief : "";
+                size_t length = strlen(text) + 1, more = strlen(brief) + 1;
+                entry->description = malloc(length + more);
+                if (entry->description) {
+                    memcpy(entry->description, text, length);
+                    memcpy(entry->description + length, brief, more);
+                }
+                else {
                     ok = false;
                 }
             }
@@ -496,8 +507,9 @@ static int order_nocase(const void *a, const void *b)
 }
 
 /* Games' and Expert's consoles, and Apps: those with an "order" first,
- * lowest first, then as any list, by name. ROM lists never use this. */
-static int console_order(const void *a, const void *b, bool sensitive)
+ * lowest first, then as any list, by name; in the Apps grid by the name it
+ * shows (shown). ROM lists never use this. */
+static int console_order(const void *a, const void *b, bool sensitive, bool shown)
 {
     const MainUIEntry *x = a, *y = b;
     if (!x->order != !y->order) {
@@ -506,17 +518,51 @@ static int console_order(const void *a, const void *b, bool sensitive)
     if (x->order != y->order) {
         return x->order < y->order ? -1 : 1;
     }
+    if (shown) {
+        const char *p = mainui_entry_label_short(x), *q = mainui_entry_label_short(y);
+        int n = compare_text(p ? p : x->label, q ? q : y->label, sensitive);
+        if (n) {
+            return n;
+        }
+    }
     return order(a, b, sensitive);
+}
+
+static int shown_nocase(const void *a, const void *b)
+{
+    return console_order(a, b, false, true);
+}
+
+static int shown_case(const void *a, const void *b)
+{
+    return console_order(a, b, true, true);
 }
 
 static int console_nocase(const void *a, const void *b)
 {
-    return console_order(a, b, false);
+    return console_order(a, b, false, false);
 }
 
 static int console_case(const void *a, const void *b)
 {
-    return console_order(a, b, true);
+    return console_order(a, b, true, false);
+}
+
+const char *mainui_entry_label_short(const MainUIEntry *entry)
+{
+    if (!entry || !entry->description) {
+        return NULL;
+    }
+    const char *brief = entry->description + strlen(entry->description) + 1;
+    return *brief ? brief : NULL;
+}
+
+/* Apps sorted by the names the grid shows; set once, before any is read. */
+static bool apps_by_short_label;
+
+void mainui_catalog_apps_shown(bool short_labels)
+{
+    apps_by_short_label = short_labels;
 }
 
 static int order_case(const void *a, const void *b)
@@ -624,8 +670,9 @@ static bool scan_directory(MainUICatalogPage *page, const char *sd, int mode, bo
      * name. */
     if (ok && page->count > 1) {
         qsort(page->entries, (size_t)page->count, sizeof *page->entries,
-              mode ? (sensitive ? console_case : console_nocase)
-                   : (sensitive ? order_case : order_nocase));
+              mode == 2 && apps_by_short_label ? (sensitive ? shown_case : shown_nocase)
+              : mode                           ? (sensitive ? console_case : console_nocase)
+                                               : (sensitive ? order_case : order_nocase));
     }
     free(scratch);
     return ok;

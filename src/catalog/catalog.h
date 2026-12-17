@@ -19,6 +19,8 @@ typedef struct {
     char *cache_key, *artwork;
     /* Owned exact cache spelling; saved identity is independent of host paths. */
     char *stored_path, *stored_image;
+    /* An app's description is followed, after its NUL, by its "labelshort"
+     * (mainui_entry_label_short()), so a row stays the size it is. */
     char *icon, *icon_selected, *description, *launch;
     /* Raw config spelling is part of stock saved-record identity. */
     char *raw_rompath, *raw_imgpath;
@@ -104,6 +106,12 @@ bool mainui_catalog_expert(MainUICatalog *catalog, const char *sd, bool case_sen
 /* Discover app config.json entries, ordered as consoles are (see order);
  * launch paths are data, never executed. */
 bool mainui_catalog_apps(MainUICatalog *catalog, const char *sd, bool case_sensitive);
+/* An app's "labelshort" in its config.json, for the Apps grid: NULL
+ * without one with something besides spaces, tabs and line breaks. */
+const char *mainui_entry_label_short(const MainUIEntry *entry);
+/* Apps shown as the grid, set once at startup: they are then sorted by the
+ * names the grid shows, an app's "labelshort" or else its label. */
+void mainui_catalog_apps_shown(bool short_labels);
 /* Create/rebuild one derived ROM cache transactionally from root XML when present,
  * otherwise from a filtered ROM-tree scan. Failed imports retain the old cache. */
 bool mainui_catalog_build_cache(MainUICatalog *catalog, int system, bool replace);

@@ -559,7 +559,9 @@ static void apps_cell(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *ap
     SDL_Rect lane = apps_label_area(cell);
     clip_to(&lane, &area);
     SDL_SetClipRect(screen, &lane);
-    apps_label(screen, theme, app->label, cell, selected, scroll);
+    /* "labelshort" in the app's config.json, else its label. */
+    const char *brief = mainui_entry_label_short(app);
+    apps_label(screen, theme, brief ? brief : app->label, cell, selected, scroll);
     SDL_SetClipRect(screen, &previous);
 }
 

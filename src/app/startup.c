@@ -201,6 +201,8 @@ int mainui_setup_session(MainUIApp *ui, int argc, char **argv)
         mainui_console_view_parse(&ui->console_view, NULL);
         mainui_preview_style_parse(&ui->preview_style, NULL);
     }
+    /* Before any Apps are read: the grid sorts them by the names it shows. */
+    mainui_catalog_apps_shown(ui->console_view.apps_grid);
     /* Console thumbnails: a path as config.json paths are written, absolute
      * (/mnt/SDCARD/...) or from the SD card's root, found on this host. */
     char thumbs[MAINUI_PATH_MAX];
