@@ -5,6 +5,7 @@ color; arrows only on the selected row with "selected". The profile's
 config.json can set either. Missing or invalid values keep 1.1.1's look."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 from PIL import Image
@@ -132,4 +133,38 @@ def text_offset(image, top, x0, x1):
 settings = text_offset(wifi_row("wpa_state=DISCONNECTED\n", 0, "E"), 60, 80, 200)
 page = text_offset(wifi_row("wpa_state=DISCONNECTED\n", 0, "EE"), 62, 20, 200)
 assert abs(settings - page) <= 1, (settings, page)
-print("Settings values follow list.valuecolor and list.arrows")
+# A held confirm that opens the language list never picks a language: its
+# repeats are used up until release (+E repeats); a new press picks the
+# first, here the one selected, as none is set that exists.
+(SD / ".tmp_update/config/main-menu.json").write_text(json.dumps(
+    {"menu": {"settings": True}, "settings": ["language", "display"]}))
+(SD / "miyoo/app/lang").mkdir(parents=True, exist_ok=True)
+(SD / "miyoo/app/lang/aa.lang").write_text(json.dumps({"lang": "Aa"}))
+for actions, language in (("EE+E+E", "none.lang"), ("EE-EE", "aa.lang")):
+    (SD / "system.json").write_text('{"brightness":7,"vol":10,"language":"none.lang"}')
+    screen(actions)
+    assert json.loads((SD / "system.json").read_text())["language"] == language, actions
+# Nor does it close the message that there is none: here no language
+# file, on the card or in a fallback theme without its lang folder.
+NOLANG = OUT / "no-lang"
+NOLANG.mkdir()
+for item in ONION_THEME.iterdir():
+    if item.name != "lang":
+        (NOLANG / item.name).symlink_to(item)
+shutil.rmtree(SD / "miyoo/app/lang")
+
+
+def without_languages(actions):
+    target = OUT / "shot.bmp"
+    subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(THEME),
+                    "--fallback", str(NOLANG), "--input", actions, "--snapshot", str(target)],
+                   cwd=ROOT, check=True, timeout=30, capture_output=True)
+    with Image.open(target) as image:
+        return image.convert("RGB").tobytes()
+
+
+message = without_languages("EE")
+assert message != without_languages("E"), "the message shows"
+assert without_languages("EE+E+E") == message
+assert without_languages("EE-EE") != message
+print("Settings values follow list.valuecolor and list.arrows; a held confirm picks no language")

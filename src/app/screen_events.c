@@ -209,6 +209,9 @@ bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
             snprintf(ui->message_title, 256, "Language");
             snprintf(ui->message_body, 256, "No readable language files.");
         }
+        /* Held, the press that opened it never picks a language, nor closes
+         * the message that says there is none. */
+        ui->return_latched = ui->held[SDLK_RETURN];
     }
     else if (key == SDLK_RETURN && ui->settings.count &&
              (ui->settings.rows[ui->settings.selected] == SET_THEMES ||
@@ -248,6 +251,8 @@ bool mainui_screen_settings_open(MainUIApp *ui, SDLKey key)
         }
         ui->settings_page.managed_device = ui->device_enabled;
         mainui_wifi_page_opened(ui);
+        /* Nor does it act on the page's first row. */
+        ui->return_latched = ui->held[SDLK_RETURN];
     }
     return true;
 }
@@ -720,9 +725,10 @@ bool mainui_screen_context_menu_key(MainUIApp *ui, SDLKey key, int *requested_se
         &ui->context.entries[ui->context.visible[ui->context.selected]];
     ui->context_open = false;
     (*requested_section) = mainui_context_section(entry->action);
-    /* A press used for Info or a Favorite must not repeat into Info or
-     * launch the app underneath. The release clears this for either mapping. */
-    if (ui->apps && entry->action != CONTEXT_START) {
+    /* A press used for a row other than Start, in any list, must not repeat
+     * into what the row opens or launch the game or app underneath. The
+     * release clears this for either mapping. */
+    if (entry->action != CONTEXT_START) {
         ui->return_latched = ui->held[SDLK_RETURN];
     }
     if (entry->action == CONTEXT_START) {

@@ -17,7 +17,8 @@ MainUI reads it once at start and never writes it. It swaps the A and B the butt
 
 A, B and X act when pressed; stock acts on their release. Acting at once makes moving through the menus faster, and a held A cannot answer a question twice (see [Confirmations and messages](#confirmations-and-messages)). Y, Select, Start and Menu act when released, as in stock: Onion's keymon uses them for shortcuts and combos, which must not also act in MainUI.
 B, and X where it acts as B, act once per press: held down, they do nothing more until released, so a held B goes back one level, not several.
-A that opens something, a main menu section, a console, a folder or a Favorites folder, also acts once per press: held down, it does nothing more there until released, so it never launches the first game or app of what it opened, also once Apps or a console has been read. A new press does. With [`.swapab`](#a-and-b-swapped) the same holds for B.
+A that opens something, a main menu section, a console, a folder, a Favorites folder, the language list or a Settings page, or that picks a context menu row other than Start, also acts once per press: held down, it does nothing more there until released, so it never launches the first game or app of what it opened, also once Apps or a console has been read.
+A new press does. With [`.swapab`](#a-and-b-swapped) the same holds for B.
 
 ## On-screen keyboard
 

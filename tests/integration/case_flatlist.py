@@ -150,6 +150,17 @@ for actions, launches in (("RE-EA+A+A", False), ("RE-EA-AA", True)):
     assert command.exists() == launches, actions
     assert not launches or "Alpha.sfc" in command.read_text()
 
+# Nor does a held confirm on a context menu row, here Add to favorites: it
+# adds the game, and launches nothing until a new press.
+for actions, launches in (("SDA+A+A", False), ("SDA-AA", True)):
+    shutil.rmtree(HANDOFF, ignore_errors=True)
+    HANDOFF.mkdir()
+    (ROMS.parent / "favourite.json").unlink(missing_ok=True)
+    shot(actions, handoff=True)
+    assert (HANDOFF / "cmd_to_run.sh").exists() == launches, actions
+    assert (ROMS.parent / "favourite.json").exists(), actions
+(ROMS.parent / "favourite.json").unlink()
+
 # Deleting a nested game removes only it: its row, its file; its folder,
 # its neighbours and the MSU-1 files stay, as the other folders' rows.
 before = digest(ROMS / "MSU Beta/Beta.msu")
