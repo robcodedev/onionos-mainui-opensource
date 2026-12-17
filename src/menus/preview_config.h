@@ -18,13 +18,16 @@
  * 360 px, and the list beside it. Missing or invalid, the pane is as
  * always, by the theme's preview background and 250 px covers.
  * "selectedontop" true draws a game list's selected row over its cover or
- * video, across the whole screen; anything else, as always. */
+ * video, across the whole screen; anything else, as always. "clipselection"
+ * true ends the selection bar at the pane while a cover or video shows;
+ * anything else keeps the whole row. */
 typedef struct {
     bool rounded; /* "rounded", with corners, an underlay or both */
     int radius, padding, opacity;
     uint8_t red, green, blue;
     int width;            /* the pane's width, 160 to 480; 0 as always */
     bool selected_on_top; /* "selectedontop": true */
+    bool clip_selection;  /* "clipselection": true */
 } MainUIPreviewStyle;
 
 /* Parse text (NULL: the defaults). False, with the defaults, when it is not

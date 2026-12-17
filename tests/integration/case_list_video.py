@@ -291,7 +291,7 @@ for title, message in (("100,200,bounce", "a video preview frame matches"),
     _, errors = process.communicate(timeout=10)
     assert alive and "differs" not in errors and message in errors, errors
 # preview.json "width": the video fitted to the pane by 360 px, as covers
-# are, and centred in it; the list stops at the pane while it plays; its
+# are, and centred in it; the titles stop at the pane while it plays; its
 # frames drawn alone, and partial frames, as full frames.
 (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
 for width in (160, 320, 480):
@@ -307,9 +307,11 @@ for width in (160, 320, 480):
         (width, found)
     assert abs((found[0] + found[2]) / 2 - (640 - width / 2)) <= 1, (width, found)
     assert abs((found[1] + found[3]) / 2 - 240) <= 1, (width, found)
-STYLE.write_text(json.dumps({"width": 320}))
-for title, message in (("100,200,bounce", "a video preview frame matches"),
-                       (None, "a video frame drawn alone matches")):
+# With "clipselection" too: the bar ends at the pane, partial frames alike.
+for title, message, clip in (("100,200,bounce", "a video preview frame matches", False),
+                             (None, "a video frame drawn alone matches", False),
+                             ("100,200,bounce", "a video preview frame matches", True)):
+    STYLE.write_text(json.dumps({"width": 320, "clipselection": clip}))
     (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
     if title:
         (CONFIG / ".romListTitleScroll").write_text(title)
@@ -320,7 +322,7 @@ for title, message in (("100,200,bounce", "a video preview frame matches"),
     alive = process.poll() is None
     process.kill()
     _, errors = process.communicate(timeout=10)
-    assert alive and "differs" not in errors and message in errors, (title, errors)
+    assert alive and "differs" not in errors and message in errors, (title, clip, errors)
 (CONFIG / ".romListTitleScroll").unlink(missing_ok=True)
 STYLE.unlink()
 # The confirm press that opened the console, held, does not close a

@@ -146,6 +146,29 @@ static void preview_styles(void)
                style.selected_on_top == tops[i].on);
     }
     assert(mainui_preview_style_parse(&style, NULL) && !style.selected_on_top);
+
+    /* "clipselection": only true turns it on, whatever else is set, and
+     * apart from "selectedontop"; never the camelCase spelling. */
+    static const struct {
+        const char *text;
+        bool on;
+    } clips[] = {{"{\"clipselection\": true}", true},
+                 {"{\"style\": \"rounded\", \"width\": 320, \"clipselection\": true}", true},
+                 {"{\"clipselection\": false}", false},
+                 {"{\"clipselection\": 1}", false},
+                 {"{\"clipselection\": \"true\"}", false},
+                 {"{\"clipselection\": null}", false},
+                 {"{\"clipSelection\": true}", false},
+                 {"{\"selectedontop\": true}", false},
+                 {"{}", false}};
+
+    for (size_t i = 0; i < sizeof clips / sizeof *clips; i++) {
+        assert(mainui_preview_style_parse(&style, clips[i].text) &&
+               style.clip_selection == clips[i].on);
+    }
+    assert(mainui_preview_style_parse(&style, "{\"clipselection\": true}") &&
+           !style.selected_on_top);
+    assert(mainui_preview_style_parse(&style, NULL) && !style.clip_selection);
     /* Out of range, fractional or not numbers, and bad colors: defaults. */
     static const char *const bad[] = {
         "{\"style\": \"rounded\", \"radius\": 25, \"padding\": 17, \"opacity\": 101}",

@@ -97,7 +97,10 @@ for extra in ({}, {"width": 320}, {"style": "rounded", "padding": 16, "opacity":
         found = changed(on, off[keys])
         assert found and found[1] >= top and found[3] <= top + 60, (extra, keys, found)
         assert has(on, SELECTION, (edge, top, 640, top + 60)), (extra, keys)
-        assert not has(off[keys], SELECTION, (edge, top, 640, top + 60))
+        # Off, the cover hides the bar where it is; beside it the bar shows,
+        # as with a narrower cover without a width.
+        cover = [x for x in range(edge, 640) if off[keys].getpixel((x, 240)) == BLUE]
+        assert cover and not has(off[keys], SELECTION, (cover[0], top, cover[-1] + 1, top + 60))
         # The cover is still there beneath the other rows.
         assert has(on, BLUE, (edge, 60, 640, 420)), (extra, keys)
     # A game without a cover: as before.

@@ -267,6 +267,7 @@ A file named `preview.json` in `.tmp_update/config` sets how covers and inline v
 | `opacity` | the underlay's opacity | 0 to 100 % | 25 |
 | `width` | the preview pane's width, from the right edge | 160 to 480 px, whole | as always |
 | `selectedontop` | the selected row drawn over the preview | `true`, `false` | `false` |
+| `clipselection` | the selection bar ending at the preview | `true`, `false` | `false` |
 
 With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
 The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
@@ -284,7 +285,10 @@ A video preview gets the underlay but keeps square corners, so that its frames s
 ```
 
 A cover is scaled down to fit the pane's width and 360 px, never up and never cropped, keeping its proportions, and centred in the pane; a 640x480 cover is 320x240 at 320, a 200x200 one stays 200x200. An inline video is fitted to the pane the same way, as a full-screen one is to the screen.
-While a cover or video shows, the list's rows stop at the pane: the selection bar, icons and titles, which scroll within what is left. A Favorite's mark sits 20 px left of the pane. A game without a cover has the whole width, as always, and its mark stock's place, 20 px left of where a 250 px cover would start, or the right edge with `.romListDynamicFavPos`.
+While a cover or video shows, the list's icons and titles stop at the pane and scroll within what is left. The selection bar keeps the whole row, as without a width, beneath the preview, so it shows wherever the cover or video does not.
+`"clipselection": true` ends the selection bar at the pane instead, while a cover or video shows, with or without `width`; without it, the pane starts where the theme's preview background does. Without `width` and with a theme's preview background wider than 480 px, which puts the cover over the list, the bar is as without `clipselection`.
+It changes only the bar: icons, titles and marks keep their places. A row drawn over the preview with `selectedontop` keeps its whole bar, and without a cover or video the bar is as always.
+A Favorite's mark sits 20 px left of the pane. A game without a cover has the whole width, as always, and its mark stock's place, 20 px left of where a 250 px cover would start, or the right edge with `.romListDynamicFavPos`.
 Without `width`, or with an invalid one, the pane is as always: it starts where the theme's preview background does, and covers fit 250x360. That is not the same as `"width": 250`. Game Info, full-screen video, the console grid and carousel, Saved Games and Apps are not affected.
 Game Info still shows covers at up to 250x360. When the list's cover was made for a wider pane, or smaller to save memory, Game Info reads the picture again when it opens or changes game, and keeps it while that game stays selected; a very large picture can make that a moment slower on the device.
 The theme's `skin/preview-bg.png` is drawn at its own size against the right edge, as always, cut to the pane: narrower, the theme's background shows beside it; wider, its left part is cut off. One 420 px tall runs on beneath the footer, cut the same way. A theme's narrow decorative panel can therefore end inside a wider pane.

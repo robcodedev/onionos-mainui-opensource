@@ -4,7 +4,9 @@ pane takes that width from the right edge, y 60 to 419. Covers are scaled
 down, never up, to fit it by 360 px, keeping their proportions, and centred
 in it; the theme's preview background, at its own size against the right
 edge, is cut to it, above the footer and beneath it. While a cover shows, a
-list's rows stop at the pane: selection bar, titles and Favorite marks.
+list's rows stop at the pane: icons, titles and Favorite marks. The
+selection bar keeps the whole row, as without a width, beneath the preview;
+with "clipselection" it ends at the pane, with or without a width.
 Without a valid width everything is as before, which is not the same as 250.
 Game Info's cover is as before at every width. With a width, the covers kept
 take at most what 32 legacy ones can."""
@@ -17,7 +19,7 @@ import signal
 import subprocess
 import tempfile
 import time
-from PIL import Image
+from PIL import Image, ImageChops
 from env import BUILD, ONION_THEME, require_onion_theme  # noqa: E402
 
 require_onion_theme()
@@ -121,17 +123,137 @@ for width in (160, 200, 250, 300, 315, 320, 400, 480):
     assert h - h // 2 - 1 <= found[3] - found[1] <= h - h // 2, (width, found)
     assert box(image, HALF, (edge, 60, 640, y + h // 2 - 1)) is None, (width, found)
 
-# The rows stop at the pane while a cover shows: no selection bar, title or
-# mark right of it. A game without a cover has the whole width.
+# A game without a cover has the whole width, as without a width.
 SELECTION = shot().getpixel((10, 75))
 for width in (160, 320, 480):
-    edge = 640 - width
-    with_cover = shot("", width)
-    row = with_cover.crop((edge, 60, 640, 120)).tobytes()
-    assert not any(tuple(row[i:i + 3]) == SELECTION for i in range(0, len(row), 3)), width
-    assert with_cover.getpixel((min(10, edge - 1), 75)) == SELECTION, width
-    # Without a cover: the whole width, as without a width.
     assert shot("DDDD", width).tobytes() == legacy["DDDD"], width
+
+# The selection bar keeps the whole row while a cover shows, beneath the
+# preview: a bar of its own colors, a see-through preview background, and the
+# bar's pixels wherever the cover is not, in the pane as beside it, with 250
+# as without a width (whose covers are placed otherwise).
+BARS = OUT / "bars"
+shutil.copytree(ONION_THEME, BARS, symlinks=True)
+Image.new("RGBA", (250, 420), (0, 0, 0, 0)).save(BARS / "skin/preview-bg.png")
+BAR, END, SEE = (250, 0, 250), (0, 250, 120), (120, 0, 0)
+
+
+def bar(see_through):
+    # A decorative end, and a half see-through stretch, which must blend once.
+    image = Image.new("RGBA", (640, 60), BAR + (255,))
+    image.paste(END + (255,), (600, 0, 640, 60))
+    if see_through:
+        image.paste(SEE + (128,), (450, 0, 560, 60))
+    image.save(BARS / "skin/bg-list-s.png")
+
+
+def selected_row(image, keys):
+    top = 60 + len(keys) * 60
+    return top, image.crop((0, top, 640, top + 60))
+
+
+bar(False)
+for width in (None, 160, 250, 320, 480):
+    edge = 640 - (width or 250)
+    shown = 0
+    for keys, (name, (size, fill)) in zip(("", "D", "DD", "DDD"), COVERS.items()):
+        image = shot(keys, width, BARS)
+        top, row = selected_row(image, keys)
+        cover = box(image, fill, (edge, 60, 640, 420)) or (0, 0, 0, 0)
+        covered = 0
+        for x in range(edge, 640):
+            for y in range(top, top + 60):
+                if cover[0] <= x < cover[2] and cover[1] <= y < cover[3]:
+                    covered += 1
+                    continue
+                assert row.getpixel((x, y - top)) == (END if x >= 600 else BAR), \
+                    (width, name, x, y, row.getpixel((x, y - top)))
+        shown += (640 - edge) * 60 - covered
+    # Some of the bar shows in the pane, beside the smaller covers.
+    assert shown > 0, width
+# Half see-through: blended once over what is beneath, in the pane where no
+# cover is (the first row, above the landscape cover; beneath it, the same
+# point with the small cover's row selected).
+bar(True)
+for width in (160, 320):
+    under = shot("DD", width, BARS).getpixel((500, 90))
+    blended = shot("", width, BARS).getpixel((500, 90))
+    expected = [(s * 128 + u * 127) / 255 for s, u in zip(SEE, under)]
+    assert all(abs(b - e) <= 2 for b, e in zip(blended, expected)), (width, blended, expected)
+# "clipselection": true ends the bar at the pane while a cover shows, with a
+# width or without one, then at the theme's pane: its 250 px see-through
+# background, or a 400 px one. Only the bar changes, and only there.
+bar(False)
+for width, panel in ((None, 250), (None, 400), (250, 250), (320, 250), (480, 250)):
+    Image.new("RGBA", (panel, 420), (0, 0, 0, 0)).save(BARS / "skin/preview-bg.png")
+    edge = 640 - (width or panel)
+    base = {"width": width} if width else {}
+    for extra in ({}, {"style": "rounded"}):
+        changes = 0
+        for keys in ("", "DD"):
+            top = 60 + len(keys) * 60
+            style(dict(base, **extra))
+            full = shot(keys, None, BARS)
+            style(dict(base, clipselection=True, **extra))
+            clipped = shot(keys, None, BARS)
+            found = ImageChops.difference(full, clipped).getbbox()
+            assert found is None or (found[0] >= edge and found[1] >= top and
+                                     found[3] <= top + 60), (width, panel, keys, found)
+            changes += found is not None
+            assert not box(clipped, BAR, (edge, top, 640, top + 60)), (width, panel, keys)
+            assert not box(clipped, END, (edge, top, 640, top + 60)), (width, panel, keys)
+            assert clipped.getpixel((edge - 1, top + 2)) == BAR, (width, panel, keys)
+        # The small cover leaves some of the bar in the pane to take away.
+        assert changes, (width, panel, extra)
+    # No cover: as without it. Over the preview: the whole bar, as without it.
+    style(dict(base, clipselection=True))
+    clipped = shot("DDDD", None, BARS)
+    style(base)
+    assert clipped.tobytes() == shot("DDDD", None, BARS).tobytes(), (width, panel)
+    for keys in ("", "DD"):
+        style(dict(base, selectedontop=True, clipselection=True))
+        clipped = shot(keys, None, BARS)
+        style(dict(base, selectedontop=True))
+        assert clipped.tobytes() == shot(keys, None, BARS).tobytes(), (width, panel, keys)
+# A preview background wider than 480 px, without a width, puts the cover
+# over the list: the bar is as without "clipselection", byte for byte.
+for panel in (480, 500, 640):
+    Image.new("RGBA", (panel, 420), (0, 0, 0, 0)).save(BARS / "skin/preview-bg.png")
+    differ = 0
+    for keys in ("", "D", "DD", "DDD"):
+        style({"clipselection": True})
+        clipped = shot(keys, None, BARS)
+        style(None)
+        whole = shot(keys, None, BARS)
+        if panel == 480:
+            # 160 px left: still clipped there, as with the widest width.
+            differ += clipped.tobytes() != whole.tobytes()
+            top = 60 + len(keys) * 60
+            assert not box(clipped, BAR, (160, top, 640, top + 60)), keys
+        else:
+            assert clipped.tobytes() == whole.tobytes(), (panel, keys)
+    assert differ or panel != 480
+Image.new("RGBA", (250, 420), (0, 0, 0, 0)).save(BARS / "skin/preview-bg.png")
+# Without the theme's bar: the gray fill, the whole row too, or to the pane
+# with "clipselection".
+(BARS / "skin/bg-list-s.png").unlink()
+style({"width": 320})
+target = OUT / "fill.bmp"
+subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(BARS),
+                "--fallback", str(BARS), "--system", "NES", "--elapsed", "0", "--snapshot",
+                str(target)], cwd=ROOT, check=True, timeout=30, capture_output=True)
+with Image.open(target) as image:
+    filled = image.convert("RGB")
+assert filled.getpixel((630, 75)) == (68, 68, 68), filled.getpixel((630, 75))
+assert filled.getpixel((330, 75)) == (68, 68, 68), filled.getpixel((330, 75))
+style({"width": 320, "clipselection": True})
+subprocess.run([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme", str(BARS),
+                "--fallback", str(BARS), "--system", "NES", "--elapsed", "0", "--snapshot",
+                str(target)], cwd=ROOT, check=True, timeout=30, capture_output=True)
+with Image.open(target) as image:
+    filled = image.convert("RGB")
+assert filled.getpixel((310, 62)) == (68, 68, 68), filled.getpixel((310, 62))
+assert filled.getpixel((330, 75)) != (68, 68, 68) and filled.getpixel((630, 75)) != (68, 68, 68)
 # A Favorite's mark stays clear of the pane: in the row, left of the pane's
 # edge, as it is left of the cover's 250 px without a width.
 KEYMAP = CONFIG / "keymap.json"
@@ -188,7 +310,8 @@ for panel_width in (200, 400):
             (panel_width, width, box(image, PANEL))
         assert box(image, PANEL, (0, 0, left, 480)) is None, (panel_width, width)
         if 640 - panel_width > edge:
-            gap = image.crop((edge, 60, 640 - panel_width, 420)).tobytes()
+            # Below the selected row, whose bar reaches into the pane.
+            gap = image.crop((edge, 120, 640 - panel_width, 420)).tobytes()
             assert not any(tuple(gap[i:i + 3]) == SELECTION for i in range(0, len(gap), 3))
 # Rounded: the underlay stays within the pane.
 UNDER = (0, 255, 255)
@@ -216,20 +339,22 @@ for name in list(COVERS)[:1]:
     (ROMS / "Imgs" / (name + ".png")).rename(ROMS / "Imgs" / (long_name + ".png"))
 for cache in ROMS.glob("*cache*"):
     cache.unlink()
-style({"width": 320})
 handoff = OUT / "handoff"
 handoff.mkdir()
-process = subprocess.Popen([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme",
-                            str(ONION_THEME), "--system", "NES", "--handoff-dir", str(handoff)],
-                           cwd=ROOT, env=dict(os.environ, MAINUI_VERIFY_PARTIAL="1"),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-try:
-    time.sleep(2.5)
-finally:
-    process.send_signal(signal.SIGTERM)
-    log, errors = process.communicate(timeout=10)
-assert process.returncode == 0 and "differs" not in errors, errors[-2000:]
-assert int(re.search(r"verified-partial (\d+)", log).group(1)) > 0, log[-1000:]
+for clip in (False, True):
+    style({"width": 320, "clipselection": clip})
+    process = subprocess.Popen([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme",
+                                str(ONION_THEME), "--system", "NES", "--handoff-dir",
+                                str(handoff)], cwd=ROOT,
+                               env=dict(os.environ, MAINUI_VERIFY_PARTIAL="1"),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        time.sleep(2.5)
+    finally:
+        process.send_signal(signal.SIGTERM)
+        log, errors = process.communicate(timeout=10)
+    assert process.returncode == 0 and "differs" not in errors, (clip, errors[-2000:])
+    assert int(re.search(r"verified-partial (\d+)", log).group(1)) > 0, (clip, log[-1000:])
 (CONFIG / ".romListTitleScroll").unlink()
 
 # The covers kept: with a width of 480, forty large covers in a row take

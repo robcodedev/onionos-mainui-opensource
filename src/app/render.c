@@ -760,9 +760,10 @@ int mainui_console_slot(const MainUIApp *ui)
     return ui->theme.folder ? ui->theme.folder->w : 48;
 }
 
-/* Where a list's rows end: with preview.json's "width", at the pane while it
- * shows a cover or video (shown), else at the screen's edge. Not inlined:
- * the frame's callers are large. */
+/* Where a list row's icon, title and mark end: with preview.json's "width",
+ * at the pane while it shows a cover or video (shown), else at the screen's
+ * edge. The selection bar keeps the whole row. Not inlined: the frame's
+ * callers are large. */
 static __attribute__((noinline)) int rows_width(const MainUIApp *ui, bool shown)
 {
     return ui->theme.preview_width && shown ? 640 - ui->theme.preview_width : 640;
@@ -806,27 +807,42 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
 {
     int list_origin = 0;
     bool shown = cover_shown(ui) && !over;
-    /* With preview.json's "width", the rows stop at the pane while it shows
-     * a cover or video: selection bar, icons, titles and marks. */
+    /* With preview.json's "width", a row's icon, title and mark stop at the
+     * pane while it shows a cover or video. Its selection bar keeps the
+     * whole row, as without a width: the preview, drawn later, covers it
+     * only where the preview is. With "clipselection" it ends at the pane,
+     * with or without a width; a row over the preview is never shown. */
     int list_width = rows_width(ui, shown);
     int outer = ui->config.rows <= 9 ? 20 : (ui->config.rows >= 14 ? 15 : 29 - ui->config.rows);
     int gap = ui->config.rows <= 7 ? 15 : (ui->config.rows >= 17 ? 5 : 22 - ui->config.rows);
     int y = 60 + i * ui->config.row_height;
     SDL_Rect clip = {(Sint16)list_origin, (Sint16)y, (Uint16)list_width,
                      (Uint16)ui->config.row_height};
+    int bar_width = 640;
+    int edge = mainui_preview_edge(&ui->theme);
+    /* Only where the pane leaves the 160 px the widest "width" does: with a
+     * theme's preview background wider than that, the cover lies over the
+     * list, so the bar is as without "clipselection". */
+    if (shown && ui->preview_style.clip_selection && edge >= 160) {
+        bar_width = edge > 640 ? 640 : edge;
+    }
+    SDL_Rect row = {(Sint16)list_origin, (Sint16)y, (Uint16)bar_width,
+                    (Uint16)ui->config.row_height};
     if (bound) {
         clip = intersect(clip, *bound);
+        row = intersect(row, *bound);
     }
-    SDL_SetClipRect(ui->screen, &clip);
     bool selected = ui->view.start + i == ui->view.selected;
     if (selected) {
+        SDL_SetClipRect(ui->screen, &row);
         if (ui->theme.selection) {
             blit(ui->theme.selection, ui->screen, list_origin, y);
         }
         else {
-            SDL_FillRect(ui->screen, &clip, SDL_MapRGB(ui->screen->format, 68, 68, 68));
+            SDL_FillRect(ui->screen, &row, SDL_MapRGB(ui->screen->format, 68, 68, 68));
         }
     }
+    SDL_SetClipRect(ui->screen, &clip);
     SDL_Surface *row_icon = ui->folder_rows[i] ? ui->theme.folder : ui->theme.icon;
     bool consoles = mainui_console_mode(ui) == MAINUI_CONSOLE_LIST;
     /* "list": {"folder_icon": false}: listed consoles' names start at the
