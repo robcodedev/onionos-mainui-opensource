@@ -1670,6 +1670,38 @@ static void marquee_hold(MainUIApp *ui)
     assert(!ui->marquee_held);
 }
 
+/* A full frame that asks the preview cache for no cover (Home, the
+ * console grid, a list without previews; here a list's full-screen video,
+ * which needs no theme): a cover a list or Game Info left wanted is
+ * forgotten, so idle frames are skipped again. Under Game Info, which asks
+ * for its own, it is kept. The frame ends at its snapshot, never shown. */
+static void preview_settled_off_lists(MainUIApp *ui)
+{
+    char target[] = "/tmp/mainui-settle-XXXXXX";
+    int file = mkstemp(target);
+    assert(file >= 0);
+    close(file);
+    for (int details = 0; details < 2; details++) {
+        reset(ui);
+        ui->screen = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 480, 32, 0xff0000, 0xff00, 0xff, 0);
+        ui->list_video.frame =
+            SDL_CreateRGBSurface(SDL_SWSURFACE, 64, 48, 32, 0xff0000, 0xff00, 0xff, 0);
+        assert(ui->screen && ui->list_video.frame && !ui->display);
+        ui->list_video.fullscreen = true;
+        ui->snapshot = target;
+        ui->details.open = details;
+        ui->preview.pending = true;
+        snprintf(ui->preview.key, sizeof ui->preview.key, "/Roms/Imgs/Game.png");
+        assert(!mainui_draw_frame(ui) && !ui->running);
+        assert(details ? ui->preview.pending && *ui->preview.key
+                       : !ui->preview.pending && !*ui->preview.key);
+        SDL_FreeSurface(ui->list_video.frame);
+        SDL_FreeSurface(ui->screen);
+        reset(ui);
+    }
+    unlink(target);
+}
+
 int mainui_suite_screen_events(void)
 {
     MainUIApp *ui = calloc(1, sizeof *ui);
@@ -1703,6 +1735,7 @@ int mainui_suite_screen_events(void)
     menu_chord_queued(ui);
     menu_chord_queued_after_lost(ui);
     menu_reader_order(ui);
+    preview_settled_off_lists(ui);
     free(ui);
     return 0;
 }

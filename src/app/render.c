@@ -1238,6 +1238,8 @@ static bool compose_full_frame(MainUIApp *ui)
     if (!ui->catalog_job.thread || ui->name_input.open) {
         ui->theme.footer_preview = false;
     }
+    /* Whether this frame asks the preview cache for a list's cover. */
+    bool requested = false;
     if (ui->catalog_job.thread) {
         /* Retain the previous frame until the catalog result is ready. */
     }
@@ -1450,12 +1452,9 @@ static bool compose_full_frame(MainUIApp *ui)
         ui->preview.theme_fallback = ui->theme.fallback;
         /* The first frame of a list waits briefly for its cover so it does not
          * pop in, but one slow image can never stall opening the list. With
-         * previews off, nothing is looked for, read or waited for; a load
-         * Game Info left is only collected, so idle frames are skipped. */
-        if (ui->preview_style.disabled) {
-            mainui_preview_settle(&ui->preview);
-        }
-        else {
+         * previews off, nothing is looked for, read or waited for. */
+        if (!ui->preview_style.disabled) {
+            requested = true;
             mainui_preview_request_within(
                 &ui->preview, ui->catalog, ui->library,
                 ui->library || !ui->catalog ? ui->view.selected
@@ -1497,6 +1496,13 @@ static bool compose_full_frame(MainUIApp *ui)
             mainui_draw_empty(ui->screen, &ui->theme);
         }
         draw_list_counter(ui);
+    }
+    /* A frame that asks for no cover, nor shows Game Info, which has its
+     * own: Home, the console grid or carousel, Apps, Settings, or a list
+     * with previews off. A load a list or Game Info left is only collected
+     * there, so idle frames are skipped again once it ends. */
+    if (!requested && !ui->details.open && !ui->details.media.open) {
+        mainui_preview_settle(&ui->preview);
     }
     /* Stock's popup, message and dialog windows darken the screen above the
      * footer before drawing, once however many are open. A frame kept while a

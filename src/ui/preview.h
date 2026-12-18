@@ -107,10 +107,11 @@ void mainui_preview_update(MainUIPreview *preview, MainUICatalog *catalog,
                            const MainUILibrary *library, int selected);
 /* The preview pane's left edge: 640 less preview.json's "width", else the
  * theme's preview background's edge, or 390 without one, as always. */
-/* For a list that requests no cover (preview.json's "enabled" false):
- * joins a load that has finished, keeping its picture cached, and, with
- * none running, forgets the picture wanted, so nothing holds a frame
- * and the next request, Game Info's, looks again. Starts nothing. */
+/* For a frame that requests no cover (Home, the console grid, a list
+ * with preview.json's "enabled" false): joins a load that has finished,
+ * keeping its picture cached, and, with none running, forgets the
+ * picture wanted, so nothing holds idle frames back and the next
+ * request looks again. Starts nothing. */
 void mainui_preview_settle(MainUIPreview *preview);
 
 int mainui_preview_edge(const MainUITheme *theme);
