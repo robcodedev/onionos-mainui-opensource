@@ -404,6 +404,18 @@ static __attribute__((noinline)) bool neighbor_path(MainUIPreview *preview, Main
     return found;
 }
 
+void mainui_preview_settle(MainUIPreview *preview)
+{
+    if (preview->thread && atomic_load_explicit(&preview->done, memory_order_acquire)) {
+        reap_decode(preview, "");
+    }
+    if (!preview->thread && preview->pending) {
+        preview->pending = false;
+        preview->image = NULL;
+        preview->key[0] = 0;
+    }
+}
+
 void mainui_preview_request(MainUIPreview *preview, MainUICatalog *catalog,
                             const MainUILibrary *library, int selected, bool synchronous)
 {

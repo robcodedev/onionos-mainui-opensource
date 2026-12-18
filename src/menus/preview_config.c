@@ -46,6 +46,7 @@ bool mainui_preview_style_parse(MainUIPreviewStyle *style, const char *text)
     style->width = number(root, "width", 160, 480, 0);
     style->selected_on_top = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "selectedontop"));
     style->clip_selection = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "clipselection"));
+    style->disabled = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(root, "enabled"));
     const cJSON *valign = cJSON_GetObjectItemCaseSensitive(root, "valign");
     if (cJSON_IsString(valign)) {
         style->valign = !strcmp(valign->valuestring, "top")      ? MAINUI_VALIGN_TOP

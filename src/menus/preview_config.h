@@ -22,7 +22,9 @@
  * true ends the selection bar at the pane while a cover or video shows;
  * anything else keeps the whole row. "valign", "top", "center" or
  * "bottom", places a list's cover or video in the 360 px band; anything
- * else centres it, as always. */
+ * else centres it, as always. "enabled" false turns lists' covers and
+ * inline videos off, and the rest with them; a full-screen video still
+ * plays. Anything else, as always. */
 enum {
     MAINUI_VALIGN_CENTER, /* as always */
     MAINUI_VALIGN_TOP,
@@ -37,6 +39,7 @@ typedef struct {
     bool selected_on_top; /* "selectedontop": true */
     bool clip_selection;  /* "clipselection": true */
     uint8_t valign;       /* "valign": MAINUI_VALIGN_* */
+    bool disabled;        /* "enabled": false; zero, previews on */
 } MainUIPreviewStyle;
 
 /* Parse text (NULL: the defaults). False, with the defaults, when it is not

@@ -95,6 +95,30 @@ int main(int argc, char **argv)
     }
     assert(!preview->image && !preview->pending && preview->clock);
     mainui_preview_close(preview);
+
+    /* A list without previews (preview.json's "enabled" false) only settles
+     * what Game Info left: a load still running is left to finish; once
+     * done it is joined and nothing is wanted, so idle frames are skipped,
+     * and Game Info's next request finds the picture again. */
+    snprintf(path, sizeof path, "%s/small.png", argv[1]);
+    mainui_preview_request(preview, catalog, NULL, 0, false);
+    assert(preview->thread && preview->pending);
+    /* Still loading, untouched; done already (a 1x1 picture can be), as
+     * below. */
+    mainui_preview_settle(preview);
+    assert(preview->thread ? preview->pending : !preview->pending && !*preview->key);
+    started = SDL_GetTicks();
+    while (preview->thread && !atomic_load(&preview->done)) {
+        assert(SDL_GetTicks() - started < 5000);
+        SDL_Delay(1);
+    }
+    mainui_preview_settle(preview);
+    assert(!preview->thread && !preview->pending && !preview->image && !*preview->key);
+    mainui_preview_settle(preview);
+    assert(!preview->thread && !preview->pending);
+    mainui_preview_request(preview, catalog, NULL, 0, false);
+    assert(preview->image && !preview->thread && !preview->pending);
+    mainui_preview_close(preview);
     free(preview);
     free(catalog);
 

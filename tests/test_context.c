@@ -218,6 +218,29 @@ static void preview_styles(void)
         assert(mainui_preview_top(tops_at[i].height, &style) == tops_at[i].top);
     }
     assert(mainui_preview_top(201, NULL) == 139);
+
+    /* "enabled": only false turns previews off; missing, true or anything
+     * else, on. The rest is read as always, kept for when it is on. */
+    static const struct {
+        const char *text;
+        bool disabled;
+    } enables[] = {{"{\"enabled\": false}", true},
+                   {"{\"enabled\": false, \"width\": 320, \"valign\": \"top\"}", true},
+                   {"{\"enabled\": true}", false},
+                   {"{\"enabled\": 0}", false},
+                   {"{\"enabled\": \"false\"}", false},
+                   {"{\"enabled\": null}", false},
+                   {"{\"Enabled\": false}", false},
+                   {"{}", false}};
+
+    for (size_t i = 0; i < sizeof enables / sizeof *enables; i++) {
+        assert(mainui_preview_style_parse(&style, enables[i].text) &&
+               style.disabled == enables[i].disabled);
+    }
+    assert(mainui_preview_style_parse(
+               &style, "{\"enabled\": false, \"width\": 320, \"valign\": \"top\"}") &&
+           style.width == 320 && style.valign == MAINUI_VALIGN_TOP);
+    assert(mainui_preview_style_parse(&style, NULL) && !style.disabled);
     /* Out of range, fractional or not numbers, and bad colors: defaults. */
     static const char *const bad[] = {
         "{\"style\": \"rounded\", \"radius\": 25, \"padding\": 17, \"opacity\": 101}",

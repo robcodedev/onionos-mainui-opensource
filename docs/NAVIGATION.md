@@ -269,6 +269,7 @@ A file named `preview.json` in `.tmp_update/config` sets how covers and inline v
 | `selectedontop` | the selected row drawn over the preview | `true`, `false` | `false` |
 | `clipselection` | the selection bar ending at the preview | `true`, `false` | `false` |
 | `valign` | where the cover or video sits, up or down | `top`, `center`, `bottom` | `center` |
+| `enabled` | covers and video previews in lists at all | `true`, `false` | `true` |
 
 With `"rounded"`, a semi-transparent rounded rectangle of that color lies behind the picture, `padding` px larger each side, its corners `radius + padding`.
 The picture's own corners are rounded by `radius`, at most half its shorter side. The cover keeps its place, size and transparency; the underlay shows only through transparent parts, and stays within the preview area, never over the list, header or footer.
@@ -276,6 +277,19 @@ Both follow the cover's visible part: the smallest rectangle around its pixels t
 It is a rectangle, not the artwork's outline, so a panel with corners of its own keeps them, and the padding can still leave a border around it.
 `radius` 0 keeps square corners and `opacity` 0 draws no underlay; both 0 is classic. A missing, invalid or out-of-range value keeps its default, and a missing or malformed file is classic.
 A video preview gets the underlay but keeps square corners, so that its frames still draw as fast as without the style. Nothing changes for full-screen video, Game Info, the console grid and carousel, or the small console pictures.
+
+### Lists without previews
+
+`"enabled": false` in `preview.json` turns the lists' covers and inline video previews off: no cover, no inline video and no preview background, beside the rows or behind the footer. MainUI does not look for or read the pictures either.
+A full-screen video preview, set in `.romListVideoPreview`, needs no pane and still plays after its delay; once closed, the list is as before, without a cover.
+
+```json
+{ "enabled": false }
+```
+
+The lists look as they would if no game had a cover: titles have the whole width, and a Favorite's mark sits at the right edge, with or without `.romListDynamicFavPos`.
+The other keys in `preview.json` and `.romListVideoPreview` stay as they are and apply again once `enabled` is `true` or gone.
+Game Info, its media gallery, Saved Games, Apps, and the console grid and carousel keep their pictures. In consoles shown as a list, the consoles have no cover, as with `"list": {"thumbs": false}` in `console-view.json`.
 
 ### Preview width
 

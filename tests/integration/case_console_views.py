@@ -440,6 +440,15 @@ for actions in ("", "DDD"):
     assert covered in (THUMB[0], DEFAULT) and bare_cover not in THUMB + [DEFAULT], actions
 assert (bytes_of(capture(setting=NO_COVERS))
         == bytes_of(capture(setting=NO_COVERS.replace("/mnt/SDCARD/Thumbs", "none"))))
+# preview.json's "enabled": false: the list as without its covers; the
+# carousel and the grid keep theirs.
+(CONFIG / "preview.json").write_text('{"enabled": false}')
+for actions in ("", "DDD"):
+    assert (bytes_of(capture(actions, setting=LIST))
+            == bytes_of(capture(actions, setting=NO_COVERS))), actions
+off = (bytes_of(capture("RRR", setting=WITH)), bytes_of(capture()))
+(CONFIG / "preview.json").unlink()
+assert off == (bytes_of(capture("RRR", setting=WITH)), bytes_of(capture()))
 NO_LIST_COVERS = WITH[:-1] + ', "list": {"thumbs": false}}'
 assert colour_at(capture(setting=NO_LIST_COVERS), 320) == THUMB[0]
 (THUMBS / "_default.png").unlink()

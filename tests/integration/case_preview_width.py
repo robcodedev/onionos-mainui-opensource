@@ -384,8 +384,10 @@ for cache in ROMS.glob("*cache*"):
     cache.unlink()
 handoff = OUT / "handoff"
 handoff.mkdir()
-for clip, valign in ((False, "center"), (True, "center"), (False, "bottom")):
-    style({"width": 320, "clipselection": clip, "valign": valign})
+# Previews off too ("enabled": false): the title's whole row.
+for clip, valign, on in ((False, "center", True), (True, "center", True),
+                         (False, "bottom", True), (True, "top", False)):
+    style({"width": 320, "clipselection": clip, "valign": valign, "enabled": on})
     process = subprocess.Popen([str(BUILD / "MainUI-dev"), "--sd-root", str(SD), "--theme",
                                 str(ONION_THEME), "--system", "NES", "--handoff-dir",
                                 str(handoff)], cwd=ROOT,

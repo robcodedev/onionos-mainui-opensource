@@ -270,13 +270,18 @@ static void draw_list_counter(MainUIApp *ui)
 
 /* The selected game's video in place of its cover (.romListVideoPreview):
  * started once the selection has stayed for the delay, and stopped by any
- * change of selection or screen. Only on a list with nothing over it. Not
- * inlined: mainui_prepare_frame()'s stack is large. */
+ * change of selection or screen. Only on a list with nothing over it, and,
+ * with preview.json's "enabled" false, only full-screen. Not inlined:
+ * mainui_prepare_frame()'s stack is large. */
 static __attribute__((noinline)) void update_list_video(MainUIApp *ui)
 {
     MainUIListVideo *preview = &ui->list_video;
     Uint32 now = SDL_GetTicks();
-    int delay = ui->config.video_preview_delay;
+    /* Previews off: no inline video, as without .romListVideoPreview, which
+     * stays as it is; a full-screen one, which needs no pane, still plays. */
+    int delay = ui->preview_style.disabled && !ui->config.video_preview_fullscreen
+                    ? -1
+                    : ui->config.video_preview_delay;
     bool list = delay >= 0 && !ui->home && !ui->apps && ui->catalog &&
                 (ui->library || ui->catalog->depth) && !ui->details.open && !ui->settings_open &&
                 !ui->settings_page.open && !ui->language_open && !ui->context_open &&
@@ -732,10 +737,13 @@ static Uint32 list_elapsed(const MainUIApp *ui)
                           : mainui_marquee_elapsed(ui, SDL_GetTicks());
 }
 
-/* Whether a cover, or a video in its place, is shown: titles stop at it. */
+/* Whether a cover, or a video in its place, is shown: titles stop at it.
+ * With preview.json's "enabled" false, never: Game Info's cover, kept in
+ * the same cache, stays out of the list. */
 static bool cover_shown(const MainUIApp *ui)
 {
-    return ui->preview.image || (ui->list_video.frame && !ui->list_video.fullscreen);
+    return !ui->preview_style.disabled &&
+           (ui->preview.image || (ui->list_video.frame && !ui->list_video.fullscreen));
 }
 
 /* A list's tall preview background runs on behind the footer: only while a
@@ -771,10 +779,15 @@ static __attribute__((noinline)) int rows_width(const MainUIApp *ui, bool shown)
 
 /* How far left of the screen's edge a Favorite's mark keeps: clear of the
  * pane while it shows a cover or video, else of stock's 250 px cover; with
- * a spacer icon only of the pane the rows stop at. Not inlined, as
- * rows_width(). */
+ * a spacer icon only of the pane the rows stop at; with previews off, none.
+ * Not inlined, as rows_width(). */
 static __attribute__((noinline)) int mark_origin(const MainUIApp *ui, bool spacer, bool shown)
 {
+    /* Previews off: no pane ever shows, so the mark keeps the right edge,
+     * .romListDynamicFavPos or not. */
+    if (ui->preview_style.disabled) {
+        return 0;
+    }
     if (spacer) {
         return 640 - rows_width(ui, shown);
     }
@@ -1436,14 +1449,21 @@ static bool compose_full_frame(MainUIApp *ui)
         ui->preview.theme_consoles = ui->console_view.hide_list_thumbs ? "" : ui->theme.consoles;
         ui->preview.theme_fallback = ui->theme.fallback;
         /* The first frame of a list waits briefly for its cover so it does not
-         * pop in, but one slow image can never stall opening the list. */
-        mainui_preview_request_within(&ui->preview, ui->catalog, ui->library,
-                                      ui->library || !ui->catalog
-                                          ? ui->view.selected
-                                          : mainui_browser_index(ui->catalog, ui->view.selected),
-                                      ui->snapshot            ? MAINUI_PREVIEW_WAIT_FOREVER
-                                      : ui->preview_sync_once ? 80
-                                                              : 0);
+         * pop in, but one slow image can never stall opening the list. With
+         * previews off, nothing is looked for, read or waited for; a load
+         * Game Info left is only collected, so idle frames are skipped. */
+        if (ui->preview_style.disabled) {
+            mainui_preview_settle(&ui->preview);
+        }
+        else {
+            mainui_preview_request_within(
+                &ui->preview, ui->catalog, ui->library,
+                ui->library || !ui->catalog ? ui->view.selected
+                                            : mainui_browser_index(ui->catalog, ui->view.selected),
+                ui->snapshot            ? MAINUI_PREVIEW_WAIT_FOREVER
+                : ui->preview_sync_once ? 80
+                                        : 0);
+        }
         ui->preview_sync_once = false;
         /* Snapshots load the visible row pictures now; MainUI on its worker. */
         if (consoles && ui->console_view.row_icon == MAINUI_ROW_ICON_CONSOLE) {
@@ -1459,9 +1479,11 @@ static bool compose_full_frame(MainUIApp *ui)
         }
         /* Row clips must never leak into the next frame's header/background. */
         SDL_SetClipRect(ui->screen, NULL);
-        mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen,
-                                  ui->list_video.fullscreen ? NULL : ui->list_video.frame,
-                                  &ui->preview_style);
+        if (!ui->preview_style.disabled) {
+            mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen,
+                                      ui->list_video.fullscreen ? NULL : ui->list_video.frame,
+                                      &ui->preview_style);
+        }
         /* "selectedontop": the selected row last, over the preview, once. */
         if (over >= 0) {
             draw_list_row(ui, over, elapsed, NULL, true);
@@ -1727,8 +1749,10 @@ static void draw_partial(MainUIApp *ui, bool row_area, bool cover_area)
             }
         }
         SDL_SetClipRect(ui->screen, area);
-        mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen, ui->list_video.frame,
-                                  &ui->preview_style);
+        if (!ui->preview_style.disabled) {
+            mainui_preview_draw_image(&ui->preview, &ui->theme, ui->screen, ui->list_video.frame,
+                                      &ui->preview_style);
+        }
         if (over >= 0 && intersect(over_row, *area).h) {
             draw_list_row(ui, over, elapsed, area, true);
         }

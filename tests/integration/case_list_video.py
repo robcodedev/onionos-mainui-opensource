@@ -158,6 +158,41 @@ tall = shot("DD", elapsed=60000)
 assert fullscreen(tall) and tall.getpixel((199, 240)) == (0, 0, 0)
 assert tall.getpixel((201, 240)) == FRAME0 and tall.getpixel((439, 240)) == FRAME0
 assert tall.getpixel((441, 240)) == (0, 0, 0)
+# preview.json's "enabled": false: no cover and no inline video, nor
+# anything of either; a full-screen video, which needs no pane, still plays
+# after its delay, tall ones fitted too, and B leaves the bare list without
+# playing it again; another game plays its own. .romListVideoPreview stays
+# as it is.
+(CONFIG / "preview.json").write_text('{"enabled": false}')
+
+
+def bare(image):
+    return not cover_shown(image) and not any(
+        image.getpixel((x, y)) == FRAME0 for x in range(0, 640, 4) for y in range(0, 480, 4))
+
+
+setting("0")
+for actions in ("", "DD"):
+    assert bare(shot(actions, elapsed=60000)), actions
+assert SETTING.read_text() == "0"
+setting("500,fullscreen")
+assert bare(shot(elapsed=499))
+assert fullscreen(shot(elapsed=500))
+setting("0,fullscreen")
+assert bare(shot(elapsed=99)) and fullscreen(shot(elapsed=100))
+setting("0 fullscreen")
+tall = shot("DD", elapsed=60000)
+assert fullscreen(tall) and tall.getpixel((199, 240)) == (0, 0, 0)
+assert tall.getpixel((441, 240)) == (0, 0, 0)
+closed = shot("B", elapsed=60000)
+assert bare(closed) and closed.tobytes() == shot(elapsed=0).tobytes()
+assert fullscreen(shot("BDD", elapsed=60000))
+assert not fullscreen(shot("R", elapsed=60000))
+assert SETTING.read_text() == "0 fullscreen"
+(CONFIG / "preview.json").unlink()
+assert video_box(shot(elapsed=60000))
+setting("0 fullscreen")
+assert fullscreen(shot("DD", elapsed=60000))
 # B closes it and stays in the list, with the cover, without playing it again;
 # held (no release between) it does nothing more; released and pressed again
 # it leaves the list as B does.
