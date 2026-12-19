@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #undef main
 
 typedef struct {
@@ -138,6 +139,42 @@ static bool info_cpu(void *context, uint64_t *mhz)
     return true;
 }
 
+/* A Wi-Fi program, and what it starts, never gets LD_PRELOAD: RedOnion's
+ * network check restarts daemons with libpadsp.so mapped. Everything else
+ * in the environment is passed on, and MainUI's own is left as it was. */
+static void wifi_environment(void)
+{
+    char dir[] = "/tmp/mainui-wifi-env-XXXXXX";
+    assert(mkdtemp(dir));
+    char script[1024];
+    snprintf(script, sizeof script,
+             "env > %s/child; /bin/sh -c 'env > %s/grandchild'; "
+             "test \"$MAINUI_TEST_KEPT\" = kept",
+             dir, dir);
+    char *arguments[] = {"/bin/sh", "-c", script, NULL};
+    assert(!setenv("LD_PRELOAD", "/nonexistent/libpadsp.so", 1));
+    assert(!setenv("MAINUI_TEST_KEPT", "kept", 1));
+    assert(!setenv("LD_PRELOAD_NOT", "kept", 1));
+    assert(mainui_device_wifi_program(arguments, (MainUICancel){0}));
+    assert(!strcmp(getenv("LD_PRELOAD"), "/nonexistent/libpadsp.so"));
+    const char *names[] = {"child", "grandchild"};
+    for (size_t i = 0; i < 2; i++) {
+        char file[1024];
+        snprintf(file, sizeof file, "%s/%s", dir, names[i]);
+        char *text = mainui_read_text(file, 1 << 20);
+        assert(text);
+        assert(!strstr(text, "\nLD_PRELOAD=") && strncmp(text, "LD_PRELOAD=", 11));
+        assert(strstr(text, "MAINUI_TEST_KEPT=kept") && strstr(text, "LD_PRELOAD_NOT=kept"));
+        assert(strstr(text, "PATH="));
+        free(text);
+        unlink(file);
+    }
+    unsetenv("LD_PRELOAD");
+    unsetenv("MAINUI_TEST_KEPT");
+    unsetenv("LD_PRELOAD_NOT");
+    rmdir(dir);
+}
+
 static void about_readings(void)
 {
     MainUIDeviceAdapter adapter = {.backend = DEVICE_ONION, .runtime = "/runtime"};
@@ -187,6 +224,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2);
     about_readings();
+    wifi_environment();
     /* axp_test's line, as stock MainUI reads it: 2 and 3 are charging. */
     assert(mainui_axp_charging("{\"battery\":87, \"voltage\":4100, \"charging\":3}"));
     assert(mainui_axp_charging("{\"battery\":99, \"voltage\":4180, \"charging\":2}"));

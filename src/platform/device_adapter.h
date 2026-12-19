@@ -54,6 +54,10 @@ bool mainui_wifi_off_done(bool down, bool powered_off, bool present);
 bool mainui_device_refresh(MainUIDeviceAdapter *, MainUICancel);
 bool mainui_device_wifi_enable(MainUIDeviceAdapter *, bool enabled, MainUICancel);
 bool mainui_device_scan(MainUIDeviceAdapter *, MainUICancel);
+/* Runs a program as Wi-Fi's are run (also for tests): MainUI's environment
+ * without LD_PRELOAD, standard streams on /dev/null, at most 3 s. True when
+ * it exits with status 0. */
+bool mainui_device_wifi_program(char *const arguments[], MainUICancel);
 bool mainui_device_power_off(const MainUIDeviceAdapter *);
 /* Apply the Onion backlight curve, or write a simulated duty_cycle for tests. */
 /* Update the stock keymon shared-memory value before notifying its reader. */

@@ -221,6 +221,31 @@ static bool program_path(char out[4096], const char *program)
     }
 }
 
+/* MainUI's environment for a Wi-Fi program: without LD_PRELOAD. MainUI may
+ * be started with libpadsp.so preloaded; daemons that inherit it have it
+ * mapped, and RedOnion's network check then kills and restarts them, the
+ * DHCP client without MainUI's options. Pointers into environ, so only the
+ * array is freed; NULL if it cannot be made. */
+static char **wifi_environment(void)
+{
+    size_t count = 0;
+    while (environ[count]) {
+        ++count;
+    }
+    char **kept = malloc((count + 1) * sizeof *kept);
+    if (!kept) {
+        return NULL;
+    }
+    size_t n = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (strncmp(environ[i], "LD_PRELOAD=", 11)) {
+            kept[n++] = environ[i];
+        }
+    }
+    kept[n] = NULL;
+    return kept;
+}
+
 static bool wifi_program(char *const arguments[], MainUICancel cancel)
 {
     if (mainui_cancelled(cancel)) {
@@ -245,8 +270,13 @@ static bool wifi_program(char *const arguments[], MainUICancel cancel)
     sigset_t empty;
     sigemptyset(&reset.sa_mask);
     sigemptyset(&empty);
+    char **environment = wifi_environment();
+    if (!environment) {
+        return false;
+    }
     int null = open("/dev/null", O_RDWR | O_CLOEXEC);
     if (null < 0) {
+        free(environment);
         return false;
     }
     pid_t child = fork();
@@ -268,10 +298,11 @@ static bool wifi_program(char *const arguments[], MainUICancel cancel)
                 close(fd);
             }
         }
-        execve(executable, arguments, environ);
+        execve(executable, arguments, environment);
         _exit(127);
     }
     close(null);
+    free(environment);
     if (child < 0) {
         return false;
     }
@@ -389,6 +420,11 @@ static bool wifi_dhcp(MainUICancel cancel, bool restart)
         "if udhcpc --help 2>&1 | grep -q -- '-A'; then set -- -T 1 -t 10 -A 3; fi; "
         "udhcpc -i wlan0 -s /etc/init.d/udhcpc.script \"$@\" &",
         NULL};
+    return wifi_program(arguments, cancel);
+}
+
+bool mainui_device_wifi_program(char *const arguments[], MainUICancel cancel)
+{
     return wifi_program(arguments, cancel);
 }
 
