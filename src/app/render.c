@@ -812,6 +812,26 @@ static __attribute__((noinline)) int row_over(const MainUIApp *ui)
     return row;
 }
 
+/* Row i's label on the selection bar: in list.selectedcolor, a copy of the
+ * cached one made once for the row and dropped with the page's labels; the
+ * cached one itself where the color is the list's, or no copy can be made.
+ * Not inlined, as rows_width(). */
+static __attribute__((noinline)) SDL_Surface *selected_label(MainUIApp *ui, int i)
+{
+    SDL_Color want = ui->theme.selected_color, color = ui->theme.color;
+    if (!ui->labels[i] || (want.r == color.r && want.g == color.g && want.b == color.b)) {
+        return ui->labels[i];
+    }
+    if (!ui->selected_label || ui->selected_label_row != i) {
+        if (ui->selected_label) {
+            SDL_FreeSurface(ui->selected_label);
+        }
+        ui->selected_label = mainui_text_recolor(ui->labels[i], want);
+        ui->selected_label_row = i;
+    }
+    return ui->selected_label ? ui->selected_label : ui->labels[i];
+}
+
 /* One list row, clipped to its own rectangle and to bound when given. Shared
  * by full and partial frames so both compose the row identically. over: the
  * selected row drawn over the preview (row_over()), laid out as if none
@@ -922,7 +942,8 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
                          (Sint16)(y + (ui->config.row_height - source.h) / 2), 0, 0};
         SDL_BlitSurface(row_icon, &source, ui->screen, &dest);
     }
-    SDL_Surface *label = !selected && ui->highlighted[i] ? ui->highlighted[i] : ui->labels[i];
+    SDL_Surface *label =
+        !selected ? ui->highlighted[i] ? ui->highlighted[i] : ui->labels[i] : selected_label(ui, i);
     if (!label) {
         return;
     }
@@ -1333,6 +1354,10 @@ static bool compose_full_frame(MainUIApp *ui)
             ui->labels_consoles = consoles;
         }
         if (ui->cached_start != ui->view.start) {
+            if (ui->selected_label) {
+                SDL_FreeSurface(ui->selected_label);
+                ui->selected_label = NULL;
+            }
             for (int i = 0; i < 20; i++) {
                 if (ui->labels[i]) {
                     SDL_FreeSurface(ui->labels[i]);

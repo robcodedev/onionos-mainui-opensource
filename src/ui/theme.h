@@ -189,6 +189,9 @@ typedef struct {
      * the list's consoles, or "" when it has none. */
     char consoles[4096];
     SDL_Color color;
+    /* list.selectedcolor: text on the selected row of a list drawn with the
+     * selection bar, its value too; else `color`. */
+    SDL_Color selected_color;
     /* list.valuecolor: Settings values on unselected rows, else `color`. */
     SDL_Color value_color;
     /* list.arrows "selected": a value's arrows only on the selected row. */
@@ -262,6 +265,9 @@ SDL_Surface *mainui_theme_header_badge(MainUITheme *theme);
  * skin/header/consoles/sfc.png), exactly 32x32, drawn without a badge; from
  * the profile's skin or the theme as above. Decoded once per console. */
 SDL_Surface *mainui_theme_header_console(MainUITheme *theme, const char *name);
+/* A copy of text rendered blended in one color (TTF_RenderUTF8_Blended):
+ * the same shapes in `color`. NULL if it cannot be made. */
+SDL_Surface *mainui_text_recolor(SDL_Surface *text, SDL_Color color);
 SDL_Surface *mainui_theme_text(MainUITheme *, TTF_Font *, const char *, SDL_Color);
 SDL_Surface *mainui_theme_popup_background(MainUITheme *theme, int rows);
 SDL_Surface *mainui_theme_popup_selection(MainUITheme *theme);

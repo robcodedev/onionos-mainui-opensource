@@ -58,8 +58,8 @@ void mainui_draw_setting_value(SDL_Surface *screen, MainUITheme *theme, const ch
             mainui_blit(screen, right, 640 - right_width - 40, y + (60 - right->h) / 2);
         }
     }
-    SDL_Surface *text = TTF_RenderUTF8_Blended(theme->menu_font, shown,
-                                               selected ? theme->color : theme->value_color);
+    SDL_Surface *text = TTF_RenderUTF8_Blended(
+        theme->menu_font, shown, selected ? theme->selected_color : theme->value_color);
     if (!text) {
         return;
     }
@@ -127,7 +127,8 @@ void mainui_draw_settings(SDL_Surface *screen, MainUITheme *theme,
             SDL_Rect label = {0, (Sint16)y, (Uint16)(lane > 0 ? lane : 0), 60};
             SDL_SetClipRect(screen, &label);
         }
-        mainui_label(screen, theme->menu_font, theme->color,
+        mainui_label(screen, theme->menu_font,
+                     i == settings->selected ? theme->selected_color : theme->color,
                      mainui_stock_setting_label(settings->rows[i]), text_x,
                      y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
         SDL_SetClipRect(screen, &clip);
@@ -272,14 +273,15 @@ static void mark_icons(MainUITheme *theme, MainUICatalog *apps, const MainUIView
 
 /* The selected app's description, wider than its lane: it scrolls as a
  * long ROM-list title does, after the delay, rolling round or bouncing. It
- * is in the list color, as the selected description is. */
+ * is in the selected row's color, as the selected description is. */
 static void scroll_description(SDL_Surface *screen, MainUITheme *theme, const char *description,
                                int x, int y, int width, const SDL_Rect *bound,
                                MainUIAppsScroll *scroll)
 {
-    SDL_Surface *text = mainui_theme_text(theme, theme->menu_font, description, theme->color);
+    SDL_Surface *text =
+        mainui_theme_text(theme, theme->menu_font, description, theme->selected_color);
     if (!text || width <= 0 || text->w <= width) {
-        mainui_label(screen, theme->menu_font, theme->color, description, x, y + 45);
+        mainui_label(screen, theme->menu_font, theme->selected_color, description, x, y + 45);
         return;
     }
     scroll->animate = true;
@@ -361,17 +363,18 @@ static void app_row(SDL_Surface *screen, MainUITheme *theme, MainUICatalog *apps
     /* With a description the title sits 30 px above it, not stock's 25,
      * so larger theme fonts keep the two apart. */
     bool description = app->description && *app->description;
-    mainui_label(screen, theme->menu_font, theme->color, app->label, x,
+    mainui_label(screen, theme->menu_font,
+                 i == view->selected ? theme->selected_color : theme->color, app->label, x,
                  description ? y + 15 : y + (90 - TTF_FontHeight(theme->menu_font)) / 2);
     if (description && i == view->selected && scroll && scroll->enabled) {
         scroll_description(screen, theme, app->description, x, y, end - x, bound, scroll);
     }
     else if (description) {
-        /* grid.color on other rows; on the highlight, the list color that
-         * the app's name already uses there, so it stays readable. */
+        /* grid.color on other rows; on the highlight, the selected row's
+         * color that the app's name uses there, so it stays readable. */
         mainui_label(screen, theme->menu_font,
-                     i == view->selected ? theme->color : theme->grid_color[0], app->description, x,
-                     y + 45);
+                     i == view->selected ? theme->selected_color : theme->grid_color[0],
+                     app->description, x, y + 45);
     }
 }
 
@@ -819,8 +822,9 @@ void mainui_draw_languages(SDL_Surface *screen, MainUITheme *theme, const MainUI
         if (i == list->selected) {
             mainui_blit(screen, selection, 0, y);
         }
-        mainui_label(screen, theme->menu_font, theme->color, list->entries[i].name, 20,
-                     y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
+        mainui_label(screen, theme->menu_font,
+                     i == list->selected ? theme->selected_color : theme->color,
+                     list->entries[i].name, 20, y + (60 - TTF_FontHeight(theme->menu_font)) / 2);
     }
     SDL_SetClipRect(screen, NULL);
 }

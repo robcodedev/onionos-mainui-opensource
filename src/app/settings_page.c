@@ -558,14 +558,15 @@ static void draw_about(const MainUISettingsPage *page, SDL_Surface *screen, Main
         }
         TTF_SizeUTF8(theme->menu_font, value, &value_width, NULL);
         int text_y = y + (60 - TTF_FontHeight(theme->menu_font)) / 2;
-        mainui_label(screen, theme->menu_font, theme->color, label, 20, text_y);
+        SDL_Color color = i == page->selected ? theme->selected_color : theme->color;
+        mainui_label(screen, theme->menu_font, color, label, 20, text_y);
         int left = 20 + label_width;
         if (left < 620) {
             clip.x = (Sint16)left;
             clip.w = (Uint16)(620 - left);
             SDL_SetClipRect(screen, &clip);
             mainui_label(screen, theme->menu_font,
-                         i == page->selected ? theme->color : theme->value_color, value,
+                         i == page->selected ? theme->selected_color : theme->value_color, value,
                          620 - value_width, text_y);
         }
     }
@@ -645,10 +646,12 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
         /* Centred on the row, as on Settings and Display. Stock's fixed
          * y + 12 for Wi-Fi left its text 3 to 4 px high with most fonts. */
         int text_y = y + (60 - TTF_FontHeight(theme->menu_font)) / 2;
+        SDL_Color color =
+            i == page->selected && page->kind != SET_ABOUT ? theme->selected_color : theme->color;
         if (page->kind == SET_WIFI && i > 0) {
             SDL_Rect label_clip = {20, (Sint16)y, 430, 60};
             SDL_SetClipRect(screen, &label_clip);
-            mainui_label(screen, theme->menu_font, theme->color, label, 20, text_y);
+            mainui_label(screen, theme->menu_font, color, label, 20, text_y);
             SDL_SetClipRect(screen, &clip);
             /* Stock thresholds, but fix stock's weak-signal full-bars list bug. */
             int level = page->network_signal[i - 1];
@@ -667,13 +670,13 @@ void mainui_settings_page_draw(const MainUISettingsPage *page, SDL_Surface *scre
             }
         }
         else {
-            mainui_label(screen, theme->menu_font, theme->color, label, 20, text_y);
+            mainui_label(screen, theme->menu_font, color, label, 20, text_y);
         }
         if (page->kind == SET_DISPLAY || (page->kind == SET_WIFI && i == 0)) {
             mainui_draw_setting_value(screen, theme, value, y, text_y, i == page->selected);
         }
         else {
-            mainui_label(screen, theme->menu_font, theme->color, value, 320, text_y);
+            mainui_label(screen, theme->menu_font, color, value, 320, text_y);
         }
     }
     SDL_SetClipRect(screen, NULL);

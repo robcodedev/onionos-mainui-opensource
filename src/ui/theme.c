@@ -144,6 +144,41 @@ static bool text_fits(TTF_Font *font, const char *text)
            width <= 8192 && height <= 256 && (size_t)width * (size_t)height <= 262144;
 }
 
+SDL_Surface *mainui_text_recolor(SDL_Surface *text, SDL_Color color)
+{
+    if (!text || text->format->BytesPerPixel != 4 || !text->format->Amask) {
+        return NULL;
+    }
+    const SDL_PixelFormat *format = text->format;
+    SDL_Surface *copy =
+        SDL_CreateRGBSurface(SDL_SWSURFACE | SDL_SRCALPHA, text->w, text->h, 32, format->Rmask,
+                             format->Gmask, format->Bmask, format->Amask);
+    if (!copy) {
+        return NULL;
+    }
+    /* Blended text is one color throughout, its shapes in the alpha. */
+    Uint32 rgb = SDL_MapRGBA(copy->format, color.r, color.g, color.b, 0) & ~format->Amask;
+    if (SDL_LockSurface(text) != 0) {
+        SDL_FreeSurface(copy);
+        return NULL;
+    }
+    if (SDL_LockSurface(copy) != 0) {
+        SDL_UnlockSurface(text);
+        SDL_FreeSurface(copy);
+        return NULL;
+    }
+    for (int y = 0; y < text->h; ++y) {
+        const Uint32 *from = (const Uint32 *)((const Uint8 *)text->pixels + y * text->pitch);
+        Uint32 *to = (Uint32 *)((Uint8 *)copy->pixels + y * copy->pitch);
+        for (int x = 0; x < text->w; ++x) {
+            to[x] = (from[x] & format->Amask) | rgb;
+        }
+    }
+    SDL_UnlockSurface(copy);
+    SDL_UnlockSurface(text);
+    return copy;
+}
+
 SDL_Surface *mainui_theme_text(MainUITheme *theme, TTF_Font *font, const char *text,
                                SDL_Color color)
 {
@@ -879,6 +914,12 @@ bool mainui_theme_open_sd(MainUITheme *t, const char *dir, const char *base, con
     /* Settings values on unselected rows; without a valid color, the list's
      * own, whatever it is: no grey is chosen for the theme. */
     t->value_color = theme_color(list, "valuecolor", t->color);
+    /* Exactly #RRGGBB: anything else keeps the selected row as it was. */
+    const char *selected = json_string(list, "selectedcolor");
+    t->selected_color =
+        selected && strlen(selected) == 7 && strspn(selected + 1, "0123456789abcdefABCDEF") == 6
+            ? theme_color(list, "selectedcolor", t->color)
+            : t->color;
     const char *arrows = json_string(list, "arrows");
     t->arrows_selected = arrows && !strcmp(arrows, "selected");
     /* A sentinel fallback tells a valid colour from a missing or bad one. */

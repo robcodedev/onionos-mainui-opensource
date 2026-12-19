@@ -32,7 +32,7 @@ A stock theme works unchanged: everything below is optional, and each step stand
    - `consoles/small-src/<name>.png` and `consoles/small-src/_default.png`: masters for the console list's small row pictures, which are drawn unscaled and so are generated for the row count. Never ship `consoles/small/`.
 4. **Not the theme's:** `console-view.json` (Games and Expert as grid, carousel or list, `carousel.scale`, `row_icon`), the row count and the alternative footer are the user's choices, in Onion's configuration. A theme cannot set them; design for all of them.
 5. **Check before release:**
-   - `list.color` is readable on the selection bar: `list.selectedcolor` is not used ([List colours](#list-colours)).
+   - The selected row's text is readable on the selection bar: `list.selectedcolor`, or `list.color` without it ([List colours](#list-colours)).
    - `total.color` and `grid.color` are readable on `pop-bg.png`, the classic dialog.
    - Borders and icons at 6 rows and at 20 ([Safe margins and borders](#safe-margins-and-borders)).
    - The fonts have the characters of the languages offered ([Fonts and languages](#fonts-and-languages)).
@@ -84,8 +84,16 @@ Keys are lowercase, as in `list`. Themes made for earlier versions can keep `ico
 
 ## List colours
 
-All list rows, including the selected one, use `list.color`. `list.selectedcolor` has no effect on list rows in stock MainUI, with one exception: stock draws the first row of its Wi-Fi screen (the on/off toggle) in that colour.
-Open MainUI does not read `list.selectedcolor` at all, so its Wi-Fi toggle row uses `list.color` like every other row. This differs from stock on purpose: themes set `list.selectedcolor` without that one row in mind, and it can clash with the rest of the list. Make sure `list.color` is readable on the selection background.
+List rows use `list.color`. The selected row of a list drawn with the selection bar uses `list.selectedcolor` when it is a `#RRGGBB` color, so a light bar can have dark text:
+
+```json
+"list": { "color": "#FFFFFF", "selectedcolor": "#181818" }
+```
+
+That covers game lists (also a title while it scrolls), consoles shown as a list, Settings and its pages with the selected row's value, Apps as a list with the selected app's description, the context menu and Change language.
+Unselected Settings values keep `list.valuecolor`, and the grids keep `grid.selectedcolor`. Titles, footers, Game Info and icons are not affected.
+Without `list.selectedcolor`, or with anything but `#RRGGBB`, the selected row uses `list.color`, as before 1.2.1. A profile's theme overrides can set it, as any other key.
+Choose a color readable on the theme's own selection bar: MainUI does not check the contrast. Stock MainUI reads `list.selectedcolor` only for the first row of its Wi-Fi screen.
 
 ## Compact Settings icons
 

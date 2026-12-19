@@ -1047,6 +1047,9 @@ int mainui_teardown(MainUIApp *ui)
             SDL_FreeSurface(ui->labels[i]);
         }
     }
+    if (ui->selected_label) {
+        SDL_FreeSurface(ui->selected_label);
+    }
     if (ui->heading) {
         SDL_FreeSurface(ui->heading);
     }

@@ -213,6 +213,10 @@ typedef struct {
      * right end, where it begins. Set with labels. */
     bool label_rtl[20];
     SDL_Surface *highlighted[20];
+    /* The selected row's label in list.selectedcolor, made from labels[] for
+     * row selected_label_row, and freed with them; -1 for none. */
+    SDL_Surface *selected_label;
+    int selected_label_row;
     int cached_start;
     int status;
     SDL_Color heading_color;

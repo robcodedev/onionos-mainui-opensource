@@ -155,7 +155,8 @@ static void draw_context(SDL_Surface *screen, MainUITheme *theme, const MainUICo
         if (ellipsis) {
             label = context_label(theme, label, width - 20, scratch);
         }
-        mainui_label(screen, theme->menu_font, theme->color, label, x + 20,
+        mainui_label(screen, theme->menu_font,
+                     i == context->selected ? theme->selected_color : theme->color, label, x + 20,
                      top + (60 - TTF_FontHeight(theme->menu_font)) / 2);
     }
     SDL_SetClipRect(screen, NULL);
