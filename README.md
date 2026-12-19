@@ -6,7 +6,7 @@ Written in C11 against SDL 1.2, the same libraries Onion already ships.
 
 Based on functionality from the [patched MainUI project](https://github.com/robcodedev/onionos-mainui-patcher).
 
-**Version 1.2.0.** This version is considered stable. But always keep a copy of your original SD card.
+**Version 1.2.1.** This version is considered stable. But always keep a copy of your original SD card.
 
 ## Why
 
@@ -14,13 +14,13 @@ MainUI ships as a closed-source binary, so every improvement has to be made by p
 
 An open implementation removes that ceiling. Anyone can read it, fix it, extend it, and check what it does on their own device.
 
-It also turns out to be smaller and quicker. Early hardware testing shows faster startup and faster launching and returning from games. The device binary is around 400 KB against the original's 1.4 MB - the original statically linked SQLite, while this build links the copy Onion already ships.
+It also turns out to be smaller and quicker. Early hardware testing shows faster startup and faster launching and returning from games. The device binary is around 500 KB against the original's 1.4 MB - the original statically linked SQLite, while this build links the copy Onion already ships.
 
 ## Status
 
 Supported devices: Mini Plus, Mini, and Mini Flip.
 
-Working: console and ROM browsing against the SQLite ROM caches, Recents, Favorites and folder editing, search, the Apps list, game launch and return, themes, the stock settings screens, and the `miyoogamelist.xml` metadata used for display names and box art.
+Working: console and ROM browsing against the SQLite ROM caches, Recents, Favorites and folder editing, search, the Apps list and grid, game launch and return, themes, the stock settings screens, and the `miyoogamelist.xml` metadata used for display names and box art.
 
 Tested on the Mini Plus, Mini v4 and Mini Flip, which behave the same. MainUI runs at 640x480 on every model. Switching between that and a game's own resolution on the Mini v4 and Mini Flip relies on Onion 4.5-dev fixes that are submitted but not merged yet. Bug reports naming the model and describing the SD card layout are the most useful thing you can send.
 

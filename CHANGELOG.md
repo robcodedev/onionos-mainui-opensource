@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.2.1 - 2026-12-19
+
+### Highlights
+
+* **Apps grid:** `"apps": "grid"` in `console-view.json` shows Apps as a grid laid out as the Games grid, eight apps a page, each name under its icon; the selected app's long name scrolls. Icons are drawn at their own size. The list stays the default. Thanks to Funcron for the inspiration.
+* **Preview width:** `"width"` in `preview.json`, 160 to 480 px, gives list covers and inline videos a pane of that width, the titles stopping beside it. Without it, previews are as before. Thanks to John_Norad for the inspiration.
+* **A and B swapped:** with RedOnion's `.swapab` in `.tmp_update/config`, B confirms and A goes back throughout MainUI, and the button hints show it. Without it, A and B are as before.
+* **Flat ROM lists:** `"flatlist": 1` in a console's `config.json` lists all its games as one list, without folders, so MSU-1 games can keep their own folders. The cache stays as it is. Thanks to BAM_MB for the inspiration.
+
+### Previews
+
+* `"selectedontop": true` in `preview.json` draws a game list's selected row over its cover or video, across the whole screen, so a long title needs no scrolling where it fits. Off by default.
+* `"clipselection": true` in `preview.json` ends the selection bar at the preview pane while a cover or video shows. Off by default. Thanks to zazzagone for the inspiration.
+* `"valign"` in `preview.json`, `top`, `center` or `bottom`, places list covers and inline videos up or down in the preview area. Centred by default. Thanks to zazzagone for the inspiration.
+* `"enabled": false` in `preview.json` shows lists without covers or inline video previews; full-screen ones still play.
+* Rounded previews round the corners of, and put the underlay around, a cover's visible part rather than its transparent margins, as in ScreenScraper mixes.
+* Saved Games' pictures, in the default framed layout, have rounded corners on a dark underlay, as rounded previews do, whatever the theme.
+
+### Apps
+
+* Info in an app's context menu shows its description, in the list and the grid alike, and scrolls a long one.
+* `"labelshort"` in an app's `config.json` is the name the Apps grid shows, and sorts by; the list keeps the `label`.
+* Apps are sorted as consoles are: by name, with those that have an `"order"` in their `config.json` first. `.appsort` is no longer read, so Apps no longer follow the SD card's folder order.
+
+### Games
+
+* A folder's game count now includes the games in every folder within it.
+* Game Info's genre, rating and description follow the ROM list's font size when it is set, or take their own from `.gameInfoFontSize` in `.tmp_update/config`, 15 to 36. Thanks to manutyagi01 for the inspiration.
+* `MainUI --rebuild-cache` rebuilds the ROM caches of the systems named, or of all, without the UI, for programs that change ROMs; `docs/CATALOG_CACHE.md` has the details.
+
+### Themes
+
+* `list.settingsicons` set to `"compact"` lays Settings out as RedOnion's Tweaks: icons centred in a narrower column and names at x 65, or further right as the widest icon needs. Without it, Settings looks as before.
+* `list.selectedcolor` colors the selected row's text in lists drawn with the selection bar, so a light bar can have dark text. Without it, the selected row keeps `list.color`. Thanks to the RedOnion devs.
+* `gamelist.iconLeftMargin` and `gamelist.searchColor` are now spelled `iconleftmargin` and `searchcolor`, as the other theme keys are. The old spellings still work.
+
+### Fixes
+
+* In the Games, Expert and Apps grids, Down into a short last row now selects its last entry when nothing is directly below, instead of staying put. Thanks to the RedOnion devs.
+* Holding A to open Apps, a console or a folder no longer goes on to launch the first app or game there.
+* Holding A on a context menu row, such as Add to favorites, no longer goes on to launch the game or app beneath, nor on Language to pick a language.
+* A message, and Info in Apps, show one button for closing, A (B with `.swapab`), rather than both; either still closes them.
+* Messages and Info show OK in the language set rather than CLOSE, and the Wi-Fi page Connect... rather than Connecting..., from stock's translations.
+* A long title or app text scrolling under the context menu, Info or Game Info stops where it is and goes on from there afterwards, instead of jumping ahead or starting at once.
+* Leaving a list or Game Info for Home while a cover loads no longer keeps Home repainting until a list is opened again.
+* Wi-Fi programs started by MainUI no longer inherit `LD_PRELOAD`, so RedOnion no longer restarts them after Wi-Fi is turned on, with a short Disconnected. Thanks to the RedOnion devs.
+* Returning to a game collection with part of its cache unreadable reads each row of that part once, not twice: with the cache locked, the return took about twice as long.
+
 ## 1.2.0 - 2026-12-12
 
 ### Highlights
