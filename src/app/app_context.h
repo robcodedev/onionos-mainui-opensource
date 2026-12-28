@@ -201,6 +201,9 @@ typedef struct {
      * looks up no entry, which on a page across two of the cache's windows
      * would read both again for every frame. */
     bool folder_rows[20];
+    /* An external database's folders: their own small pictures, in place of
+     * the theme's folder icon, NULL without one. Kept and freed with labels. */
+    SDL_Surface *folder_pictures[20];
     MainUIFavoriteEditor favorite_editor;
     MainUINameInput name_input;
     MainUIContextAction name_action;

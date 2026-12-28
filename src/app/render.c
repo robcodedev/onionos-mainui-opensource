@@ -5,7 +5,9 @@
 #include "platform/audio.h"
 #include "platform/framebuffer_probe.h"
 #include "platform/timing.h"
+#include "ui/artwork.h"
 #include "ui/drawing.h"
+#include "ui/image_scale.h"
 #include "ui/modern_dialog.h"
 #include "ui/panels.h"
 #include "ui/search_label.h"
@@ -832,6 +834,42 @@ static __attribute__((noinline)) SDL_Surface *selected_label(MainUIApp *ui, int 
     return ui->selected_label ? ui->selected_label : ui->labels[i];
 }
 
+/* The shown row's <images>/small/<folder>.png, for a folder of an external
+ * database, scaled down where it is larger than the theme's folder icon is
+ * wide or the row is high. Owned by the caller; NULL without one, for the
+ * theme's folder icon. Other lists look for no file. */
+static SDL_Surface *folder_picture(MainUIApp *ui, int row)
+{
+    MainUICatalog *catalog = ui->catalog;
+    const MainUICatalogPage *page = &catalog->pages[catalog->depth];
+    if (!catalog->depth || !page->external || !*page->images) {
+        return NULL;
+    }
+    int index = mainui_browser_index(catalog, row);
+    MainUIEntry *entry = index >= 0 ? mainui_catalog_entry(catalog, index) : NULL;
+    if (!entry || !entry->directory) {
+        return NULL;
+    }
+    const char *name = strrchr(entry->path, '/');
+    char path[MAINUI_PATH_MAX];
+    int size =
+        snprintf(path, sizeof path, "%s/small/%s.png", page->images, name ? name + 1 : entry->path);
+    if (size < 0 || size >= (int)sizeof path) {
+        return NULL;
+    }
+    SDL_Surface *picture = mainui_artwork_load(path);
+    int width = ui->theme.folder ? ui->theme.folder->w : 60;
+    if (picture && (picture->w > width || picture->h > ui->config.row_height)) {
+        SDL_Surface *scaled = mainui_image_fit(picture, width, ui->config.row_height);
+        SDL_FreeSurface(picture);
+        picture = scaled;
+    }
+    if (picture) {
+        mainui_artwork_blend(picture);
+    }
+    return picture;
+}
+
 /* One list row, clipped to its own rectangle and to bound when given. Shared
  * by full and partial frames so both compose the row identically. over: the
  * selected row drawn over the preview (row_over()), laid out as if none
@@ -892,6 +930,12 @@ static void draw_list_row(MainUIApp *ui, int i, Uint32 elapsed, const SDL_Rect *
         slot = mainui_console_slot(ui);
         SDL_Surface *picture = mainui_menu_miniature(&ui->menu_view, i);
         row_icon = picture ? picture : ui->theme.folder;
+    }
+    /* A folder's own picture, in a slot as wide as the theme's folder icon:
+     * the names stay in line with folders that have none. */
+    if (!consoles && ui->folder_pictures[i]) {
+        row_icon = ui->folder_pictures[i];
+        slot = ui->theme.folder ? ui->theme.folder->w : row_icon->w;
     }
     /* Transparent ui->theme spacers still have a meaningful width.
     * Reserving a synthetic 71px slot indented Silky by 70px. */
@@ -1363,6 +1407,10 @@ static bool compose_full_frame(MainUIApp *ui)
                     SDL_FreeSurface(ui->labels[i]);
                 }
                 ui->labels[i] = NULL;
+                if (ui->folder_pictures[i]) {
+                    SDL_FreeSurface(ui->folder_pictures[i]);
+                }
+                ui->folder_pictures[i] = NULL;
                 if (ui->highlighted[i]) {
                     SDL_FreeSurface(ui->highlighted[i]);
                 }
@@ -1413,6 +1461,9 @@ static bool compose_full_frame(MainUIApp *ui)
                         ? mainui_library_is_folder(ui->library, ui->view.start + i)
                         : ui->catalog && (mainui_browser_folder(ui->catalog, ui->view.start + i) ||
                                           mainui_console_mode(ui) == MAINUI_CONSOLE_LIST);
+                if (ui->folder_rows[i] && !ui->library) {
+                    ui->folder_pictures[i] = folder_picture(ui, ui->view.start + i);
+                }
                 ui->favorite_rows[i] = false;
                 if (ui->library && !mainui_library_is_folder(ui->library, ui->view.start + i)) {
                     ui->favorite_rows[i] = mainui_library_contains(
