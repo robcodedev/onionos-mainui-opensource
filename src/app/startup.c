@@ -1046,6 +1046,9 @@ int mainui_teardown(MainUIApp *ui)
         if (ui->labels[i]) {
             SDL_FreeSurface(ui->labels[i]);
         }
+        if (ui->folder_pictures[i]) {
+            SDL_FreeSurface(ui->folder_pictures[i]);
+        }
     }
     if (ui->selected_label) {
         SDL_FreeSurface(ui->selected_label);
